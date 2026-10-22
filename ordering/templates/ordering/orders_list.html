@@ -1,0 +1,25 @@
+<div id="orders-data" data-pending-ids="{% for o in pending %}{{ o.id }}{% if not forloop.last %},{% endif %}{% endfor %}">
+  {% if not pending and not confirmed and not ready %}
+    <div class="panel empty">No active orders.</div>
+  {% endif %}
+
+  {% if pending %}
+    <h2>New ({{ pending|length }})</h2>
+    {% for order in pending %}{% include "ordering/order_card.html" %}{% endfor %}
+  {% endif %}
+
+  {% if confirmed %}
+    <h2>Accepted ({{ confirmed|length }})</h2>
+    {% for order in confirmed %}{% include "ordering/order_card.html" %}{% endfor %}
+  {% endif %}
+
+  {% if ready %}
+    <h2>Ready for pickup ({{ ready|length }})</h2>
+    {% for order in ready %}{% include "ordering/order_card.html" %}{% endfor %}
+  {% endif %}
+
+  {% if done %}
+    <h2>Finished</h2>
+    {% for order in done %}{% include "ordering/order_card.html" %}{% endfor %}
+  {% endif %}
+</div>

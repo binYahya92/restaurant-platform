@@ -1,0 +1,393 @@
+from decimal import Decimal
+
+from django.contrib.auth.decorators import login_required
+from django.core import signing
+from django.db import transaction
+from django.http import Http404, JsonResponse
+from django.shortcuts import render, get_object_or_404, redirect
+from django.views.decorators.http import require_http_methods
+
+from .forms import CheckoutForm, FindOrderForm
+from .models import Restaurant, MenuItem, Order, OrderItem
+
+from datetime import timedelta
+
+from django.core.cache import cache
+from django.utils import timezone
+from django.views.decorators.cache import never_cache
+
+def parse_quantity(value, default):
+    try:
+        quantity = int(value)
+    except (TypeError, ValueError):
+        return default
+    return min(quantity, 99)
+
+ORDER_TOKEN_SALT = "order-status"
+
+STATUS_MESSAGES = {
+    "pending": ("Order received", "Waiting for the restaurant to accept your order."),
+    "confirmed": ("Accepted", "The restaurant is preparing your order."),
+    "ready": ("Ready for pickup!", "Pay at the counter when you collect it."),
+    "collected": ("Collected", "Thanks! Enjoy your meal."),
+    "cancelled": ("Sorry, the restaurant couldn't accept this order", "You have not been charged."),
+}
+
+
+def make_order_token(order):
+    return signing.dumps(order.pk, salt=ORDER_TOKEN_SALT)
+
+
+def order_from_token(restaurant, token):
+    try:
+        order_id = signing.loads(token, salt=ORDER_TOKEN_SALT, max_age=60 * 60 * 24 * 2)
+    except signing.BadSignature:
+        raise Http404
+    return get_object_or_404(Order, pk=order_id, restaurant=restaurant)
+
+
+def order_status_payload(order):
+    title, message = STATUS_MESSAGES.get(order.status, (order.get_status_display(), ""))
+    return {
+        "status": order.status,
+        "title": title,
+        "message": message,
+        "reason": order.rejection_reason,
+    }
+
+
+def orders_context(restaurant):
+    orders = Order.objects.filter(restaurant=restaurant).prefetch_related("items__menu_item")
+    return {
+        "restaurant": restaurant,
+        "pending": orders.filter(status="pending").order_by("created_at"),
+        "confirmed": orders.filter(status="confirmed").order_by("created_at"),
+        "ready": orders.filter(status="ready").order_by("created_at"),
+        "done": orders.filter(status__in=["collected", "cancelled"]).order_by("-updated_at")[:15],
+    }
+def digits_tail(value):
+    digits = "".join(c for c in (value or "") if c.isdigit())
+    return digits[-10:]
+
+
+def client_ip(request):
+    return request.META.get("REMOTE_ADDR", "")
+
+
+def active_orders_for_session(request, restaurant):
+    ids = request.session.get("placed_orders", [])
+    if not ids:
+        return []
+    since = timezone.now() - timedelta(hours=12)
+    orders = (
+        Order.objects.filter(pk__in=ids, restaurant=restaurant, created_at__gte=since)
+        .exclude(status="collected")
+        .order_by("-created_at")
+    )
+    result = []
+    for order in orders:
+        title = STATUS_MESSAGES.get(order.status, (order.get_status_display(), ""))[0]
+        result.append({"order": order, "title": title, "token": make_order_token(order)})
+    return result
+
+def get_cart_for_restaurant(request, subdomain):
+    cart = request.session.get("cart", {})
+    restaurant_cart = cart.get(subdomain, {})
+    return restaurant_cart
+
+
+def save_cart_for_restaurant(request, subdomain, restaurant_cart):
+    cart = request.session.get("cart", {})
+    cart[subdomain] = restaurant_cart
+    request.session["cart"] = cart
+    request.session.modified = True
+
+
+def cart_items_for_restaurant(request, restaurant):
+    cart = get_cart_for_restaurant(request, restaurant.subdomain)
+    items = []
+    total = Decimal("0.00")
+
+    for item_id, quantity in cart.items():
+        try:
+            menu_item = MenuItem.objects.select_related("category", "category__restaurant").get(
+                pk=item_id,
+                category__restaurant=restaurant,
+                available=True,
+            )
+        except MenuItem.DoesNotExist:
+            continue
+
+        quantity = max(int(quantity), 0)
+        if quantity <= 0:
+            continue
+
+        line_total = menu_item.price * quantity
+        total += line_total
+        items.append({
+            "item": menu_item,
+            "quantity": quantity,
+            "line_total": line_total,
+        })
+
+    return items, total
+
+@never_cache
+def menu(request, subdomain):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    lines, total = cart_items_for_restaurant(request, restaurant)
+    qty = {line["item"].pk: line["quantity"] for line in lines}
+
+    sections = []
+    for category in restaurant.categories.prefetch_related("items"):
+        items = [i for i in category.items.all() if i.available]
+        for i in items:
+            i.cart_qty = qty.get(i.pk, 0)
+        if items:
+            sections.append({"category": category, "items": items})
+
+    return render(request, "ordering/menu.html", {
+        "restaurant": restaurant,
+        "sections": sections,
+        "can_order": restaurant.ordering_status == "open",
+        "cart_count": sum(qty.values()),
+        "cart_total": total,
+        "my_orders": active_orders_for_session(request, restaurant),
+    })
+
+@require_http_methods(["POST"])
+def add_to_cart(request, subdomain):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    if restaurant.ordering_status != "open":
+        return redirect("menu", subdomain=subdomain)
+    item_id = request.POST.get("item_id")
+    quantity = parse_quantity(request.POST.get("quantity", 1), 1)
+
+    if quantity <= 0:
+        return redirect("menu", subdomain=subdomain)
+
+    menu_item = get_object_or_404(MenuItem, pk=item_id, available=True)
+    if menu_item.category.restaurant != restaurant:
+        return redirect("menu", subdomain=subdomain)
+
+    cart = get_cart_for_restaurant(request, subdomain)
+    cart[str(menu_item.pk)] = min(int(cart.get(str(menu_item.pk), 0)) + quantity, 99)
+    save_cart_for_restaurant(request, subdomain, cart)
+    return redirect("menu", subdomain=subdomain)
+
+
+def cart(request, subdomain):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    items, total = cart_items_for_restaurant(request, restaurant)
+    return render(request, "ordering/cart.html", {"restaurant": restaurant, "items": items, "total": total})
+
+
+@require_http_methods(["POST"])
+def update_cart(request, subdomain):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    item_id = request.POST.get("item_id")
+    quantity = parse_quantity(request.POST.get("quantity", 0), 0)
+
+    cart = get_cart_for_restaurant(request, subdomain)
+    if item_id and str(item_id) in cart:
+        if quantity <= 0:
+            del cart[str(item_id)]
+        else:
+            menu_item = get_object_or_404(MenuItem, pk=item_id)
+            if menu_item.category.restaurant != restaurant:
+                return redirect("cart", subdomain=subdomain)
+            cart[str(item_id)] = quantity
+
+    save_cart_for_restaurant(request, subdomain, cart)
+    return redirect("cart", subdomain=subdomain)
+
+
+def checkout(request, subdomain):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    if restaurant.ordering_status != "open":
+        return redirect("menu", subdomain=subdomain)
+    items, total = cart_items_for_restaurant(request, restaurant)
+
+    if not items:
+        return redirect("menu", subdomain=subdomain)
+
+    form = CheckoutForm(request.POST or None, initial=request.session.get("customer", {}))
+    if request.method == "POST" and form.is_valid():
+        with transaction.atomic():
+            order = Order.objects.create(
+                restaurant=restaurant,
+                customer_name=form.cleaned_data["customer_name"],
+                phone_number=form.cleaned_data["phone_number"],
+                customer_notes=form.cleaned_data["customer_notes"],
+                status="pending",
+                payment_status="unpaid",
+                total_price=total,
+            )
+
+            for line in items:
+                OrderItem.objects.create(
+                    order=order,
+                    menu_item=line["item"],
+                    quantity=line["quantity"],
+                    unit_price=line["item"].price,
+                )
+
+        request.session["customer"] = {
+            "customer_name": form.cleaned_data["customer_name"],
+            "phone_number": form.cleaned_data["phone_number"],
+        }
+        cart = get_cart_for_restaurant(request, subdomain)
+        cart.clear()
+        save_cart_for_restaurant(request, subdomain, cart)
+        placed = request.session.get("placed_orders", [])
+        placed.append(order.pk)
+        request.session["placed_orders"] = placed[-10:]
+        request.session["last_order_id"] = order.pk
+        return redirect("order_status", subdomain=subdomain, token=make_order_token(order))
+
+    return render(request, "ordering/checkout.html", {
+        "restaurant": restaurant,
+        "items": items,
+        "total": total,
+        "form": form,
+    })
+
+def order_success(request, subdomain, order_id):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    order = get_object_or_404(Order, pk=order_id, restaurant=restaurant)
+    if request.session.get("last_order_id") != order.pk:
+        return redirect("menu", subdomain=subdomain)
+    return redirect("order_status", subdomain=subdomain, token=make_order_token(order))
+
+
+@login_required
+def restaurant_orders(request, subdomain):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    return render(request, "ordering/orders.html", orders_context(restaurant))
+
+
+@login_required
+def orders_partial(request, subdomain):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    return render(request, "ordering/orders_list.html", orders_context(restaurant))
+
+
+@login_required
+@require_http_methods(["POST"])
+def update_order_status(request, subdomain, order_id):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    order = get_object_or_404(Order, pk=order_id, restaurant=restaurant)
+
+    new_status = request.POST.get("status")
+    reason = request.POST.get("rejection_reason", "").strip()[:200]
+
+    if new_status == "cancelled" and not reason:
+        return redirect("restaurant_orders", subdomain=subdomain)
+
+    if new_status in dict(Order.STATUS_CHOICES):
+        order.status = new_status
+    if order.status == "cancelled":
+        order.rejection_reason = reason
+    if order.status == "collected":
+        order.payment_status = "paid"
+
+    order.save()
+    return redirect("restaurant_orders", subdomain=subdomain)
+
+def order_status(request, subdomain, token):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    order = order_from_token(restaurant, token)
+    return render(request, "ordering/order_status.html", {
+        "restaurant": restaurant,
+        "order": order,
+        "token": token,
+        "data": order_status_payload(order),
+    })
+
+
+def order_status_data(request, subdomain, token):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    order = order_from_token(restaurant, token)
+    return JsonResponse(order_status_payload(order))
+
+@login_required
+@require_http_methods(["POST"])
+def set_ordering_status(request, subdomain):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    new_status = request.POST.get("ordering_status")
+    if new_status in dict(Restaurant.ORDERING_CHOICES):
+        restaurant.ordering_status = new_status
+        restaurant.save(update_fields=["ordering_status"])
+    return JsonResponse({"ordering_status": restaurant.ordering_status})
+
+@require_http_methods(["POST"])
+def cart_set(request, subdomain):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    if restaurant.ordering_status != "open":
+        return JsonResponse({"error": "closed"}, status=409)
+    try:
+        item_id = int(request.POST.get("item_id", ""))
+    except ValueError:
+        return JsonResponse({"error": "bad item"}, status=400)
+
+    menu_item = get_object_or_404(
+        MenuItem, pk=item_id, available=True, category__restaurant=restaurant
+    )
+    quantity = max(0, min(parse_quantity(request.POST.get("quantity"), 0), 99))
+
+    cart = get_cart_for_restaurant(request, subdomain)
+    if quantity == 0:
+        cart.pop(str(menu_item.pk), None)
+    else:
+        cart[str(menu_item.pk)] = quantity
+    save_cart_for_restaurant(request, subdomain, cart)
+
+    lines, total = cart_items_for_restaurant(request, restaurant)
+    return JsonResponse({
+        "quantity": quantity,
+        "count": sum(line["quantity"] for line in lines),
+        "total": f"{total:.2f}",
+    })
+
+@never_cache
+def find_order(request, subdomain):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    form = FindOrderForm(request.POST or None)
+    error = ""
+    results = []
+
+    if request.method == "POST" and form.is_valid():
+        key = "find-order:" + client_ip(request)
+        if cache.get(key, 0) >= 8:
+            error = "Too many attempts. Please wait a few minutes and try again."
+        else:
+            wanted = digits_tail(form.cleaned_data["phone_number"])
+            since = timezone.now() - timedelta(hours=12)
+            recent = (
+                Order.objects.filter(restaurant=restaurant, created_at__gte=since)
+                .exclude(phone_number="")
+                .order_by("-created_at")
+            )
+            matches = [o for o in recent if digits_tail(o.phone_number) == wanted]
+
+            if len(matches) == 1:
+                return redirect("order_status", subdomain=subdomain, token=make_order_token(matches[0]))
+
+            if matches:
+                for o in matches:
+                    title = STATUS_MESSAGES.get(o.status, (o.get_status_display(), ""))[0]
+                    results.append({"order": o, "title": title, "token": make_order_token(o)})
+            else:
+                cache.add(key, 0, 15 * 60)
+                try:
+                    cache.incr(key)
+                except ValueError:
+                    cache.set(key, 1, 15 * 60)
+                error = "We couldn't find an order from the last 12 hours with that number. Please check it and try again."
+
+    return render(request, "ordering/find_order.html", {
+        "restaurant": restaurant,
+        "form": form,
+        "error": error,
+        "results": results,
+    })

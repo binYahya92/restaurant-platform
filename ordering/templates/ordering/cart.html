@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your order - {{ restaurant.name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --accent: {{ restaurant.theme_color }}; --ink: #16211c; --muted: #4f5d56; --line: #dde4df; --bg: #f6f8f6; --pad: 16px; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: 'DM Sans', system-ui, sans-serif; }
+    .page { max-width: 1000px; margin: 0 auto; padding: 0 var(--pad) 24px; }
+    .top { padding: 20px 0 8px; }
+    .back { color: var(--accent); text-decoration: none; font-weight: 700; display: inline-block; min-height: 44px; line-height: 44px; }
+    h1 { margin: 0; font-size: 28px; }
+    .sub { color: var(--muted); margin-top: 2px; }
+    .note { margin: 12px 0; padding: 12px; border-radius: 10px; background: #fff3cd; color: #3d2f00; font-weight: 600; }
+    .layout { display: block; }
+    .line { display: flex; gap: 14px; align-items: center; padding: 16px 0; border-bottom: 1px solid var(--line); }
+    .thumb { flex: none; width: 64px; height: 64px; object-fit: cover; border-radius: 10px; }
+    .info { flex: 1; min-width: 0; }
+    .name { font-size: 16px; font-weight: 700; }
+    .unit { margin-top: 2px; font-size: 13px; color: var(--muted); }
+    .controls { margin-top: 10px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .controls form { margin: 0; }
+    .circle { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; font: inherit; font-size: 24px; line-height: 1; cursor: pointer; }
+    .circle.minus { background: #fff; color: var(--ink); border: 1px solid #b9c6bf; }
+    .qty { min-width: 28px; text-align: center; font-weight: 700; font-size: 17px; }
+    .remove { margin-inline-start: 8px; min-height: 44px; padding: 0 8px; background: none; border: 0; color: #b00020; font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; }
+    .line-total { flex: none; font-weight: 700; font-size: 16px; }
+    .summary { position: sticky; bottom: 0; background: #fff; border-top: 1px solid var(--line); margin: 0 calc(var(--pad) * -1); padding: 14px var(--pad) 16px; }
+    .row { display: flex; justify-content: space-between; align-items: baseline; font-size: 18px; }
+    .row strong { font-size: 22px; }
+    .hint { color: var(--muted); font-size: 14px; margin: 4px 0 12px; }
+    .btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 52px; margin-top: 8px; border-radius: 12px; font: inherit; font-size: 17px; font-weight: 700; text-decoration: none; cursor: pointer; }
+    .btn.primary { background: var(--accent); color: #fff; border: 0; }
+    .btn.ghost { background: #fff; color: var(--accent); border: 2px solid var(--accent); }
+    .btn.disabled { background: #e3e8e5; color: #5a6560; }
+    .empty { text-align: center; padding: 48px 0; }
+    .empty p { font-size: 18px; color: var(--muted); }
+    a:focus-visible, button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+    @media (hover: hover) {
+      .circle:hover, .btn.primary:hover { filter: brightness(1.12); }
+      .btn.ghost:hover { background: #eef5f1; }
+    }
+    @media (min-width: 720px) {
+      :root { --pad: 24px; }
+      .thumb { width: 80px; height: 80px; }
+    }
+    @media (min-width: 900px) {
+      .layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 32px; align-items: start; }
+      .summary { position: sticky; top: 16px; bottom: auto; margin: 16px 0 0; border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="top">
+      <a class="back" href="{% url 'menu' subdomain=restaurant.subdomain %}">&larr; Back to menu</a>
+      <h1>Your order</h1>
+      <div class="sub">{{ restaurant.name }}</div>
+    </div>
+
+    {% if restaurant.ordering_status == "paused" %}
+      <div class="note">Online orders are paused for a little while. You can keep your cart and check back soon.</div>
+    {% elif restaurant.ordering_status == "closed" %}
+      <div class="note">We're closed right now and aren't taking orders.</div>
+    {% endif %}
+
+    {% if items %}
+      <div class="layout">
+        <div class="lines">
+          {% for line in items %}
+            <div class="line">
+              {% if line.item.photo %}
+                <img class="thumb" src="{{ line.item.photo.url }}" alt="" width="64" height="64">
+              {% endif %}
+              <div class="info">
+                <div class="name">{{ line.item.name }}</div>
+                <div class="unit">{{ line.item.price_display }} each</div>
+                <div class="controls">
+                  <form method="post" action="{% url 'update_cart' subdomain=restaurant.subdomain %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="item_id" value="{{ line.item.pk }}">
+                    <input type="hidden" name="quantity" value="{{ line.quantity|add:'-1' }}">
+                    <button class="circle minus" type="submit" aria-label="Remove one {{ line.item.name }}">&minus;</button>
+                  </form>
+                  <span class="qty">{{ line.quantity }}</span>
+                  <form method="post" action="{% url 'update_cart' subdomain=restaurant.subdomain %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="item_id" value="{{ line.item.pk }}">
+                    <input type="hidden" name="quantity" value="{{ line.quantity|add:'1' }}">
+                    <button class="circle" type="submit" aria-label="Add one {{ line.item.name }}">+</button>
+                  </form>
+                  <form method="post" action="{% url 'update_cart' subdomain=restaurant.subdomain %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="item_id" value="{{ line.item.pk }}">
+                    <input type="hidden" name="quantity" value="0">
+                    <button class="remove" type="submit">Remove</button>
+                  </form>
+                </div>
+              </div>
+              <div class="line-total">${{ line.line_total|floatformat:2 }}</div>
+            </div>
+          {% endfor %}
+        </div>
+
+        <aside class="summary">
+          <div class="row"><span>Total</span><strong>${{ total|floatformat:2 }}</strong></div>
+          <div class="hint">Pay at pickup.</div>
+          {% if restaurant.ordering_status == "open" %}
+            <a class="btn primary" href="{% url 'checkout' subdomain=restaurant.subdomain %}">Proceed to checkout</a>
+          {% else %}
+            <div class="btn disabled">Ordering isn't available right now</div>
+          {% endif %}
+          <a class="btn ghost" href="{% url 'menu' subdomain=restaurant.subdomain %}">Add more items</a>
+        </aside>
+      </div>
+    {% else %}
+      <div class="empty">
+        <p>Your cart is empty.</p>
+        <a class="btn primary" href="{% url 'menu' subdomain=restaurant.subdomain %}">Back to menu</a>
+      </div>
+    {% endif %}
+  </div>
+</body>
+</html>

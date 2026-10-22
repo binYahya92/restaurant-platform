@@ -1,0 +1,53 @@
+<div class="panel {{ order.status }}">
+  <div class="order-header">
+    <div>
+      <strong>Order #{{ order.id }}</strong>
+      <span class="time">{{ order.created_at|timesince }} ago</span>
+      <div>{{ order.customer_name }} · <a href="tel:{{ order.phone_number }}">{{ order.phone_number }}</a></div>
+    </div>
+    <div class="badge">{{ order.get_status_display }}</div>
+  </div>
+
+  {% if order.customer_notes %}<div class="notes">Notes: {{ order.customer_notes }}</div>{% endif %}
+
+  <div class="items">
+    {% for line in order.items.all %}
+      <div class="item-row">
+        <span>{{ line.quantity }} x {{ line.menu_item.name }}</span>
+        <span>${{ line.line_total|floatformat:2 }}</span>
+      </div>
+    {% endfor %}
+  </div>
+
+  <div><strong>Total: ${{ order.total_price|floatformat:2 }}</strong> · {{ order.get_payment_status_display }}</div>
+  {% if order.status == "cancelled" and order.rejection_reason %}<div>Reason: {{ order.rejection_reason }}</div>{% endif %}
+
+  <div class="actions">
+    {% if order.status == "pending" %}
+      <form method="post" action="{% url 'update_order_status' subdomain=restaurant.subdomain order_id=order.id %}">
+        {% csrf_token %}<input type="hidden" name="status" value="confirmed">
+        <button class="big" type="submit">Accept</button>
+      </form>
+    {% elif order.status == "confirmed" %}
+      <form method="post" action="{% url 'update_order_status' subdomain=restaurant.subdomain order_id=order.id %}">
+        {% csrf_token %}<input type="hidden" name="status" value="ready">
+        <button class="big" type="submit">Ready for pickup</button>
+      </form>
+    {% elif order.status == "ready" %}
+      <form method="post" action="{% url 'update_order_status' subdomain=restaurant.subdomain order_id=order.id %}">
+        {% csrf_token %}<input type="hidden" name="status" value="collected">
+        <button class="big" type="submit">Collected and paid</button>
+      </form>
+    {% endif %}
+
+        {% if order.status == "pending" or order.status == "confirmed" %}
+      <form method="post" action="{% url 'update_order_status' subdomain=restaurant.subdomain order_id=order.id %}"
+            data-confirm="Reject order #{{ order.id }}? The customer will see your reason.">
+        {% csrf_token %}<input type="hidden" name="status" value="cancelled">
+        <input name="rejection_reason" list="reasons" placeholder="Reason (required)" maxlength="200"
+               required pattern=".*\S.*" title="Please enter a reason">
+        <button class="reject" type="submit">Reject</button>
+      </form>
+    {% endif %}
+  </div>
+</div>

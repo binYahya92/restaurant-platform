@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Order confirmed</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background: #fafafa; color: #222; }
+    main { max-width: 640px; margin: 80px auto; padding: 24px; background: white; border: 1px solid #e5e5e5; border-radius: 12px; }
+    .badge { background: {{ restaurant.theme_color }}; color: white; display: inline-block; padding: 8px 12px; border-radius: 999px; font-weight: 600; margin-bottom: 12px; }
+    a { display: inline-block; margin-top: 20px; color: {{ restaurant.theme_color }}; text-decoration: none; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="badge">Order confirmed</div>
+    <h1>Thanks, {{ order.customer_name }}!</h1>
+    <p>Your pickup order has been placed successfully.</p>
+    <p><strong>Order #{{ order.id }}</strong></p>
+    <p>Total: ${{ order.total_price|floatformat:2 }}</p>
+    {% if order.pickup_time %}
+      <p>Pickup time: {{ order.pickup_time }}</p>
+    {% endif %}
+    <a href="{% url 'menu' subdomain=restaurant.subdomain %}">Back to menu</a>
+  </main>
+</body>
+</html>

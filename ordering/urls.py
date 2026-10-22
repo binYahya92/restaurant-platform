@@ -1,0 +1,20 @@
+from django.urls import path
+from . import views
+
+urlpatterns = [
+    path("menu/<slug:subdomain>/", views.menu, name="menu"),
+    path("menu/<slug:subdomain>/add/", views.add_to_cart, name="add_to_cart"),
+    path("menu/<slug:subdomain>/cart/", views.cart, name="cart"),
+    path("menu/<slug:subdomain>/cart/update/", views.update_cart, name="update_cart"),
+    path("menu/<slug:subdomain>/checkout/", views.checkout, name="checkout"),
+    path("menu/<slug:subdomain>/orders/", views.restaurant_orders, name="restaurant_orders"),
+    path("menu/<slug:subdomain>/orders/partial/", views.orders_partial, name="orders_partial"),
+    path("menu/<slug:subdomain>/orders/<int:order_id>/status/", views.update_order_status, name="update_order_status"),
+    path("menu/<slug:subdomain>/orders/<int:order_id>/success/", views.order_success, name="order_success"),
+    path("menu/<slug:subdomain>/order/<str:token>/", views.order_status, name="order_status"),
+    path("menu/<slug:subdomain>/order/<str:token>/data/", views.order_status_data, name="order_status_data"),
+    path("menu/<slug:subdomain>/orders/ordering-status/", views.set_ordering_status, name="set_ordering_status"),
+    path("menu/<slug:subdomain>/cart/set/", views.cart_set, name="cart_set"),
+    path("menu/<slug:subdomain>/find-order/", views.find_order, name="find_order"),
+
+]

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your order - {{ restaurant.name }}</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background: #fafafa; color: #222; }
+    header { background: {{ restaurant.theme_color }}; color: #fff; padding: 20px 16px; }
+    h1 { margin: 0; font-size: 1.5rem; }
+    main { max-width: 640px; margin: 0 auto; padding: 16px; }
+    .panel { background: white; border: 1px solid #e5e5e5; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+    .status { border-left: 8px solid #e08a00; }
+    .status.confirmed { border-left-color: #1a73e8; }
+    .status.ready { border-left-color: #1a8f3c; background: #eefaf1; }
+    .status.collected { border-left-color: #888; }
+    .status.cancelled { border-left-color: #b00020; }
+    .title { font-size: 1.5rem; font-weight: 700; margin-bottom: 6px; }
+    .reason { margin-top: 8px; color: #b00020; }
+    .item-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #f0f0f0; }
+    .total { display: flex; justify-content: space-between; font-weight: 700; margin-top: 10px; }
+    .hint { color: #666; font-size: .9rem; }
+    a { color: {{ restaurant.theme_color }}; }
+  </style>
+</head>
+<body>
+  <header><h1>{{ restaurant.name }}</h1></header>
+  <main>
+    <div class="panel status {{ data.status }}" id="status-box">
+      <div class="title" id="title">{{ data.title }}</div>
+      <div id="message">{{ data.message }}</div>
+      <div class="reason" id="reason">{% if data.reason %}Reason: {{ data.reason }}{% endif %}</div>
+    </div>
+
+    <div class="panel">
+      <strong>Order #{{ order.id }}</strong>
+      {% for line in order.items.all %}
+        <div class="item-row">
+          <span>{{ line.quantity }} x {{ line.menu_item.name }}</span>
+          <span>${{ line.line_total|floatformat:2 }}</span>
+        </div>
+      {% endfor %}
+      <div class="total"><span>Total</span><span>${{ order.total_price|floatformat:2 }}</span></div>
+    </div>
+
+    <p class="hint">Keep this page open, because it updates by itself. You can bookmark it, or find your order later from the menu with your phone number.</p>
+    <p><a href="{% url 'menu' restaurant.subdomain %}">Back to menu</a></p>
+  </main>
+
+  <script>
+    const DATA_URL = "{% url 'order_status_data' subdomain=restaurant.subdomain token=token %}";
+    const RESTAURANT = "{{ restaurant.name|escapejs }}";
+    let timer = null;
+
+    async function poll() {
+      try {
+        const r = await fetch(DATA_URL, { cache: "no-store" });
+        if (!r.ok) return;
+        const d = await r.json();
+        document.getElementById("title").textContent = d.title;
+        document.getElementById("message").textContent = d.message;
+        document.getElementById("reason").textContent = d.reason ? "Reason: " + d.reason : "";
+        document.getElementById("status-box").className = "panel status " + d.status;
+        document.title = d.title + " - " + RESTAURANT;
+        if (d.status === "collected" || d.status === "cancelled") clearInterval(timer);
+      } catch (e) { /* try again next time */ }
+    }
+    timer = setInterval(poll, 5000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,137 @@
+from django.db import models
+import os
+from io import BytesIO
+
+from django.core.files.base import ContentFile
+from PIL import Image, ImageOps
+
+
+def shrink(field_file, max_side):
+    """Resize a newly uploaded image so pages load fast on phones."""
+    if not field_file or getattr(field_file, "_committed", True):
+        return
+    img = Image.open(field_file)
+    img = ImageOps.exif_transpose(img)
+    is_png = img.format == "PNG"
+    img.thumbnail((max_side, max_side))
+    if not is_png and img.mode != "RGB":
+        img = img.convert("RGB")
+    buf = BytesIO()
+    if is_png:
+        img.save(buf, format="PNG", optimize=True)
+    else:
+        img.save(buf, format="JPEG", quality=82, optimize=True)
+    base = os.path.splitext(os.path.basename(field_file.name))[0]
+    field_file.save(base + (".png" if is_png else ".jpg"), ContentFile(buf.getvalue()), save=False)
+
+class Restaurant(models.Model):
+    name = models.CharField(max_length=100)
+    subdomain = models.SlugField(unique=True)
+    theme_color = models.CharField(max_length=7, default="#0e6b57")
+    tagline = models.CharField(max_length=140, blank=True)
+    logo = models.ImageField(upload_to="logos/", blank=True)
+    cover_image = models.ImageField(upload_to="covers/", blank=True)
+
+
+    ORDERING_CHOICES = [
+        ("open", "Open"),
+        ("paused", "Orders paused"),
+        ("closed", "Closed"),
+    ]
+    ordering_status = models.CharField(max_length=10, choices=ORDERING_CHOICES, default="open")
+    def __str__(self):
+        return self.name
+    def save(self, *args, **kwargs):
+        shrink(self.logo, 400)
+        shrink(self.cover_image, 1600)
+        super().save(*args, **kwargs)
+
+
+class MenuCategory(models.Model):
+    restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="categories")
+    name = models.CharField(max_length=100)
+    sort_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["sort_order"]
+        verbose_name_plural = "menu categories"
+
+    def __str__(self):
+        return f"{self.restaurant.name}: {self.name}"
+
+
+class MenuItem(models.Model):
+    category = models.ForeignKey(MenuCategory, on_delete=models.CASCADE, related_name="items")
+    name = models.CharField(max_length=100)
+    description = models.TextField(blank=True)
+    price = models.DecimalField(max_digits=8, decimal_places=2)
+    available = models.BooleanField(default=True)
+    photo = models.ImageField(upload_to="items/", blank=True)
+
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def price_display(self):
+        return f"${self.price:.2f}"
+    
+    def save(self, *args, **kwargs):
+        shrink(self.photo, 800)
+        super().save(*args, **kwargs)
+    
+
+
+class Order(models.Model):
+    STATUS_CHOICES = [
+        ("pending", "Pending"),
+        ("confirmed", "Confirmed"),
+        ("ready", "Ready for pickup"),
+        ("collected", "Collected"),
+        ("cancelled", "Cancelled"),
+    ]
+    PAYMENT_STATUS_CHOICES = [
+        ("unpaid", "Unpaid"),
+        ("paid", "Paid"),
+    ]
+
+    restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="orders")
+    customer_name = models.CharField(max_length=100)
+    phone_number = models.CharField(max_length=20)
+    pickup_time = models.DateTimeField(null=True, blank=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="pending")
+    payment_status = models.CharField(max_length=20, choices=PAYMENT_STATUS_CHOICES, default="unpaid")
+    customer_notes = models.TextField(blank=True)
+    rejection_reason = models.CharField(max_length=200, blank=True)
+    total_price = models.DecimalField(max_digits=8, decimal_places=2, default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Order #{self.pk} for {self.customer_name}"
+
+    @property
+    def total_display(self):
+        return f"${self.total_price:.2f}"
+
+
+class OrderItem(models.Model):
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="items")
+    menu_item = models.ForeignKey("MenuItem", on_delete=models.PROTECT)
+    quantity = models.PositiveIntegerField(default=1)
+    unit_price = models.DecimalField(max_digits=8, decimal_places=2)
+    notes = models.CharField(max_length=200, blank=True)
+
+    def __str__(self):
+        return f"{self.quantity} x {self.menu_item.name}"
+
+    @property
+    def line_total(self):
+        return self.unit_price * self.quantity
+
+    @property
+    def line_total_display(self):
+        return f"${self.line_total:.2f}"
