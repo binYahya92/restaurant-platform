@@ -15,6 +15,11 @@ from datetime import timedelta
 from django.core.cache import cache
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
+from functools import wraps
+
+from django.contrib.auth.views import redirect_to_login
+from django.core.exceptions import PermissionDenied
+
 
 def parse_quantity(value, default):
     try:
@@ -73,6 +78,25 @@ def digits_tail(value):
 def client_ip(request):
     return request.META.get("REMOTE_ADDR", "")
 
+def user_can_manage(user, restaurant):
+    if not user.is_authenticated:
+        return False
+    if user.is_superuser:
+        return True
+    profile = getattr(user, "staff_profile", None)
+    return profile is not None and profile.restaurant_id == restaurant.pk
+
+
+def staff_required(view):
+    @wraps(view)
+    def wrapper(request, subdomain, *args, **kwargs):
+        restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+        if not request.user.is_authenticated:
+            return redirect_to_login(request.get_full_path())
+        if not user_can_manage(request.user, restaurant):
+            raise PermissionDenied
+        return view(request, subdomain, *args, **kwargs)
+    return wrapper
 
 def active_orders_for_session(request, restaurant):
     ids = request.session.get("placed_orders", [])
@@ -153,6 +177,7 @@ def menu(request, subdomain):
         "cart_count": sum(qty.values()),
         "cart_total": total,
         "my_orders": active_orders_for_session(request, restaurant),
+        "show_staff_link": user_can_manage(request.user, restaurant),
     })
 
 @require_http_methods(["POST"])
@@ -260,19 +285,19 @@ def order_success(request, subdomain, order_id):
     return redirect("order_status", subdomain=subdomain, token=make_order_token(order))
 
 
-@login_required
+@staff_required
 def restaurant_orders(request, subdomain):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     return render(request, "ordering/orders.html", orders_context(restaurant))
 
 
-@login_required
+@staff_required
 def orders_partial(request, subdomain):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     return render(request, "ordering/orders_list.html", orders_context(restaurant))
 
 
-@login_required
+@staff_required
 @require_http_methods(["POST"])
 def update_order_status(request, subdomain, order_id):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
@@ -310,7 +335,7 @@ def order_status_data(request, subdomain, token):
     order = order_from_token(restaurant, token)
     return JsonResponse(order_status_payload(order))
 
-@login_required
+@staff_required
 @require_http_methods(["POST"])
 def set_ordering_status(request, subdomain):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
@@ -391,3 +416,12 @@ def find_order(request, subdomain):
         "error": error,
         "results": results,
     })
+
+@login_required
+def staff_home(request):
+    profile = getattr(request.user, "staff_profile", None)
+    if profile:
+        return redirect("restaurant_orders", subdomain=profile.restaurant.subdomain)
+    if request.user.is_superuser:
+        return redirect("/admin/")
+    raise PermissionDenied

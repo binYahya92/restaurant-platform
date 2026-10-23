@@ -33,6 +33,7 @@
     button.reject { background: #b00020; }
     input[name=rejection_reason] { padding: 10px; border: 1px solid #bbb; border-radius: 8px; font: inherit; min-width: 200px; }
     .empty { color: #666; }
+    #logout { background: #fff; color: #222; border: 2px solid #fff; }
   </style>
 </head>
 <body>
@@ -46,6 +47,10 @@
         <button type="button" data-value="closed">Closed</button>
       </div>
       <button id="sound" type="button">Sound: On</button>
+      <form method="post" action="{% url 'logout' %}" style="margin: 0">
+        {% csrf_token %}
+        <button id="logout" type="submit">Log out</button>
+      </form>
     </div>
   </header>
   <div id="sound-hint">Tap anywhere on this page to start the sound for new orders.</div>

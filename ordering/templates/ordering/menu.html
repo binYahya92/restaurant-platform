@@ -97,7 +97,7 @@
   <div class="page">
     <div class="cover">
       {% if restaurant.cover_image %}<img src="{{ restaurant.cover_image.url }}" alt="">{% endif %}
-      {% if user.is_authenticated %}
+      {% if show_staff_link %}
         <a class="staff" href="{% url 'restaurant_orders' subdomain=restaurant.subdomain %}">Orders</a>
       {% endif %}
     </div>

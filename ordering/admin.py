@@ -1,6 +1,7 @@
 from django.contrib import admin
-from .models import Restaurant, MenuCategory, MenuItem, Order, OrderItem
-
+from .models import Restaurant, MenuCategory, MenuItem, Order, OrderItem, StaffProfile
+from django.contrib.auth import get_user_model
+from django.contrib.auth.admin import UserAdmin
 
 class MenuItemInline(admin.TabularInline):
     model = MenuItem
@@ -36,3 +37,17 @@ class OrderAdmin(admin.ModelAdmin):
 @admin.register(OrderItem)
 class OrderItemAdmin(admin.ModelAdmin):
     list_display = ("order", "menu_item", "quantity", "unit_price", "line_total")
+
+class StaffProfileInline(admin.StackedInline):
+    model = StaffProfile
+    max_num = 1
+    can_delete = True
+
+
+User = get_user_model()
+admin.site.unregister(User)
+
+
+@admin.register(User)
+class UserAdminWithRestaurant(UserAdmin):
+    inlines = [StaffProfileInline]

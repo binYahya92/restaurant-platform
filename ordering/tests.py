@@ -50,3 +50,52 @@ class RestaurantOrderingFlowTests(TestCase):
         order = Order.objects.get(customer_name="Ada Lovelace")
         self.assertEqual(order.total_price, Decimal("29.50"))
         self.assertContains(checkout_response, "Order received")
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.urls import reverse
+
+from .models import Restaurant, StaffProfile
+
+
+class StaffAccessTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.a = Restaurant.objects.create(name="A", subdomain="a")
+        self.b = Restaurant.objects.create(name="B", subdomain="b")
+        self.staff_a = User.objects.create_user("staff_a", password="pw12345!")
+        StaffProfile.objects.create(user=self.staff_a, restaurant=self.a)
+        self.nobody = User.objects.create_user("nobody", password="pw12345!")
+        self.boss = User.objects.create_superuser("boss", password="pw12345!")
+
+    def orders_url(self, sub):
+        return reverse("restaurant_orders", kwargs={"subdomain": sub})
+
+    def test_anonymous_is_sent_to_login(self):
+        r = self.client.get(self.orders_url("a"))
+        self.assertEqual(r.status_code, 302)
+        self.assertIn("/login/", r["Location"])
+
+    def test_staff_can_open_own_restaurant(self):
+        self.client.force_login(self.staff_a)
+        self.assertEqual(self.client.get(self.orders_url("a")).status_code, 200)
+
+    def test_staff_cannot_open_other_restaurant(self):
+        self.client.force_login(self.staff_a)
+        self.assertEqual(self.client.get(self.orders_url("b")).status_code, 403)
+
+    def test_user_without_profile_is_blocked(self):
+        self.client.force_login(self.nobody)
+        self.assertEqual(self.client.get(self.orders_url("a")).status_code, 403)
+
+    def test_superuser_can_open_any(self):
+        self.client.force_login(self.boss)
+        self.assertEqual(self.client.get(self.orders_url("b")).status_code, 200)
+
+    def test_staff_cannot_change_other_restaurants_status(self):
+        self.client.force_login(self.staff_a)
+        url = reverse("set_ordering_status", kwargs={"subdomain": "b"})
+        r = self.client.post(url, {"ordering_status": "closed"})
+        self.assertEqual(r.status_code, 403)
+        self.b.refresh_from_db()
+        self.assertEqual(self.b.ordering_status, "open")

@@ -4,7 +4,7 @@ from io import BytesIO
 
 from django.core.files.base import ContentFile
 from PIL import Image, ImageOps
-
+from django.conf import settings
 
 def shrink(field_file, max_side):
     """Resize a newly uploaded image so pages load fast on phones."""
@@ -135,3 +135,10 @@ class OrderItem(models.Model):
     @property
     def line_total_display(self):
         return f"${self.line_total:.2f}"
+
+class StaffProfile(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="staff_profile")
+    restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="staff")
+
+    def __str__(self):
+        return f"{self.user} at {self.restaurant}"

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Staff login</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --accent: #0e6b57; --ink: #16211c; --muted: #4f5d56; --line: #dde4df; --bg: #f6f8f6; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: 'DM Sans', system-ui, sans-serif; }
+    .page { max-width: 420px; margin: 0 auto; padding: 48px 16px; }
+    h1 { margin: 0 0 20px; font-size: 28px; }
+    .panel { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+    .field { margin-bottom: 16px; }
+    .field label { display: block; font-weight: 700; margin-bottom: 6px; }
+    .field input { width: 100%; padding: 12px; font: inherit; font-size: 1rem; border: 1px solid #b9c6bf; border-radius: 8px; }
+    .errorlist { color: #b00020; list-style: none; padding: 0; margin: 6px 0 12px; font-weight: 600; }
+    button { width: 100%; min-height: 52px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; }
+    input:focus-visible, button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+    @media (hover: hover) { button:hover { filter: brightness(1.12); } }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <h1>Staff login</h1>
+    <div class="panel">
+      <form method="post">
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        <div class="field">
+          {{ form.username.label_tag }}
+          {{ form.username }}
+        </div>
+        <div class="field">
+          {{ form.password.label_tag }}
+          {{ form.password }}
+        </div>
+        <input type="hidden" name="next" value="{{ next }}">
+        <button type="submit">Log in</button>
+      </form>
+    </div>
+  </div>
+</body>
+</html>

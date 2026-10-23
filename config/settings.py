@@ -127,7 +127,8 @@ MAILERS = {
     },
 }
 
-LOGIN_URL = "/admin/login/"
+LOGIN_URL = "login"
+LOGIN_REDIRECT_URL = "staff_home"
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"

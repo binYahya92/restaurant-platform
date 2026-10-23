@@ -16,5 +16,5 @@ urlpatterns = [
     path("menu/<slug:subdomain>/orders/ordering-status/", views.set_ordering_status, name="set_ordering_status"),
     path("menu/<slug:subdomain>/cart/set/", views.cart_set, name="cart_set"),
     path("menu/<slug:subdomain>/find-order/", views.find_order, name="find_order"),
-
+    path("staff/", views.staff_home, name="staff_home"),
 ]
