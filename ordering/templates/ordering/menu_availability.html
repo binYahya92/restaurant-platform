@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Menu availability - {{ restaurant.name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --accent: {{ restaurant.theme_color }}; --ink: #16211c; --muted: #4f5d56; --line: #dde4df; --bg: #f6f8f6; --pad: 16px; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: 'DM Sans', system-ui, sans-serif; }
+    header { background: var(--accent); color: #fff; padding: 14px var(--pad); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    header h1 { margin: 0; font-size: 1.3rem; }
+    header a { color: #fff; font-weight: 700; display: inline-flex; align-items: center; min-height: 44px; }
+    .page { max-width: 960px; margin: 0 auto; padding: 0 var(--pad) 40px; }
+    .tools { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 12px 0; display: flex; gap: 10px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+    .tools input[type=search] { flex: 1; min-width: 180px; min-height: 48px; padding: 0 14px; font: inherit; font-size: 1rem; border: 1px solid #b9c6bf; border-radius: 10px; }
+    .chip { min-height: 48px; padding: 0 16px; font: inherit; font-weight: 700; border-radius: 10px; border: 2px solid var(--accent); background: #fff; color: var(--accent); cursor: pointer; }
+    .chip[aria-pressed="true"] { background: var(--accent); color: #fff; }
+    h2 { margin: 24px 0 6px; font-size: 1.15rem; }
+    .grid { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 20px; }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 14px; min-height: 68px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+    .text { min-width: 0; }
+    .name { font-weight: 700; font-size: 1rem; }
+    .price { color: var(--muted); font-size: .9rem; }
+    .ctl { display: flex; align-items: center; gap: 10px; flex: none; }
+    .state { min-width: 78px; text-align: end; font-weight: 700; font-size: .9rem; color: #0b5a47; }
+    .row.sold .state { color: #b00020; }
+    .switch { position: relative; width: 68px; height: 40px; border: 0; border-radius: 999px; background: #8a948f; cursor: pointer; padding: 0; flex: none; transition: background .15s; }
+    .switch::after { content: ""; position: absolute; top: 4px; inset-inline-start: 4px; width: 32px; height: 32px; border-radius: 50%; background: #fff; transition: inset-inline-start .15s; }
+    .switch[aria-checked="true"] { background: var(--accent); }
+    .switch[aria-checked="true"]::after { inset-inline-start: 32px; }
+    .switch:disabled { opacity: .6; cursor: progress; }
+    .switch:focus-visible, .chip:focus-visible, input:focus-visible, header a:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+    #msg { display: none; position: fixed; left: 12px; right: 12px; bottom: 14px; max-width: 480px; margin: 0 auto; padding: 14px; border-radius: 12px; background: #b00020; color: #fff; font-weight: 700; text-align: center; z-index: 10; }
+    .empty { color: var(--muted); padding: 24px 0; display: none; }
+    @media (min-width: 720px) { :root { --pad: 24px; } .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>{{ restaurant.name }} &middot; Menu availability</h1>
+    <a href="{% url 'restaurant_orders' subdomain=restaurant.subdomain %}">&larr; Back to orders</a>
+  </header>
+  <form id="csrf" hidden>{% csrf_token %}</form>
+
+  <div class="page">
+    <div class="tools">
+      <input type="search" id="search" placeholder="Search items" aria-label="Search items">
+      <button type="button" class="chip" id="only-sold" aria-pressed="false">Sold out only</button>
+    </div>
+
+    {% for s in sections %}
+      <section class="cat">
+        <h2>{{ s.category.name }}</h2>
+        <div class="grid">
+          {% for item in s.items %}
+            <div class="row{% if not item.available %} sold{% endif %}" data-name="{{ item.name|lower }}">
+              <div class="text">
+                <div class="name">{{ item.name }}</div>
+                <div class="price">{{ item.price_display }}</div>
+              </div>
+              <div class="ctl">
+                <span class="state">{% if item.available %}Available{% else %}Sold out{% endif %}</span>
+                <button type="button" class="switch" role="switch" data-item="{{ item.pk }}"
+                        aria-checked="{% if item.available %}true{% else %}false{% endif %}"
+                        aria-label="{{ item.name }} available"></button>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </section>
+    {% empty %}
+      <p>No menu items yet. Add them in <a href="/admin/">Menu and settings</a>.</p>
+    {% endfor %}
+    <p class="empty" id="none-found">No items match.</p>
+  </div>
+
+  <div id="msg" role="alert">Couldn't save that change. Check your connection and try again.</div>
+
+  <script>
+    const SET_URL = "{% url 'set_item_availability' subdomain=restaurant.subdomain %}";
+    const CSRF = document.querySelector("#csrf [name=csrfmiddlewaretoken]").value;
+    const msg = document.getElementById("msg");
+    let msgTimer = null;
+
+    function paint(row, on) {
+      const sw = row.querySelector(".switch");
+      sw.setAttribute("aria-checked", on ? "true" : "false");
+      row.classList.toggle("sold", !on);
+      row.querySelector(".state").textContent = on ? "Available" : "Sold out";
+    }
+
+    function showError() {
+      msg.style.display = "block";
+      clearTimeout(msgTimer);
+      msgTimer = setTimeout(() => { msg.style.display = "none"; }, 4000);
+    }
+
+    document.addEventListener("click", async (e) => {
+      const sw = e.target.closest(".switch");
+      if (!sw || sw.disabled) return;
+      const row = sw.closest(".row");
+      const wasOn = sw.getAttribute("aria-checked") === "true";
+      paint(row, !wasOn);
+      sw.disabled = true;
+      const fd = new FormData();
+      fd.append("item_id", sw.dataset.item);
+      fd.append("available", !wasOn ? "1" : "0");
+      fd.append("csrfmiddlewaretoken", CSRF);
+      try {
+        const r = await fetch(SET_URL, { method: "POST", body: fd });
+        if (!r.ok) throw new Error("failed");
+        paint(row, (await r.json()).available);
+      } catch (err) {
+        paint(row, wasOn);
+        showError();
+      } finally {
+        sw.disabled = false;
+        applyFilter();
+      }
+    });
+
+    /* search + sold-out filter */
+    const search = document.getElementById("search");
+    const onlySold = document.getElementById("only-sold");
+
+    function applyFilter() {
+      const q = search.value.trim().toLowerCase();
+      const soldOnly = onlySold.getAttribute("aria-pressed") === "true";
+      let shown = 0;
+      document.querySelectorAll(".cat").forEach(cat => {
+        let any = false;
+        cat.querySelectorAll(".row").forEach(row => {
+          const match = row.dataset.name.includes(q) && (!soldOnly || row.classList.contains("sold"));
+          row.style.display = match ? "" : "none";
+          if (match) { any = true; shown++; }
+        });
+        cat.style.display = any ? "" : "none";
+      });
+      document.getElementById("none-found").style.display = shown ? "none" : "block";
+    }
+
+    search.addEventListener("input", applyFilter);
+    onlySold.addEventListener("click", () => {
+      onlySold.setAttribute("aria-pressed", onlySold.getAttribute("aria-pressed") === "true" ? "false" : "true");
+      applyFilter();
+    });
+  </script>
+</body>
+</html>

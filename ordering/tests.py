@@ -148,3 +148,52 @@ class OwnerAdminTests(TestCase):
             "items-MAX_NUM_FORMS": 1000,
         })
         self.assertEqual(MenuCategory.objects.get(name="Drinks").restaurant, self.a)
+
+class AvailabilityTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.a = Restaurant.objects.create(name="A", subdomain="a")
+        self.b = Restaurant.objects.create(name="B", subdomain="b")
+        cat_a = MenuCategory.objects.create(restaurant=self.a, name="Mains")
+        cat_b = MenuCategory.objects.create(restaurant=self.b, name="Mains")
+        self.item_a = MenuItem.objects.create(category=cat_a, name="Dish A", price="5.00")
+        self.item_b = MenuItem.objects.create(category=cat_b, name="Dish B", price="6.00")
+        self.staff = User.objects.create_user("kitchen_a", password="pw12345!")
+        StaffProfile.objects.create(user=self.staff, restaurant=self.a)
+
+    def set_url(self, sub):
+        return reverse("set_item_availability", kwargs={"subdomain": sub})
+
+    def test_anonymous_cannot_change_availability(self):
+        r = self.client.post(self.set_url("a"), {"item_id": self.item_a.pk, "available": "0"})
+        self.assertEqual(r.status_code, 302)
+        self.item_a.refresh_from_db()
+        self.assertTrue(self.item_a.available)
+
+    def test_staff_can_mark_own_item_sold_out_and_back(self):
+        self.client.force_login(self.staff)
+        self.client.post(self.set_url("a"), {"item_id": self.item_a.pk, "available": "0"})
+        self.item_a.refresh_from_db()
+        self.assertFalse(self.item_a.available)
+        self.client.post(self.set_url("a"), {"item_id": self.item_a.pk, "available": "1"})
+        self.item_a.refresh_from_db()
+        self.assertTrue(self.item_a.available)
+
+    def test_staff_cannot_change_another_restaurants_item(self):
+        self.client.force_login(self.staff)
+        r = self.client.post(self.set_url("a"), {"item_id": self.item_b.pk, "available": "0"})
+        self.assertEqual(r.status_code, 404)
+        self.item_b.refresh_from_db()
+        self.assertTrue(self.item_b.available)
+
+    def test_staff_cannot_open_another_restaurants_page(self):
+        self.client.force_login(self.staff)
+        r = self.client.get(reverse("menu_availability", kwargs={"subdomain": "b"}))
+        self.assertEqual(r.status_code, 403)
+
+    def test_sold_out_item_disappears_from_customer_menu(self):
+        self.client.force_login(self.staff)
+        self.client.post(self.set_url("a"), {"item_id": self.item_a.pk, "available": "0"})
+        self.client.logout()
+        r = self.client.get(reverse("menu", kwargs={"subdomain": "a"}))
+        self.assertNotContains(r, "Dish A")

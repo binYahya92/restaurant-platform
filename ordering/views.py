@@ -425,3 +425,32 @@ def staff_home(request):
     if request.user.is_superuser:
         return redirect("/admin/")
     raise PermissionDenied
+
+@never_cache
+@staff_required
+def menu_availability(request, subdomain):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    sections = []
+    for category in restaurant.categories.prefetch_related("items"):
+        items = list(category.items.all())
+        if items:
+            sections.append({"category": category, "items": items})
+    return render(request, "ordering/menu_availability.html", {
+        "restaurant": restaurant,
+        "sections": sections,
+    })
+
+
+@staff_required
+@require_http_methods(["POST"])
+def set_item_availability(request, subdomain):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    try:
+        item_id = int(request.POST.get("item_id", ""))
+    except ValueError:
+        return JsonResponse({"error": "bad item"}, status=400)
+
+    item = get_object_or_404(MenuItem, pk=item_id, category__restaurant=restaurant)
+    item.available = request.POST.get("available") == "1"
+    item.save(update_fields=["available"])
+    return JsonResponse({"available": item.available})

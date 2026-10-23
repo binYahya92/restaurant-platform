@@ -55,6 +55,7 @@
         {% csrf_token %}
         <button id="logout" type="submit">Log out</button>
       </form>
+            <a class="newlink" href="{% url 'menu_availability' subdomain=restaurant.subdomain %}">Sold out items</a>
     </div>
   </header>
   <div id="sound-hint">Tap anywhere on this page to start the sound for new orders.</div>

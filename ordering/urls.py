@@ -17,4 +17,6 @@ urlpatterns = [
     path("menu/<slug:subdomain>/cart/set/", views.cart_set, name="cart_set"),
     path("menu/<slug:subdomain>/find-order/", views.find_order, name="find_order"),
     path("staff/", views.staff_home, name="staff_home"),
+    path("menu/<slug:subdomain>/orders/availability/", views.menu_availability, name="menu_availability"),
+    path("menu/<slug:subdomain>/orders/availability/set/", views.set_item_availability, name="set_item_availability"),
 ]
