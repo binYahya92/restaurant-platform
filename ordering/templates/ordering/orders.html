@@ -34,12 +34,16 @@
     input[name=rejection_reason] { padding: 10px; border: 1px solid #bbb; border-radius: 8px; font: inherit; min-width: 200px; }
     .empty { color: #666; }
     #logout { background: #fff; color: #222; border: 2px solid #fff; }
+    .newlink { background: #fff; color: #222; text-decoration: none; padding: 10px 16px; border-radius: 10px; font-weight: 700; }
   </style>
 </head>
 <body>
   <header>
     <h1>{{ restaurant.name }} Orders</h1>
     <div class="controls">
+      {% if user.is_staff %}
+        <a class="newlink" href="/admin/">Menu and settings</a>
+      {% endif %}
       <div class="seg" id="ordering-status" data-current="{{ restaurant.ordering_status }}">
         <span>Taking orders:</span>
         <button type="button" data-value="open">Open</button>

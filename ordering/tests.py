@@ -99,3 +99,52 @@ class StaffAccessTests(TestCase):
         self.assertEqual(r.status_code, 403)
         self.b.refresh_from_db()
         self.assertEqual(self.b.ordering_status, "open")
+from django.contrib.auth.models import Group
+from django.core.management import call_command
+
+from .models import MenuCategory, MenuItem
+
+
+class OwnerAdminTests(TestCase):
+    def setUp(self):
+        call_command("setup_owner_group")
+        User = get_user_model()
+        self.a = Restaurant.objects.create(name="A", subdomain="a")
+        self.b = Restaurant.objects.create(name="B", subdomain="b")
+        self.cat_a = MenuCategory.objects.create(restaurant=self.a, name="Mains A")
+        self.cat_b = MenuCategory.objects.create(restaurant=self.b, name="Mains B")
+        self.item_a = MenuItem.objects.create(category=self.cat_a, name="Dish A", price="5.00")
+        self.item_b = MenuItem.objects.create(category=self.cat_b, name="Dish B", price="6.00")
+        self.owner = User.objects.create_user("owner_a", password="pw12345!", is_staff=True)
+        self.owner.groups.add(Group.objects.get(name="Restaurant owner"))
+        StaffProfile.objects.create(user=self.owner, restaurant=self.a)
+        self.client.force_login(self.owner)
+
+    def test_item_list_shows_only_own_items(self):
+        r = self.client.get(reverse("admin:ordering_menuitem_changelist"))
+        self.assertContains(r, "Dish A")
+        self.assertNotContains(r, "Dish B")
+
+    def test_cannot_open_another_restaurants_item(self):
+        r = self.client.get(reverse("admin:ordering_menuitem_change", args=[self.item_b.pk]))
+        self.assertNotEqual(r.status_code, 200)
+
+    def test_cannot_open_another_restaurants_settings(self):
+        r = self.client.get(reverse("admin:ordering_restaurant_change", args=[self.b.pk]))
+        self.assertNotEqual(r.status_code, 200)
+
+    def test_cannot_add_a_restaurant(self):
+        r = self.client.get(reverse("admin:ordering_restaurant_add"))
+        self.assertEqual(r.status_code, 403)
+
+    def test_new_category_always_belongs_to_owners_restaurant(self):
+        self.client.post(reverse("admin:ordering_menucategory_add"), {
+            "name": "Drinks",
+            "sort_order": 1,
+            "restaurant": self.b.pk,
+            "items-TOTAL_FORMS": 0,
+            "items-INITIAL_FORMS": 0,
+            "items-MIN_NUM_FORMS": 0,
+            "items-MAX_NUM_FORMS": 1000,
+        })
+        self.assertEqual(MenuCategory.objects.get(name="Drinks").restaurant, self.a)

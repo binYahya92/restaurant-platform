@@ -1,42 +1,92 @@
+from django import forms
 from django.contrib import admin
-from .models import Restaurant, MenuCategory, MenuItem, Order, OrderItem, StaffProfile
 from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import UserAdmin
 
-class MenuItemInline(admin.TabularInline):
-    model = MenuItem
-    extra = 3
+from .models import MenuCategory, MenuItem, Restaurant, StaffProfile
+
+
+def staff_restaurant_id(user):
+    profile = getattr(user, "staff_profile", None)
+    return profile.restaurant_id if profile else None
+
+
+class OwnerScopedMixin:
+    """Superusers see everything. Everyone else only sees their own restaurant's rows."""
+    owner_lookup = "restaurant"
+
+    def get_queryset(self, request):
+        qs = super().get_queryset(request)
+        if request.user.is_superuser:
+            return qs
+        rid = staff_restaurant_id(request.user)
+        if rid is None:
+            return qs.none()
+        return qs.filter(**{self.owner_lookup: rid})
+
+
+class RestaurantAdminForm(forms.ModelForm):
+    class Meta:
+        model = Restaurant
+        fields = "__all__"
+        widgets = {"theme_color": forms.TextInput(attrs={"type": "color"})}
 
 
 @admin.register(Restaurant)
-class RestaurantAdmin(admin.ModelAdmin):
-    list_display = ("name", "subdomain")
-    prepopulated_fields = {"subdomain": ("name",)}
+class RestaurantAdmin(OwnerScopedMixin, admin.ModelAdmin):
+    owner_lookup = "pk"
+    form = RestaurantAdminForm
+    list_display = ("name", "subdomain", "ordering_status")
+    fields = ("name", "tagline", "logo", "cover_image", "theme_color", "ordering_status", "subdomain")
+
+    def get_readonly_fields(self, request, obj=None):
+        return () if request.user.is_superuser else ("subdomain",)
+
+    def get_prepopulated_fields(self, request, obj=None):
+        return {"subdomain": ("name",)} if request.user.is_superuser else {}
+
+    def has_add_permission(self, request):
+        return request.user.is_superuser
+
+    def has_delete_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+
+class MenuItemInline(admin.TabularInline):
+    model = MenuItem
+    extra = 2
+    fields = ("name", "description", "price", "photo", "available")
 
 
 @admin.register(MenuCategory)
-class MenuCategoryAdmin(admin.ModelAdmin):
+class MenuCategoryAdmin(OwnerScopedMixin, admin.ModelAdmin):
     list_display = ("name", "restaurant", "sort_order")
     inlines = [MenuItemInline]
 
+    def get_exclude(self, request, obj=None):
+        return None if request.user.is_superuser else ("restaurant",)
 
-class OrderItemInline(admin.TabularInline):
-    model = OrderItem
-    extra = 0
-    readonly_fields = ("unit_price", "quantity", "line_total")
-
-
-@admin.register(Order)
-class OrderAdmin(admin.ModelAdmin):
-    list_display = ("id", "customer_name", "restaurant", "status", "payment_status", "total_price", "created_at")
-    list_filter = ("status", "payment_status", "restaurant")
-    search_fields = ("customer_name", "phone_number")
-    inlines = [OrderItemInline]
+    def save_model(self, request, obj, form, change):
+        if not request.user.is_superuser:
+            obj.restaurant_id = staff_restaurant_id(request.user)
+        super().save_model(request, obj, form, change)
 
 
-@admin.register(OrderItem)
-class OrderItemAdmin(admin.ModelAdmin):
-    list_display = ("order", "menu_item", "quantity", "unit_price", "line_total")
+@admin.register(MenuItem)
+class MenuItemAdmin(OwnerScopedMixin, admin.ModelAdmin):
+    owner_lookup = "category__restaurant"
+    list_display = ("name", "category", "price", "available")
+    list_display_links = ("name",)
+    list_editable = ("available",)
+    search_fields = ("name",)
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "category" and not request.user.is_superuser:
+            kwargs["queryset"] = MenuCategory.objects.filter(
+                restaurant_id=staff_restaurant_id(request.user)
+            )
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
 
 class StaffProfileInline(admin.StackedInline):
     model = StaffProfile
