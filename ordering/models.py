@@ -28,6 +28,7 @@ class Restaurant(models.Model):
     name = models.CharField(max_length=100)
     subdomain = models.SlugField(unique=True)
     theme_color = models.CharField(max_length=7, default="#0e6b57")
+    tax_rate = models.DecimalField(max_digits=6, decimal_places=3, default=0, help_text="Sales tax in percent, for example 6 for 6%")
     tagline = models.CharField(max_length=140, blank=True)
     logo = models.ImageField(upload_to="logos/", blank=True)
     cover_image = models.ImageField(upload_to="covers/", blank=True)
@@ -104,6 +105,9 @@ class Order(models.Model):
     customer_notes = models.TextField(blank=True)
     rejection_reason = models.CharField(max_length=200, blank=True)
     total_price = models.DecimalField(max_digits=8, decimal_places=2, default=0)
+    subtotal = models.DecimalField(max_digits=8, decimal_places=2, default=0)
+    tax_rate = models.DecimalField(max_digits=6, decimal_places=3, default=0)
+    tax_amount = models.DecimalField(max_digits=8, decimal_places=2, default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

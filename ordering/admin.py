@@ -37,10 +37,10 @@ class RestaurantAdmin(OwnerScopedMixin, admin.ModelAdmin):
     owner_lookup = "pk"
     form = RestaurantAdminForm
     list_display = ("name", "subdomain", "ordering_status")
-    fields = ("name", "tagline", "logo", "cover_image", "theme_color", "ordering_status", "subdomain")
+    fields = ("name", "tagline", "logo", "cover_image", "theme_color", "tax_rate", "ordering_status", "subdomain")
 
     def get_readonly_fields(self, request, obj=None):
-        return () if request.user.is_superuser else ("subdomain",)
+        return () if request.user.is_superuser else ("subdomain", "tax_rate")
 
     def get_prepopulated_fields(self, request, obj=None):
         return {"subdomain": ("name",)} if request.user.is_superuser else {}

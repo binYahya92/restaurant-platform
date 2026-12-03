@@ -31,6 +31,10 @@
           <span>${{ line.line_total|floatformat:2 }}</span>
         </div>
       {% endfor %}
+            {% if tax %}
+        <div class="subrow" style="margin-top: 12px"><span>Subtotal</span><span>${{ subtotal|floatformat:2 }}</span></div>
+        <div class="subrow"><span>Tax</span><span>${{ tax|floatformat:2 }}</span></div>
+      {% endif %}
       <div class="total">
         <span>Total</span>
         <span>${{ total|floatformat:2 }}</span>

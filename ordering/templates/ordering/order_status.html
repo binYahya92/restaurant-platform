@@ -40,6 +40,10 @@
           <span>${{ line.line_total|floatformat:2 }}</span>
         </div>
       {% endfor %}
+            {% if order.tax_amount %}
+        <div class="subrow" style="margin-top: 10px"><span>Subtotal</span><span>${{ order.subtotal|floatformat:2 }}</span></div>
+        <div class="subrow"><span>Tax</span><span>${{ order.tax_amount|floatformat:2 }}</span></div>
+      {% endif %}
       <div class="total"><span>Total</span><span>${{ order.total_price|floatformat:2 }}</span></div>
     </div>
 

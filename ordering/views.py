@@ -1,4 +1,4 @@
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from django.contrib.auth.decorators import login_required
 from django.core import signing
@@ -27,6 +27,12 @@ def parse_quantity(value, default):
     except (TypeError, ValueError):
         return default
     return min(quantity, 99)
+
+def add_tax(restaurant, subtotal):
+    tax = (subtotal * restaurant.tax_rate / Decimal("100")).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+    return tax, subtotal + tax
 
 ORDER_TOKEN_SALT = "order-status"
 
@@ -203,9 +209,15 @@ def add_to_cart(request, subdomain):
 
 def cart(request, subdomain):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
-    items, total = cart_items_for_restaurant(request, restaurant)
-    return render(request, "ordering/cart.html", {"restaurant": restaurant, "items": items, "total": total})
-
+    items, subtotal = cart_items_for_restaurant(request, restaurant)
+    tax, total = add_tax(restaurant, subtotal)
+    return render(request, "ordering/cart.html", {
+        "restaurant": restaurant,
+        "items": items,
+        "subtotal": subtotal,
+        "tax": tax,
+        "total": total,
+    })
 
 @require_http_methods(["POST"])
 def update_cart(request, subdomain):
@@ -231,10 +243,11 @@ def checkout(request, subdomain):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     if restaurant.ordering_status != "open":
         return redirect("menu", subdomain=subdomain)
-    items, total = cart_items_for_restaurant(request, restaurant)
 
+    items, subtotal = cart_items_for_restaurant(request, restaurant)
     if not items:
         return redirect("menu", subdomain=subdomain)
+    tax, total = add_tax(restaurant, subtotal)
 
     form = CheckoutForm(request.POST or None, initial=request.session.get("customer", {}))
     if request.method == "POST" and form.is_valid():
@@ -246,9 +259,11 @@ def checkout(request, subdomain):
                 customer_notes=form.cleaned_data["customer_notes"],
                 status="pending",
                 payment_status="unpaid",
+                subtotal=subtotal,
+                tax_rate=restaurant.tax_rate,
+                tax_amount=tax,
                 total_price=total,
             )
-
             for line in items:
                 OrderItem.objects.create(
                     order=order,
@@ -273,6 +288,8 @@ def checkout(request, subdomain):
     return render(request, "ordering/checkout.html", {
         "restaurant": restaurant,
         "items": items,
+        "subtotal": subtotal,
+        "tax": tax,
         "total": total,
         "form": form,
     })

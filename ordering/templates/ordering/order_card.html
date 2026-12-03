@@ -19,7 +19,7 @@
     {% endfor %}
   </div>
 
-  <div><strong>Total: ${{ order.total_price|floatformat:2 }}</strong> · {{ order.get_payment_status_display }}</div>
+    <div><strong>Total: ${{ order.total_price|floatformat:2 }}</strong>{% if order.tax_amount %} (tax ${{ order.tax_amount|floatformat:2 }} included){% endif %} · {{ order.get_payment_status_display }}</div>
   {% if order.status == "cancelled" and order.rejection_reason %}<div>Reason: {{ order.rejection_reason }}</div>{% endif %}
 
   <div class="actions">

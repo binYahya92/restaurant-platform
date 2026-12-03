@@ -197,3 +197,37 @@ class AvailabilityTests(TestCase):
         self.client.logout()
         r = self.client.get(reverse("menu", kwargs={"subdomain": "a"}))
         self.assertNotContains(r, "Dish A")
+
+from decimal import Decimal
+
+from .models import Order
+from .views import add_tax
+
+
+class TaxTests(TestCase):
+    def setUp(self):
+        self.r = Restaurant.objects.create(name="T", subdomain="t", tax_rate=Decimal("6"))
+        cat = MenuCategory.objects.create(restaurant=self.r, name="Mains")
+        self.item = MenuItem.objects.create(category=cat, name="Dish", price=Decimal("10.99"))
+
+    def test_tax_rounds_to_the_cent(self):
+        tax, total = add_tax(self.r, Decimal("10.99"))
+        self.assertEqual(tax, Decimal("0.66"))
+        self.assertEqual(total, Decimal("11.65"))
+
+    def test_zero_rate_adds_no_tax(self):
+        self.r.tax_rate = Decimal("0")
+        tax, total = add_tax(self.r, Decimal("10.99"))
+        self.assertEqual(tax, Decimal("0.00"))
+        self.assertEqual(total, Decimal("10.99"))
+
+    def test_checkout_saves_tax_on_the_order(self):
+        self.client.post(reverse("cart_set", kwargs={"subdomain": "t"}),
+                         {"item_id": self.item.pk, "quantity": 1})
+        self.client.post(reverse("checkout", kwargs={"subdomain": "t"}),
+                         {"customer_name": "Sam", "phone_number": "3135550100"})
+        order = Order.objects.get()
+        self.assertEqual(order.subtotal, Decimal("10.99"))
+        self.assertEqual(order.tax_amount, Decimal("0.66"))
+        self.assertEqual(order.total_price, Decimal("11.65"))
+        self.assertEqual(order.tax_rate, Decimal("6"))

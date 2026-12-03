@@ -53,6 +53,7 @@
       .layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 32px; align-items: start; }
       .summary { position: sticky; top: 16px; bottom: auto; margin: 16px 0 0; border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
     }
+        .subrow { display: flex; justify-content: space-between; color: #4f5d56; font-size: 15px; margin-bottom: 4px; }
   </style>
 </head>
 <body>
@@ -108,7 +109,11 @@
         </div>
 
         <aside class="summary">
-          <div class="row"><span>Total</span><strong>${{ total|floatformat:2 }}</strong></div>
+        {% if tax %}
+          <div class="subrow"><span>Subtotal</span><span>${{ subtotal|floatformat:2 }}</span></div>
+          <div class="subrow"><span>Tax</span><span>${{ tax|floatformat:2 }}</span></div>
+        {% endif %}
+        <div class="row"><span>Total</span><strong>${{ total|floatformat:2 }}</strong></div>
           <div class="hint">Pay at pickup.</div>
           {% if restaurant.ordering_status == "open" %}
             <a class="btn primary" href="{% url 'checkout' subdomain=restaurant.subdomain %}">Proceed to checkout</a>
