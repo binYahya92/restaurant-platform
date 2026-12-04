@@ -24,4 +24,6 @@ urlpatterns = [
     path("menu/<slug:subdomain>/orders/import/<int:pk>/", views.import_review, name="import_review"),
     path("menu/<slug:subdomain>/orders/photos/", views.dish_photos, name="dish_photos"),
     path("menu/<slug:subdomain>/orders/photos/<int:pk>/", views.dish_photo_set, name="dish_photo_set"),
+    path("menu/<slug:subdomain>/order/<str:token>/cancel/", views.cancel_order, name="cancel_order"),
+        path("menu/<slug:subdomain>/orders/history/", views.order_history, name="order_history"),
 ]

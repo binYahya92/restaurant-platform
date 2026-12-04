@@ -454,3 +454,274 @@ class DishPhotoTests(TestCase):
         r = self.client.get(self.page() + "?missing=1")
         self.assertContains(r, f'id="item-{salad.pk}"')
         self.assertNotContains(r, f'id="item-{self.item.pk}"')
+
+from . import views as order_views
+
+
+class CancelOrderTests(TestCase):
+    def setUp(self):
+        self.a = Restaurant.objects.create(name="A", subdomain="a", phone="(313) 555-0123")
+        self.b = Restaurant.objects.create(name="B", subdomain="b")
+        self.order = Order.objects.create(restaurant=self.a, customer_name="Sam", phone_number="3135550000")
+        self.token = order_views.make_order_token(self.order)
+        User = get_user_model()
+        self.kitchen = User.objects.create_user("kitchen_a", password="pw12345!")
+        StaffProfile.objects.create(user=self.kitchen, restaurant=self.a)
+
+    def cancel_url(self, sub="a", token=None):
+        return reverse("cancel_order", kwargs={"subdomain": sub, "token": token or self.token})
+
+    def status_url(self):
+        return reverse("order_status", kwargs={"subdomain": "a", "token": self.token})
+
+    def set_status(self, status):
+        Order.objects.filter(pk=self.order.pk).update(status=status)
+
+    def kitchen_post(self, **data):
+        self.client.force_login(self.kitchen)
+        url = reverse("update_order_status", kwargs={"subdomain": "a", "order_id": self.order.pk})
+        return self.client.post(url, data)
+
+    def test_customer_can_cancel_a_pending_order(self):
+        r = self.client.post(self.cancel_url())
+        self.assertRedirects(r, self.status_url())
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, "cancelled")
+        self.assertEqual(self.order.rejection_reason, Order.CANCELLED_BY_CUSTOMER)
+        self.assertContains(self.client.get(self.status_url()), "Order cancelled")
+
+    def test_too_late_once_the_kitchen_accepted(self):
+        self.set_status("confirmed")
+        r = self.client.post(self.cancel_url(), follow=True)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, "confirmed")
+        self.assertContains(r, "too late to cancel")
+
+    def test_double_cancel_is_harmless(self):
+        self.client.post(self.cancel_url())
+        r = self.client.post(self.cancel_url(), follow=True)
+        self.assertNotContains(r, "too late to cancel")
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, "cancelled")
+
+    def test_cancel_needs_post(self):
+        self.assertEqual(self.client.get(self.cancel_url()).status_code, 405)
+
+    def test_bad_token_is_refused(self):
+        self.assertEqual(self.client.post(self.cancel_url(token="nonsense")).status_code, 404)
+
+    def test_token_does_not_work_for_another_restaurant(self):
+        self.assertEqual(self.client.post(self.cancel_url(sub="b")).status_code, 404)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, "pending")
+
+    def test_kitchen_cannot_revive_a_cancelled_order(self):
+        self.client.post(self.cancel_url())
+        self.kitchen_post(status="confirmed")
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, "cancelled")
+        self.assertEqual(self.order.rejection_reason, Order.CANCELLED_BY_CUSTOMER)
+
+    def test_kitchen_accept_and_reject_still_work(self):
+        self.kitchen_post(status="confirmed")
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, "confirmed")
+        self.kitchen_post(status="cancelled", rejection_reason="Out of chicken")
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, "cancelled")
+        self.assertEqual(self.order.rejection_reason, "Out of chicken")
+
+    def test_reject_still_needs_a_reason(self):
+        self.kitchen_post(status="cancelled")
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, "pending")
+
+    def test_status_page_shows_the_right_box(self):
+        r = self.client.get(self.status_url())
+        self.assertContains(r, "Cancel my order")
+        self.assertContains(r, '<div class="panel call" id="call-box" hidden>')
+        self.set_status("confirmed")
+        r = self.client.get(self.status_url())
+        self.assertNotContains(r, "Cancel my order")
+        self.assertContains(r, '<div class="panel call" id="call-box">')
+        self.assertContains(r, "555-0123")
+
+    def test_data_endpoint_says_whether_cancel_is_possible(self):
+        url = reverse("order_status_data", kwargs={"subdomain": "a", "token": self.token})
+        self.assertTrue(self.client.get(url).json()["can_cancel"])
+        self.set_status("confirmed")
+        self.assertFalse(self.client.get(url).json()["can_cancel"])
+
+    def test_kitchen_screen_says_cancelled_by_customer(self):
+        self.client.post(self.cancel_url())
+        self.client.force_login(self.kitchen)
+        r = self.client.get(reverse("restaurant_orders", kwargs={"subdomain": "a"}))
+        self.assertContains(r, "Cancelled by the customer")
+from datetime import timedelta
+
+from django.utils import timezone
+
+from . import views as order_views
+
+
+def noon(days_ago=0):
+    return timezone.localtime().replace(hour=12, minute=0, second=0, microsecond=0) - timedelta(days=days_ago)
+
+
+class CancelledOnKitchenScreenTests(TestCase):
+    def setUp(self):
+        self.a = Restaurant.objects.create(name="A", subdomain="a")
+        self.order = Order.objects.create(restaurant=self.a, customer_name="Sam", phone_number="3135550000")
+        self.token = order_views.make_order_token(self.order)
+        User = get_user_model()
+        self.kitchen = User.objects.create_user("kitchen_a", password="pw12345!")
+        StaffProfile.objects.create(user=self.kitchen, restaurant=self.a)
+
+    def cancel_by_customer(self):
+        self.client.post(reverse("cancel_order", kwargs={"subdomain": "a", "token": self.token}))
+
+    def screen(self):
+        self.client.force_login(self.kitchen)
+        return self.client.get(reverse("restaurant_orders", kwargs={"subdomain": "a"}))
+
+    def test_fresh_cancellation_stays_at_the_top(self):
+        self.cancel_by_customer()
+        r = self.screen()
+        self.assertContains(r, "Cancelled by the customer (1)")
+        self.assertNotContains(r, "Finished today")  # not shown twice
+
+    def test_it_does_not_trigger_the_new_order_sound(self):
+        self.cancel_by_customer()
+        self.assertContains(self.screen(), 'data-pending-ids=""')
+
+    def test_after_ten_minutes_it_moves_to_finished(self):
+        self.cancel_by_customer()
+        Order.objects.filter(pk=self.order.pk).update(updated_at=timezone.now() - timedelta(minutes=11))
+        r = self.screen()
+        self.assertNotContains(r, "Cancelled by the customer (")
+        self.assertContains(r, "Finished today")
+        self.assertContains(r, "Order #%d" % self.order.pk)  # still on record
+
+    def test_kitchen_rejections_do_not_use_the_red_section(self):
+        self.client.force_login(self.kitchen)
+        self.client.post(
+            reverse("update_order_status", kwargs={"subdomain": "a", "order_id": self.order.pk}),
+            {"status": "cancelled", "rejection_reason": "Sold out"},
+        )
+        r = self.screen()
+        self.assertNotContains(r, "Cancelled by the customer (")
+        self.assertContains(r, "Reason: Sold out")
+
+
+class NoShowAndHistoryTests(TestCase):
+    def setUp(self):
+        self.a = Restaurant.objects.create(name="A", subdomain="a")
+        User = get_user_model()
+        self.kitchen = User.objects.create_user("kitchen_a", password="pw12345!")
+        StaffProfile.objects.create(user=self.kitchen, restaurant=self.a)
+
+    def make(self, name, status="collected", days_ago=0, total="10.00"):
+        order = Order.objects.create(
+            restaurant=self.a, customer_name=name, phone_number="3135550000",
+            status=status, total_price=Decimal(total),
+        )
+        Order.objects.filter(pk=order.pk).update(created_at=noon(days_ago))
+        return order
+
+    def post_status(self, order, **data):
+        self.client.force_login(self.kitchen)
+        url = reverse("update_order_status", kwargs={"subdomain": "a", "order_id": order.pk})
+        return self.client.post(url, data)
+
+    def history(self, query=""):
+        self.client.force_login(self.kitchen)
+        return self.client.get(reverse("order_history", kwargs={"subdomain": "a"}) + query)
+
+    # ----- no-show -----
+    def test_a_ready_order_can_be_marked_no_show(self):
+        order = self.make("Sam", status="ready")
+        self.post_status(order, status="no_show")
+        order.refresh_from_db()
+        self.assertEqual(order.status, "no_show")
+        self.assertEqual(order.payment_status, "unpaid")
+
+    def test_only_ready_orders_can_be_no_show(self):
+        for status in ("pending", "confirmed"):
+            order = self.make("Sam", status=status)
+            self.post_status(order, status="no_show")
+            order.refresh_from_db()
+            self.assertEqual(order.status, status)
+
+    def test_no_show_is_final(self):
+        order = self.make("Sam", status="no_show")
+        self.post_status(order, status="collected")
+        order.refresh_from_db()
+        self.assertEqual(order.status, "no_show")
+
+    def test_customer_sees_a_clear_message(self):
+        order = self.make("Sam", status="no_show")
+        token = order_views.make_order_token(order)
+        r = self.client.get(reverse("order_status", kwargs={"subdomain": "a", "token": token}))
+        self.assertContains(r, "Order not collected")
+
+    def test_customer_cannot_cancel_a_no_show(self):
+        order = self.make("Sam", status="no_show")
+        token = order_views.make_order_token(order)
+        self.client.post(reverse("cancel_order", kwargs={"subdomain": "a", "token": token}))
+        order.refresh_from_db()
+        self.assertEqual(order.status, "no_show")
+
+    # ----- main screen and history -----
+    def test_main_screen_shows_todays_finished_orders_only(self):
+        self.make("Today Sam")
+        self.make("Old Sam", days_ago=3)
+        self.client.force_login(self.kitchen)
+        r = self.client.get(reverse("restaurant_orders", kwargs={"subdomain": "a"}))
+        self.assertContains(r, "Today Sam")
+        self.assertNotContains(r, "Old Sam")
+
+    def test_history_is_separated_by_day_newest_first(self):
+        self.make("Today Sam")
+        self.make("Yesterday Sam", days_ago=1)
+        self.make("Older Sam", days_ago=3)
+        r = self.history()
+        body = r.content.decode()
+        self.assertContains(r, "Today ·")
+        self.assertContains(r, "Yesterday ·")
+        self.assertLess(body.index("Today Sam"), body.index("Yesterday Sam"))
+        self.assertLess(body.index("Yesterday Sam"), body.index("Older Sam"))
+
+    def test_history_can_be_sorted_oldest_first(self):
+        self.make("Today Sam")
+        self.make("Older Sam", days_ago=3)
+        body = self.history("?sort=old").content.decode()
+        self.assertLess(body.index("Older Sam"), body.index("Today Sam"))
+
+    def test_history_day_summary(self):
+        self.make("A1", total="10.00")
+        self.make("A2", total="5.50")
+        self.make("A3", status="no_show")
+        self.make("A4", status="cancelled")
+        r = self.history()
+        self.assertContains(r, "4 orders")
+        self.assertContains(r, "$15.50 collected")
+        self.assertContains(r, "1 cancelled")
+        self.assertContains(r, "1 no-show")
+
+    def test_history_filters(self):
+        self.make("Show Sam")
+        self.make("Gone Sam", status="no_show")
+        self.make("Far Sam", days_ago=20)
+        only_no_shows = self.history("?status=no_show")
+        self.assertContains(only_no_shows, "Gone Sam")
+        self.assertNotContains(only_no_shows, "Show Sam")
+        self.assertNotContains(self.history(), "Far Sam")  # default is the last 7 days
+        start = (timezone.localdate() - timedelta(days=30)).isoformat()
+        self.assertContains(self.history("?from=" + start), "Far Sam")
+
+    def test_history_ignores_bad_dates(self):
+        self.assertEqual(self.history("?from=banana&to=nope").status_code, 200)
+
+    def test_history_needs_login(self):
+        r = self.client.get(reverse("order_history", kwargs={"subdomain": "a"}))
+        self.assertEqual(r.status_code, 302)

@@ -1,6 +1,13 @@
 <div id="orders-data" data-pending-ids="{% for o in pending %}{{ o.id }}{% if not forloop.last %},{% endif %}{% endfor %}">
-  {% if not pending and not confirmed and not ready %}
+  {% if not pending and not confirmed and not ready and not just_cancelled %}
     <div class="panel empty">No active orders.</div>
+  {% endif %}
+
+  {% if just_cancelled %}
+    <h2>Cancelled by the customer ({{ just_cancelled|length }})</h2>
+    <div class="fresh-cancel">
+      {% for order in just_cancelled %}{% include "ordering/order_card.html" %}{% endfor %}
+    </div>
   {% endif %}
 
   {% if pending %}
@@ -19,7 +26,9 @@
   {% endif %}
 
   {% if done %}
-    <h2>Finished</h2>
+    <h2>Finished today ({{ done|length }})</h2>
     {% for order in done %}{% include "ordering/order_card.html" %}{% endfor %}
   {% endif %}
+
+  <p class="history-link"><a href="{% url 'order_history' subdomain=restaurant.subdomain %}">See all past orders &rarr;</a></p>
 </div>

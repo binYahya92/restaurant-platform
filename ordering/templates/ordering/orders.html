@@ -5,21 +5,49 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ restaurant.name }} Orders</title>
   <style>
+    :root { --accent: {{ restaurant.theme_color }}; --line: #e3e8e5; --muted: #55625b; }
+    * { box-sizing: border-box; }
     body { font-family: system-ui, sans-serif; margin: 0; background: #fafafa; color: #222; }
-    header { background: {{ restaurant.theme_color }}; color: #fff; padding: 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-    h1 { margin: 0; font-size: 1.5rem; }
     h2 { margin: 24px 0 8px; }
     main { max-width: 960px; margin: 0 auto; padding: 16px; }
-    .controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-    .seg { display: flex; gap: 6px; align-items: center; }
-    .seg button, #sound { background: #fff; color: #222; border: 2px solid #fff; }
-    .seg button.active { background: #222; color: #fff; border-color: #222; }
+
+    /* ---------- header and toolbar ---------- */
+    header.top { background: var(--accent); color: #fff; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    header.top h1 { margin: 0; font-size: 1.35rem; line-height: 1.2; }
+    header.top h1 small { display: block; font-size: .8rem; font-weight: 500; opacity: .85; }
+    .top-actions { display: flex; gap: 8px; align-items: center; }
+    .hbtn { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 2px solid rgba(255,255,255,.75); background: transparent; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+    .hbtn:hover { background: rgba(255,255,255,.18); }
+    .toolbar { background: #fff; border-bottom: 1px solid var(--line); padding: 10px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .seg { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .seg .label { font-weight: 700; color: var(--muted); }
+    .seg .group { display: inline-flex; border: 2px solid #cfd8d3; border-radius: 12px; overflow: hidden; }
+    .seg button { background: #fff; color: #222; border: 0; border-radius: 0; min-height: 44px; padding: 0 14px; font-weight: 700; }
+    .seg button + button { border-inline-start: 2px solid #cfd8d3; }
+    .seg button.active[data-value=open] { background: #1a8f3c; color: #fff; }
+    .seg button.active[data-value=paused] { background: #e08a00; color: #fff; }
+    .seg button.active[data-value=closed] { background: #b00020; color: #fff; }
+    .nav { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .navlink, details.manage > summary { min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 10px; border: 2px solid #cfd8d3; color: #222; background: #fff; text-decoration: none; font-weight: 700; cursor: pointer; }
+    .navlink:hover, details.manage > summary:hover { background: #f2f5f3; }
+    details.manage { position: relative; }
+    details.manage > summary { list-style: none; }
+    details.manage > summary::-webkit-details-marker { display: none; }
+    .menu { position: absolute; inset-inline-end: 0; top: calc(100% + 6px); background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.15); min-width: 220px; padding: 6px; z-index: 20; }
+    .menu a { display: flex; min-height: 44px; align-items: center; padding: 0 12px; color: #222; text-decoration: none; border-radius: 8px; font-weight: 600; }
+    .menu a:hover { background: #f2f5f3; }
+    @media (max-width: 600px) { .menu { inset-inline-start: 0; inset-inline-end: auto; } }
     #sound-hint { display: none; background: #fff3cd; border-bottom: 1px solid #e0c36a; padding: 12px 16px; text-align: center; font-weight: 600; }
+    button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid #222; outline-offset: 2px; }
+
+    /* ---------- order cards ---------- */
     .panel { background: white; border: 1px solid #e5e5e5; border-radius: 12px; padding: 16px; margin-bottom: 12px; }
     .panel.pending { border-left: 8px solid #e08a00; }
     .panel.confirmed { border-left: 8px solid #1a73e8; }
     .panel.ready { border-left: 8px solid #1a8f3c; }
-    .panel.collected, .panel.cancelled { opacity: .7; }
+    .panel.no_show { border-left: 8px solid #8a5a00; }
+    .panel.collected, .panel.cancelled, .panel.no_show { opacity: .7; }
+    .fresh-cancel .panel { opacity: 1; border-left: 8px solid #b00020; background: #fdecea; }
     .order-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
     .time { color: #666; font-size: .9rem; margin-left: 6px; }
     .badge { padding: 6px 10px; border-radius: 999px; background: #f0f0f0; font-size: .85rem; font-weight: 600; white-space: nowrap; }
@@ -28,38 +56,53 @@
     .item-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #f0f0f0; font-size: 1.05rem; }
     .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; align-items: center; }
     .actions form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    button { font: inherit; border: 0; border-radius: 10px; padding: 10px 16px; cursor: pointer; color: #fff; background: {{ restaurant.theme_color }}; }
+    button { font: inherit; border: 0; border-radius: 10px; padding: 10px 16px; cursor: pointer; color: #fff; background: var(--accent); }
     button.big { min-height: 56px; padding: 12px 28px; font-weight: 700; font-size: 1.1rem; }
     button.reject { background: #b00020; }
+    button.noshow { background: #8a5a00; }
     input[name=rejection_reason] { padding: 10px; border: 1px solid #bbb; border-radius: 8px; font: inherit; min-width: 200px; }
     .empty { color: #666; }
-    #logout { background: #fff; color: #222; border: 2px solid #fff; }
-    .newlink { background: #fff; color: #222; text-decoration: none; padding: 10px 16px; border-radius: 10px; font-weight: 700; }
+    .history-link { margin: 20px 0 0; }
+    .history-link a { color: var(--accent); font-weight: 700; }
   </style>
 </head>
 <body>
-  <header>
-    <h1>{{ restaurant.name }} Orders</h1>
-    <div class="controls">
-      {% if user.is_staff %}
-        <a class="newlink" href="/admin/">Menu and settings</a>
-        <a class="newlink" href="{% url 'import_upload' subdomain=restaurant.subdomain %}">Import menu</a>
-        <a class="newlink" href="{% url 'dish_photos' subdomain=restaurant.subdomain %}">Dish photos</a>
-      {% endif %}
-      <div class="seg" id="ordering-status" data-current="{{ restaurant.ordering_status }}">
-        <span>Taking orders:</span>
-        <button type="button" data-value="open">Open</button>
-        <button type="button" data-value="paused">Pause orders</button>
-        <button type="button" data-value="closed">Closed</button>
-      </div>
-      <button id="sound" type="button">Sound: On</button>
+  <header class="top">
+    <h1>{{ restaurant.name }}<small>Orders</small></h1>
+    <div class="top-actions">
+      <button id="sound" class="hbtn" type="button">Sound: On</button>
       <form method="post" action="{% url 'logout' %}" style="margin: 0">
         {% csrf_token %}
-        <button id="logout" type="submit">Log out</button>
+        <button id="logout" class="hbtn" type="submit">Log out</button>
       </form>
-            <a class="newlink" href="{% url 'menu_availability' subdomain=restaurant.subdomain %}">Sold out items</a>
     </div>
   </header>
+
+  <div class="toolbar">
+    <div class="seg" id="ordering-status" data-current="{{ restaurant.ordering_status }}">
+      <span class="label">Taking orders:</span>
+      <span class="group">
+        <button type="button" data-value="open">Open</button>
+        <button type="button" data-value="paused">Paused</button>
+        <button type="button" data-value="closed">Closed</button>
+      </span>
+    </div>
+    <nav class="nav" aria-label="Pages">
+      <a class="navlink" href="{% url 'order_history' subdomain=restaurant.subdomain %}">Order history</a>
+      <a class="navlink" href="{% url 'menu_availability' subdomain=restaurant.subdomain %}">Sold out items</a>
+      {% if user.is_staff %}
+        <details class="manage" id="manage">
+          <summary>Manage &#9662;</summary>
+          <div class="menu">
+            <a href="/admin/">Menu and settings</a>
+            <a href="{% url 'import_upload' subdomain=restaurant.subdomain %}">Import menu</a>
+            <a href="{% url 'dish_photos' subdomain=restaurant.subdomain %}">Dish photos</a>
+          </div>
+        </details>
+      {% endif %}
+    </nav>
+  </div>
+
   <div id="sound-hint">Tap anywhere on this page to start the sound for new orders.</div>
   <form id="csrf-form" style="display:none">{% csrf_token %}</form>
 
@@ -81,6 +124,12 @@
     const soundBtn = document.getElementById("sound");
     const hint = document.getElementById("sound-hint");
     const statusBox = document.getElementById("ordering-status");
+
+    /* ---------- Manage menu closes when you tap elsewhere ---------- */
+    const manage = document.getElementById("manage");
+    document.addEventListener("click", (e) => {
+      if (manage && manage.open && !manage.contains(e.target)) manage.open = false;
+    });
 
     /* ---------- sound (on by default, remembered in this browser) ---------- */
     let soundOn = localStorage.getItem("kitchenSound") !== "off";

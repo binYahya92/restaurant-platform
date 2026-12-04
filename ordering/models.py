@@ -32,7 +32,7 @@ class Restaurant(models.Model):
     tagline = models.CharField(max_length=140, blank=True)
     logo = models.ImageField(upload_to="logos/", blank=True)
     cover_image = models.ImageField(upload_to="covers/", blank=True)
-
+    phone = models.CharField(max_length=30, blank=True, help_text="Shown to customers on the order status page, for example (313) 555-0123")
 
     ORDERING_CHOICES = [
         ("open", "Open"),
@@ -90,11 +90,14 @@ class Order(models.Model):
         ("ready", "Ready for pickup"),
         ("collected", "Collected"),
         ("cancelled", "Cancelled"),
+        ("no_show", "No-show"),
     ]
     PAYMENT_STATUS_CHOICES = [
         ("unpaid", "Unpaid"),
         ("paid", "Paid"),
     ]
+
+    CANCELLED_BY_CUSTOMER = "Cancelled by the customer"
 
     restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="orders")
     customer_name = models.CharField(max_length=100)
@@ -121,7 +124,9 @@ class Order(models.Model):
     def total_display(self):
         return f"${self.total_price:.2f}"
 
-
+    @property
+    def cancelled_by_customer(self):
+        return self.status == "cancelled" and self.rejection_reason == self.CANCELLED_BY_CUSTOMER
 class OrderItem(models.Model):
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="items")
     menu_item = models.ForeignKey("MenuItem", on_delete=models.PROTECT)

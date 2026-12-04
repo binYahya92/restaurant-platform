@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Your order - {{ restaurant.name }}</title>
   <style>
+    [hidden] { display: none !important; }
     body { font-family: system-ui, sans-serif; margin: 0; background: #fafafa; color: #222; }
     header { background: {{ restaurant.theme_color }}; color: #fff; padding: 20px 16px; }
     h1 { margin: 0; font-size: 1.5rem; }
@@ -15,21 +16,43 @@
     .status.ready { border-left-color: #1a8f3c; background: #eefaf1; }
     .status.collected { border-left-color: #888; }
     .status.cancelled { border-left-color: #b00020; }
+    .status.no_show { border-left-color: #8a5a00; }
     .title { font-size: 1.5rem; font-weight: 700; margin-bottom: 6px; }
     .reason { margin-top: 8px; color: #b00020; }
     .item-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #f0f0f0; }
+    .subrow { display: flex; justify-content: space-between; }
     .total { display: flex; justify-content: space-between; font-weight: 700; margin-top: 10px; }
     .hint { color: #666; font-size: .9rem; }
+    .notice { background: #fff4e5; border: 1px solid #f0c27a; color: #6b4e00; border-radius: 12px; padding: 12px 16px; margin-bottom: 16px; font-weight: 600; }
+    .call { background: #f4f8ff; border-color: #c9dcfb; }
+    .cancel-btn { min-height: 48px; padding: 0 20px; border-radius: 10px; border: 2px solid #b00020; background: #fff; color: #b00020; font: inherit; font-weight: 700; cursor: pointer; }
+    .cancel-btn:disabled { opacity: .6; cursor: not-allowed; }
     a { color: {{ restaurant.theme_color }}; }
   </style>
 </head>
 <body>
   <header><h1>{{ restaurant.name }}</h1></header>
   <main>
+    {% for m in messages %}<div class="notice">{{ m }}</div>{% endfor %}
+
     <div class="panel status {{ data.status }}" id="status-box">
       <div class="title" id="title">{{ data.title }}</div>
       <div id="message">{{ data.message }}</div>
       <div class="reason" id="reason">{% if data.reason %}Reason: {{ data.reason }}{% endif %}</div>
+    </div>
+
+    {% if data.can_cancel %}
+      <div class="panel" id="cancel-box">
+        <p style="margin-top: 0">Changed your mind? You can cancel until the restaurant accepts your order.</p>
+        <form method="post" action="{% url 'cancel_order' subdomain=restaurant.subdomain token=token %}" id="cancel-form">
+          {% csrf_token %}
+          <button type="submit" class="cancel-btn">Cancel my order</button>
+        </form>
+      </div>
+    {% endif %}
+
+    <div class="panel call" id="call-box"{% if data.status != "confirmed" and data.status != "ready" %} hidden{% endif %}>
+      To change or cancel this order now, please call {{ restaurant.name }}{% if restaurant.phone %} on <a href="tel:{{ restaurant.phone }}"><strong>{{ restaurant.phone }}</strong></a>{% endif %}.
     </div>
 
     <div class="panel">
@@ -40,7 +63,7 @@
           <span>${{ line.line_total|floatformat:2 }}</span>
         </div>
       {% endfor %}
-            {% if order.tax_amount %}
+      {% if order.tax_amount %}
         <div class="subrow" style="margin-top: 10px"><span>Subtotal</span><span>${{ order.subtotal|floatformat:2 }}</span></div>
         <div class="subrow"><span>Tax</span><span>${{ order.tax_amount|floatformat:2 }}</span></div>
       {% endif %}
@@ -66,10 +89,23 @@
         document.getElementById("reason").textContent = d.reason ? "Reason: " + d.reason : "";
         document.getElementById("status-box").className = "panel status " + d.status;
         document.title = d.title + " - " + RESTAURANT;
-        if (d.status === "collected" || d.status === "cancelled") clearInterval(timer);
+
+        const cancelBox = document.getElementById("cancel-box");
+        if (cancelBox) cancelBox.hidden = !d.can_cancel;
+        document.getElementById("call-box").hidden = !(d.status === "confirmed" || d.status === "ready");
+
+                if (d.status === "collected" || d.status === "cancelled" || d.status === "no_show") clearInterval(timer);
       } catch (e) { /* try again next time */ }
     }
     timer = setInterval(poll, 5000);
+
+    const cancelForm = document.getElementById("cancel-form");
+    if (cancelForm) {
+      cancelForm.addEventListener("submit", function (e) {
+        if (!confirm("Cancel this order?")) { e.preventDefault(); return; }
+        cancelForm.querySelector("button").disabled = true;
+      });
+    }
   </script>
 </body>
 </html>

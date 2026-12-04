@@ -16,8 +16,8 @@ from .forms import CheckoutForm, FindOrderForm
 from . import menu_import
 from .models import Restaurant, MenuItem, Order, OrderItem, MenuImport
 
-from datetime import timedelta
-
+from datetime import date, datetime, time, timedelta
+from django.utils.formats import date_format
 from django.core.cache import cache
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
@@ -50,8 +50,11 @@ STATUS_MESSAGES = {
     "ready": ("Ready for pickup!", "Pay at the counter when you collect it."),
     "collected": ("Collected", "Thanks! Enjoy your meal."),
     "cancelled": ("Sorry, the restaurant couldn't accept this order", "You have not been charged."),
+    "no_show": ("Order not collected", "This order was not picked up, so the restaurant closed it. Please call them if this is a mistake."),
 }
 
+FINISHED_STATUSES = ("collected", "cancelled", "no_show")
+CANCEL_NOTICE_MINUTES = 10
 
 def make_order_token(order):
     return signing.dumps(order.pk, salt=ORDER_TOKEN_SALT)
@@ -67,23 +70,42 @@ def order_from_token(restaurant, token):
 
 def order_status_payload(order):
     title, message = STATUS_MESSAGES.get(order.status, (order.get_status_display(), ""))
+    reason = order.rejection_reason
+    if order.cancelled_by_customer:
+        title = "Order cancelled"
+        message = "You cancelled this order. You have not been charged."
+        reason = ""
     return {
         "status": order.status,
         "title": title,
         "message": message,
-        "reason": order.rejection_reason,
+        "reason": reason,
+        "can_cancel": order.status == "pending",
     }
 
 
 def orders_context(restaurant):
     orders = Order.objects.filter(restaurant=restaurant).prefetch_related("items__menu_item")
+    start_of_today = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
+    recently = timezone.now() - timedelta(minutes=CANCEL_NOTICE_MINUTES)
+    just_cancelled = list(
+        orders.filter(
+            status="cancelled",
+            rejection_reason=Order.CANCELLED_BY_CUSTOMER,
+            updated_at__gte=recently,
+        ).order_by("-updated_at")
+    )
     return {
         "restaurant": restaurant,
+        "just_cancelled": just_cancelled,
         "pending": orders.filter(status="pending").order_by("created_at"),
         "confirmed": orders.filter(status="confirmed").order_by("created_at"),
         "ready": orders.filter(status="ready").order_by("created_at"),
-        "done": orders.filter(status__in=["collected", "cancelled"]).order_by("-updated_at")[:15],
+        "done": orders.filter(status__in=FINISHED_STATUSES, created_at__gte=start_of_today)
+        .exclude(pk__in=[o.pk for o in just_cancelled])
+        .order_by("-created_at"),
     }
+
 def digits_tail(value):
     digits = "".join(c for c in (value or "") if c.isdigit())
     return digits[-10:]
@@ -130,7 +152,7 @@ def active_orders_for_session(request, restaurant):
     since = timezone.now() - timedelta(hours=12)
     orders = (
         Order.objects.filter(pk__in=ids, restaurant=restaurant, created_at__gte=since)
-        .exclude(status="collected")
+        .exclude(status__in=["collected", "no_show"])
         .order_by("-created_at")
     )
     result = []
@@ -338,22 +360,31 @@ def orders_partial(request, subdomain):
 def update_order_status(request, subdomain, order_id):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     order = get_object_or_404(Order, pk=order_id, restaurant=restaurant)
+    back = redirect("restaurant_orders", subdomain=subdomain)
 
     new_status = request.POST.get("status")
     reason = request.POST.get("rejection_reason", "").strip()[:200]
 
+    if new_status not in dict(Order.STATUS_CHOICES):
+        return back
     if new_status == "cancelled" and not reason:
-        return redirect("restaurant_orders", subdomain=subdomain)
+        return back
+    # A finished order is final: a stale screen must not change it.
+    if order.status in FINISHED_STATUSES:
+        return back
+    # A no-show only makes sense for an order that was ready and never collected.
+    if new_status == "no_show" and order.status != "ready":
+        return back
 
-    if new_status in dict(Order.STATUS_CHOICES):
-        order.status = new_status
-    if order.status == "cancelled":
-        order.rejection_reason = reason
-    if order.status == "collected":
-        order.payment_status = "paid"
+    changes = {"status": new_status, "updated_at": timezone.now()}
+    if new_status == "cancelled":
+        changes["rejection_reason"] = reason
+    if new_status == "collected":
+        changes["payment_status"] = "paid"
 
-    order.save()
-    return redirect("restaurant_orders", subdomain=subdomain)
+    # Only changes the order if nobody else changed it since we loaded it.
+    Order.objects.filter(pk=order.pk, status=order.status).update(**changes)
+    return back
 
 def order_status(request, subdomain, token):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
@@ -370,6 +401,42 @@ def order_status_data(request, subdomain, token):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     order = order_from_token(restaurant, token)
     return JsonResponse(order_status_payload(order))
+
+@require_POST
+def cancel_order(request, subdomain, token):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    order = order_from_token(restaurant, token)
+
+    # One database statement: it only changes the order if it is still pending,
+    # so it can never overwrite an Accept that happened a moment earlier.
+    changed = Order.objects.filter(pk=order.pk, status="pending").update(
+        status="cancelled",
+        rejection_reason=Order.CANCELLED_BY_CUSTOMER,
+        updated_at=timezone.now(),
+    )
+    if not changed:
+        order.refresh_from_db()
+        if order.status != "cancelled":
+            messages.error(request, "Sorry, too late to cancel: the restaurant has already accepted this order. Please call them.")
+    return redirect("order_status", subdomain=subdomain, token=token)
+
+@require_POST
+def cancel_order(request, subdomain, token):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    order = order_from_token(restaurant, token)
+
+    # One database statement: it only changes the order if it is still pending,
+    # so it can never overwrite an Accept that happened a moment earlier.
+    changed = Order.objects.filter(pk=order.pk, status="pending").update(
+        status="cancelled",
+        rejection_reason=Order.CANCELLED_BY_CUSTOMER,
+        updated_at=timezone.now(),
+    )
+    if not changed:
+        order.refresh_from_db()
+        if order.status != "cancelled":
+            messages.error(request, "Sorry, too late to cancel: the restaurant has already accepted this order. Please call them.")
+    return redirect("order_status", subdomain=subdomain, token=token)
 
 @staff_required
 @require_http_methods(["POST"])
@@ -643,3 +710,83 @@ def dish_photo_set(request, subdomain, pk):
         item.save()
         messages.success(request, f"Photo saved for {item.name}.")
     return redirect(back)
+
+def day_label(day, today):
+    full = date_format(day, "l, F j, Y")
+    if day == today:
+        return "Today · " + full
+    if day == today - timedelta(days=1):
+        return "Yesterday · " + full
+    return full
+
+
+def group_orders_by_day(orders):
+    """orders: already sorted. Returns one group per local day, in the same order."""
+    today = timezone.localdate()
+    groups = []
+    for order in orders:
+        day = timezone.localtime(order.created_at).date()
+        if not groups or groups[-1]["day"] != day:
+            groups.append({
+                "day": day, "label": day_label(day, today), "orders": [],
+                "collected": 0, "collected_total": Decimal("0.00"), "cancelled": 0, "no_show": 0,
+            })
+        group = groups[-1]
+        group["orders"].append(order)
+        if order.status == "collected":
+            group["collected"] += 1
+            group["collected_total"] += order.total_price
+        elif order.status == "cancelled":
+            group["cancelled"] += 1
+        elif order.status == "no_show":
+            group["no_show"] += 1
+    return groups
+
+
+HISTORY_LIMIT = 500
+
+
+@never_cache
+@staff_required
+def order_history(request, subdomain):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    today = timezone.localdate()
+
+    def parse_day(value, default):
+        try:
+            return date.fromisoformat(value)
+        except (TypeError, ValueError):
+            return default
+
+    end = parse_day(request.GET.get("to"), today)
+    start = parse_day(request.GET.get("from"), end - timedelta(days=6))
+    if start > end:
+        start, end = end, start
+    status = request.GET.get("status", "")
+    sort = "old" if request.GET.get("sort") == "old" else "new"
+
+    tz = timezone.get_current_timezone()
+    first = timezone.make_aware(datetime.combine(start, time.min), tz)
+    last = timezone.make_aware(datetime.combine(end + timedelta(days=1), time.min), tz)
+
+    qs = Order.objects.filter(
+        restaurant=restaurant, status__in=FINISHED_STATUSES,
+        created_at__gte=first, created_at__lt=last,
+    ).prefetch_related("items__menu_item")
+    if status in FINISHED_STATUSES:
+        qs = qs.filter(status=status)
+    qs = qs.order_by("created_at" if sort == "old" else "-created_at")
+
+    orders = list(qs[:HISTORY_LIMIT + 1])
+    truncated = len(orders) > HISTORY_LIMIT
+    orders = orders[:HISTORY_LIMIT]
+
+    quick = [("Today", today, today), ("Last 7 days", today - timedelta(days=6), today),
+             ("Last 30 days", today - timedelta(days=29), today)]
+    return render(request, "ordering/order_history.html", {
+        "restaurant": restaurant,
+        "groups": group_orders_by_day(orders),
+        "start": start, "end": end, "status": status, "sort": sort,
+        "truncated": truncated, "limit": HISTORY_LIMIT,
+        "quick": [{"label": l, "url": f"?from={a.isoformat()}&to={b.isoformat()}"} for l, a, b in quick],
+    })

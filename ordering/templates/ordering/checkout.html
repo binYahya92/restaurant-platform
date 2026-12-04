@@ -69,5 +69,31 @@
 
     <p><a href="{% url 'cart' restaurant.subdomain %}">Back to cart</a></p>
   </main>
+  <script>
+  document.addEventListener("submit", function (e) {
+    var form = e.target;
+    if (form.dataset.sent) { e.preventDefault(); return; }
+    form.dataset.sent = "1";
+    form.querySelectorAll("button[type=submit], input[type=submit]").forEach(function (b) {
+      if (b.tagName === "INPUT") { b.dataset.label = b.value; b.value = "Placing your order..."; }
+      else { b.dataset.label = b.textContent; b.textContent = "Placing your order..."; }
+      b.disabled = true;
+    });
+  });
+
+  // If the customer comes back with the browser's Back button, make the button usable again.
+  window.addEventListener("pageshow", function (e) {
+    if (!e.persisted) return;
+    document.querySelectorAll("form").forEach(function (form) {
+      delete form.dataset.sent;
+      form.querySelectorAll("button[type=submit], input[type=submit]").forEach(function (b) {
+        if (b.dataset.label) {
+          if (b.tagName === "INPUT") b.value = b.dataset.label; else b.textContent = b.dataset.label;
+        }
+        b.disabled = false;
+      });
+    });
+  });
+</script>
 </body>
 </html>

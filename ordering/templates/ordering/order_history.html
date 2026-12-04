@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Order history - {{ restaurant.name }}</title>
+  <style>
+    :root { --accent: {{ restaurant.theme_color }}; --line: #e3e8e5; --muted: #55625b; }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: #fafafa; color: #222; }
+    header { background: var(--accent); color: #fff; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    header h1 { margin: 0; font-size: 1.35rem; line-height: 1.2; }
+    header h1 small { display: block; font-size: .8rem; font-weight: 500; opacity: .85; }
+    header a { color: #fff; font-weight: 700; min-height: 44px; display: inline-flex; align-items: center; }
+    main { max-width: 960px; margin: 0 auto; padding: 16px; }
+    .filters { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+    .filters label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; font-weight: 700; color: var(--muted); }
+    .filters input, .filters select { min-height: 44px; padding: 0 10px; border: 1px solid #b9c6bf; border-radius: 8px; font: inherit; background: #fff; }
+    .filters button { min-height: 44px; padding: 0 20px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+    .quick { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 0; }
+    .quick a { min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; border: 2px solid #cfd8d3; border-radius: 10px; background: #fff; color: #222; text-decoration: none; font-weight: 700; }
+    .day { margin: 28px 0 8px; padding-bottom: 6px; border-bottom: 2px solid var(--line); }
+    .day h2 { margin: 0; font-size: 1.15rem; }
+    .day .sum { color: var(--muted); font-size: .95rem; margin-top: 2px; }
+    .panel { background: white; border: 1px solid #e5e5e5; border-radius: 12px; padding: 16px; margin-bottom: 12px; }
+    .panel.collected { border-left: 8px solid #888; }
+    .panel.cancelled { border-left: 8px solid #b00020; }
+    .panel.no_show { border-left: 8px solid #8a5a00; }
+    .order-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .time { color: #666; font-size: .9rem; margin-left: 6px; }
+    .badge { padding: 6px 10px; border-radius: 999px; background: #f0f0f0; font-size: .85rem; font-weight: 600; white-space: nowrap; }
+    .notes { background: #fff7e0; padding: 8px; border-radius: 8px; margin-top: 8px; }
+    .items { margin: 10px 0; }
+    .item-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #f0f0f0; }
+    .empty, .note { color: var(--muted); }
+    .note { background: #fff7e0; border-radius: 10px; padding: 10px 14px; margin-top: 16px; }
+    a:focus-visible, button:focus-visible { outline: 3px solid #222; outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>{{ restaurant.name }}<small>Order history</small></h1>
+    <a href="{% url 'restaurant_orders' subdomain=restaurant.subdomain %}">&larr; Back to orders</a>
+  </header>
+  <main>
+    <form method="get" class="filters">
+      <label>From <input type="date" name="from" value="{{ start|date:'Y-m-d' }}"></label>
+      <label>To <input type="date" name="to" value="{{ end|date:'Y-m-d' }}"></label>
+      <label>Status
+        <select name="status">
+          <option value="">All finished</option>
+          <option value="collected" {% if status == "collected" %}selected{% endif %}>Collected</option>
+          <option value="cancelled" {% if status == "cancelled" %}selected{% endif %}>Cancelled</option>
+          <option value="no_show" {% if status == "no_show" %}selected{% endif %}>No-show</option>
+        </select>
+      </label>
+      <label>Sort
+        <select name="sort">
+          <option value="new" {% if sort == "new" %}selected{% endif %}>Newest first</option>
+          <option value="old" {% if sort == "old" %}selected{% endif %}>Oldest first</option>
+        </select>
+      </label>
+      <button type="submit">Show</button>
+    </form>
+    <div class="quick">
+      {% for q in quick %}<a href="{{ q.url }}">{{ q.label }}</a>{% endfor %}
+    </div>
+
+    {% for g in groups %}
+      <div class="day">
+        <h2>{{ g.label }}</h2>
+        <div class="sum">
+          {{ g.orders|length }} order{{ g.orders|length|pluralize }} · ${{ g.collected_total|floatformat:2 }} collected{% if g.cancelled %} · {{ g.cancelled }} cancelled{% endif %}{% if g.no_show %} · {{ g.no_show }} no-show{% endif %}
+        </div>
+      </div>
+      {% for order in g.orders %}{% include "ordering/order_card.html" %}{% endfor %}
+    {% empty %}
+      <p class="empty">No finished orders in this period.</p>
+    {% endfor %}
+
+    {% if truncated %}
+      <p class="note">Showing the first {{ limit }} orders. Narrow the dates to see the rest.</p>
+    {% endif %}
+  </main>
+</body>
+</html>
