@@ -364,3 +364,93 @@ class ImportFlowTests(TestCase):
         self.assertFalse(keep.available)
         self.assertEqual(MenuCategory.objects.filter(restaurant=self.a).count(), 1)
         self.assertEqual(stats["updated"], 1)
+import tempfile
+
+from django.test import override_settings
+from PIL import Image
+
+
+def png_upload(name="dish.png"):
+    buf = BytesIO()
+    Image.new("RGB", (60, 40), "red").save(buf, "PNG")
+    return SimpleUploadedFile(name, buf.getvalue(), content_type="image/png")
+
+
+class DishPhotoTests(TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        override = override_settings(MEDIA_ROOT=tmp.name)
+        override.enable()
+        self.addCleanup(override.disable)
+
+        User = get_user_model()
+        self.a = Restaurant.objects.create(name="A", subdomain="a")
+        self.b = Restaurant.objects.create(name="B", subdomain="b")
+        self.owner = User.objects.create_user("owner_a", password="pw12345!", is_staff=True)
+        StaffProfile.objects.create(user=self.owner, restaurant=self.a)
+        self.kitchen = User.objects.create_user("kitchen_a", password="pw12345!")
+        StaffProfile.objects.create(user=self.kitchen, restaurant=self.a)
+        self.item = MenuItem.objects.create(
+            category=MenuCategory.objects.create(restaurant=self.a, name="Mains"),
+            name="Soup", price="4.00",
+        )
+        self.other_item = MenuItem.objects.create(
+            category=MenuCategory.objects.create(restaurant=self.b, name="Mains"),
+            name="Stew", price="6.00",
+        )
+
+    def page(self, sub="a"):
+        return reverse("dish_photos", kwargs={"subdomain": sub})
+
+    def setter(self, pk, sub="a"):
+        return reverse("dish_photo_set", kwargs={"subdomain": sub, "pk": pk})
+
+    def test_anonymous_goes_to_login(self):
+        self.assertEqual(self.client.get(self.page()).status_code, 302)
+
+    def test_kitchen_staff_cannot_open_it(self):
+        self.client.force_login(self.kitchen)
+        self.assertEqual(self.client.get(self.page()).status_code, 403)
+        self.assertEqual(self.client.post(self.setter(self.item.pk), {"photo": png_upload()}).status_code, 403)
+
+    def test_owner_sees_items(self):
+        self.client.force_login(self.owner)
+        r = self.client.get(self.page())
+        self.assertContains(r, "Soup")
+        self.assertNotContains(r, "Stew")
+
+    def test_upload_sets_photo(self):
+        self.client.force_login(self.owner)
+        self.client.post(self.setter(self.item.pk), {"photo": png_upload()})
+        self.item.refresh_from_db()
+        self.assertTrue(self.item.photo)
+
+    def test_non_image_is_refused(self):
+        self.client.force_login(self.owner)
+        bad = SimpleUploadedFile("dish.png", b"not an image", content_type="image/png")
+        self.client.post(self.setter(self.item.pk), {"photo": bad})
+        self.item.refresh_from_db()
+        self.assertFalse(self.item.photo)
+
+    def test_other_restaurants_item_is_not_reachable(self):
+        self.client.force_login(self.owner)
+        r = self.client.post(self.setter(self.other_item.pk, "a"), {"photo": png_upload()})
+        self.assertEqual(r.status_code, 404)
+        self.other_item.refresh_from_db()
+        self.assertFalse(self.other_item.photo)
+
+    def test_remove_clears_photo(self):
+        self.client.force_login(self.owner)
+        self.client.post(self.setter(self.item.pk), {"photo": png_upload()})
+        self.client.post(self.setter(self.item.pk), {"remove": "1"})
+        self.item.refresh_from_db()
+        self.assertFalse(self.item.photo)
+
+    def test_only_missing_filter(self):
+        self.client.force_login(self.owner)
+        salad = MenuItem.objects.create(category=self.item.category, name="Salad", price="5.00")
+        self.client.post(self.setter(self.item.pk), {"photo": png_upload()})
+        r = self.client.get(self.page() + "?missing=1")
+        self.assertContains(r, f'id="item-{salad.pk}"')
+        self.assertNotContains(r, f'id="item-{self.item.pk}"')

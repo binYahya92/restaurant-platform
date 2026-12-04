@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dish photos - {{ restaurant.name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --accent: {{ restaurant.theme_color }}; --ink: #16211c; --muted: #4f5d56; --line: #dde4df; --bg: #f6f8f6; --pad: 16px; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: 'DM Sans', system-ui, sans-serif; }
+    header { background: var(--accent); color: #fff; padding: 14px var(--pad); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    header h1 { margin: 0; font-size: 1.3rem; }
+    header a { color: #fff; font-weight: 700; display: inline-flex; align-items: center; min-height: 44px; }
+    .page { max-width: 1100px; margin: 0 auto; padding: 16px var(--pad) 40px; }
+    .ok { background: #dff1e7; color: #0b5a47; padding: 12px 16px; border-radius: 10px; font-weight: 700; margin-bottom: 12px; }
+    .error { background: #fdecea; color: #b00020; padding: 12px 16px; border-radius: 10px; font-weight: 700; margin-bottom: 12px; }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+    .top p { margin: 0; font-weight: 700; }
+    .top a { color: var(--accent); font-weight: 700; display: inline-flex; align-items: center; min-height: 44px; }
+    h2 { margin: 22px 0 10px; font-size: 1.1rem; }
+    .grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    @media (min-width: 720px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (min-width: 1100px) { .grid { grid-template-columns: repeat(3, 1fr); } }
+    .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: flex; gap: 12px; align-items: flex-start; scroll-margin-top: 12px; }
+    .card img, .ph { width: 96px; height: 96px; border-radius: 10px; object-fit: cover; flex: none; background: #eef2ef; }
+    .ph { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; text-align: center; border: 1px dashed #b9c6bf; }
+    .info { min-width: 0; flex: 1; }
+    .info strong { display: block; overflow-wrap: anywhere; }
+    .muted { color: var(--muted); font-size: 14px; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
+    .btn, button.ghost { min-height: 44px; padding: 0 16px; border-radius: 10px; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; }
+    .btn { background: var(--accent); color: #fff; border: 0; position: relative; }
+    .btn input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+    .btn:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; }
+    button.ghost { background: #fff; color: #b00020; border: 2px solid #e0b4ba; }
+    button:focus-visible, a:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+    .wait { display: none; font-size: 14px; color: var(--muted); }
+    form.busy .wait { display: inline; }
+    form.busy .btn { opacity: .6; }
+    .empty { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 24px; text-align: center; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>{{ restaurant.name }} &middot; Dish photos</h1>
+    <a href="{% url 'restaurant_orders' subdomain=restaurant.subdomain %}">&larr; Back to orders</a>
+  </header>
+  <div class="page">
+    {% for m in messages %}<div class="{% if m.level_tag == 'error' %}error{% else %}ok{% endif %}">{{ m }}</div>{% endfor %}
+
+    <div class="top">
+      <p>{{ missing }} of {{ total }} item{{ total|pluralize }} {{ missing|pluralize:"has,have" }} no photo.</p>
+      {% if only_missing %}
+        <a href="{% url 'dish_photos' subdomain=restaurant.subdomain %}">Show all items</a>
+      {% else %}
+        <a href="{% url 'dish_photos' subdomain=restaurant.subdomain %}?missing=1">Show only items without a photo</a>
+      {% endif %}
+    </div>
+
+    {% regroup items by category as groups %}
+    {% for g in groups %}
+      <h2>{{ g.grouper.name }}</h2>
+      <div class="grid">
+        {% for item in g.list %}
+          <div class="card" id="item-{{ item.pk }}">
+            {% if item.photo %}
+              <img src="{{ item.photo.url }}" alt="{{ item.name }}" loading="lazy">
+            {% else %}
+              <div class="ph">No photo</div>
+            {% endif %}
+            <div class="info">
+              <strong>{{ item.name }}</strong>
+              <span class="muted">{{ item.price_display }}</span>
+              <div class="actions">
+                <form method="post" action="{% url 'dish_photo_set' subdomain=restaurant.subdomain pk=item.pk %}" enctype="multipart/form-data">
+                  {% csrf_token %}
+                  {% if only_missing %}<input type="hidden" name="missing" value="1">{% endif %}
+                  <label class="btn">{% if item.photo %}Replace photo{% else %}Add photo{% endif %}
+                    <input type="file" name="photo" accept="image/*" aria-label="Photo for {{ item.name }}"
+                           onchange="this.form.classList.add('busy'); this.form.submit()">
+                  </label>
+                  <span class="wait">Uploading...</span>
+                </form>
+                {% if item.photo %}
+                  <form method="post" action="{% url 'dish_photo_set' subdomain=restaurant.subdomain pk=item.pk %}"
+                        onsubmit="return confirm('Remove this photo?')">
+                    {% csrf_token %}
+                    {% if only_missing %}<input type="hidden" name="missing" value="1">{% endif %}
+                    <button type="submit" name="remove" value="1" class="ghost">Remove</button>
+                  </form>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% empty %}
+      <div class="empty">
+        {% if only_missing %}Every item has a photo. Well done!{% else %}There are no menu items yet. Add some with Import menu or in Menu and settings.{% endif %}
+      </div>
+    {% endfor %}
+  </div>
+</body>
+</html>

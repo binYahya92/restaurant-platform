@@ -25,7 +25,9 @@ from functools import wraps
 
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied
-
+from django.db.models import Q
+from django.urls import reverse
+from django.views.decorators.http import require_POST
 
 def parse_quantity(value, default):
     try:
@@ -572,3 +574,72 @@ def import_template(request, subdomain):
     writer.writerow(["Mains", "Falafel Wrap", "Crisp falafel, tahini", "9.50"])
     writer.writerow(["Drinks", "Mint Lemonade", "", "3.50"])
     return response
+
+MAX_DISH_PHOTO = 10 * 1024 * 1024
+
+
+def valid_dish_photo(upload):
+    from PIL import Image
+    try:
+        img = Image.open(upload)
+        fmt = img.format
+        img.verify()
+    except Exception:
+        return False
+    finally:
+        upload.seek(0)
+    return fmt in ("JPEG", "PNG", "WEBP")
+
+
+@never_cache
+@owner_required
+def dish_photos(request, subdomain):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    all_items = MenuItem.objects.filter(category__restaurant=restaurant)
+    no_photo = Q(photo="") | Q(photo__isnull=True)
+    total = all_items.count()
+    missing = all_items.filter(no_photo).count()
+    only_missing = request.GET.get("missing") == "1"
+    items = all_items.filter(no_photo) if only_missing else all_items
+    items = items.select_related("category").order_by("category__sort_order", "category__name", "name")
+    return render(request, "ordering/dish_photos.html", {
+        "restaurant": restaurant,
+        "items": items,
+        "total": total,
+        "missing": missing,
+        "only_missing": only_missing,
+    })
+
+
+@require_POST
+@owner_required
+def dish_photo_set(request, subdomain, pk):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    item = get_object_or_404(MenuItem, pk=pk, category__restaurant=restaurant)
+    back = reverse("dish_photos", kwargs={"subdomain": subdomain})
+    if request.POST.get("missing") == "1":
+        back += "?missing=1"
+    back += f"#item-{item.pk}"
+
+    if request.POST.get("remove"):
+        if item.photo:
+            item.photo.delete(save=False)
+            item.photo = None
+            item.save()
+        messages.success(request, f"Photo removed from {item.name}.")
+        return redirect(back)
+
+    upload = request.FILES.get("photo")
+    if not upload:
+        messages.error(request, "Please choose a photo.")
+    elif upload.size > MAX_DISH_PHOTO:
+        messages.error(request, "That photo is larger than 10 MB.")
+    elif not valid_dish_photo(upload):
+        messages.error(request, "We couldn't use that file. Please choose a JPG, PNG or WebP photo.")
+    else:
+        if item.photo:
+            item.photo.delete(save=False)
+        item.photo = upload
+        item.save()
+        messages.success(request, f"Photo saved for {item.name}.")
+    return redirect(back)

@@ -44,6 +44,7 @@
       {% if user.is_staff %}
         <a class="newlink" href="/admin/">Menu and settings</a>
         <a class="newlink" href="{% url 'import_upload' subdomain=restaurant.subdomain %}">Import menu</a>
+        <a class="newlink" href="{% url 'dish_photos' subdomain=restaurant.subdomain %}">Dish photos</a>
       {% endif %}
       <div class="seg" id="ordering-status" data-current="{{ restaurant.ordering_status }}">
         <span>Taking orders:</span>
