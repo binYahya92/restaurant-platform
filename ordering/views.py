@@ -1,14 +1,20 @@
 from decimal import Decimal, ROUND_HALF_UP
 
+import csv
+
+
 from django.contrib.auth.decorators import login_required
 from django.core import signing
 from django.db import transaction
-from django.http import Http404, JsonResponse
+from django.contrib import messages
+from django.http import Http404, HttpResponse, JsonResponse
+
 from django.shortcuts import render, get_object_or_404, redirect
 from django.views.decorators.http import require_http_methods
 
 from .forms import CheckoutForm, FindOrderForm
-from .models import Restaurant, MenuItem, Order, OrderItem
+from . import menu_import
+from .models import Restaurant, MenuItem, Order, OrderItem, MenuImport
 
 from datetime import timedelta
 
@@ -102,6 +108,17 @@ def staff_required(view):
         if not user_can_manage(request.user, restaurant):
             raise PermissionDenied
         return view(request, subdomain, *args, **kwargs)
+    return wrapper
+
+def owner_required(view):
+    checked = staff_required(view)
+
+    @wraps(view)
+    def wrapper(request, subdomain, *args, **kwargs):
+        user = request.user
+        if user.is_authenticated and not (user.is_staff or user.is_superuser):
+            raise PermissionDenied
+        return checked(request, subdomain, *args, **kwargs)
     return wrapper
 
 def active_orders_for_session(request, restaurant):
@@ -471,3 +488,87 @@ def set_item_availability(request, subdomain):
     item.available = request.POST.get("available") == "1"
     item.save(update_fields=["available"])
     return JsonResponse({"available": item.available})
+
+@never_cache
+@owner_required
+def import_upload(request, subdomain):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    error = ""
+    if request.method == "POST":
+        upload = request.FILES.get("file")
+        if not upload:
+            error = "Please choose a file."
+        else:
+            try:
+                rows = menu_import.read_rows(upload.read(menu_import.MAX_BYTES + 1), upload.name)
+            except menu_import.ImportFileError as exc:
+                error = str(exc)
+            else:
+                draft = MenuImport.objects.create(
+                    restaurant=restaurant, created_by=request.user,
+                    filename=upload.name[:200], rows=rows,
+                )
+                return redirect("import_review", subdomain=subdomain, pk=draft.pk)
+
+    return render(request, "ordering/import_upload.html", {
+        "restaurant": restaurant,
+        "error": error,
+        "recent": restaurant.imports.filter(status="applied")[:5],
+    })
+
+
+@never_cache
+@owner_required
+def import_review(request, subdomain, pk):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    draft = get_object_or_404(MenuImport, pk=pk, restaurant=restaurant, status="draft")
+    mark_missing = False
+    rows = draft.rows
+
+    if request.method == "POST":
+        rows = menu_import.rows_from_post(request.POST)
+        mark_missing = request.POST.get("mark_missing") == "on"
+        draft.rows = rows
+        draft.save(update_fields=["rows"])
+        results = menu_import.validate_rows(rows)
+        if request.POST.get("action") == "confirm" and rows and not any(r["errors"] for r in results):
+            stats = menu_import.apply_rows(restaurant, rows, mark_missing)
+            draft.status = "applied"
+            draft.summary = stats["text"]
+            draft.save(update_fields=["status", "summary"])
+            messages.success(request, "Menu imported: " + stats["text"] + ".")
+            return redirect("import_upload", subdomain=subdomain)
+    else:
+        results = menu_import.validate_rows(rows)
+
+    view_rows = [
+        dict(row, i=i, errors=res["errors"], warnings=res["warnings"])
+        for i, (row, res) in enumerate(zip(rows, results))
+    ]
+    extra_rows = [
+        {"i": len(rows) + k, "category": "", "name": "", "description": "", "price": "",
+         "available": True, "errors": [], "warnings": []}
+        for k in range(5)
+    ]
+    return render(request, "ordering/import_review.html", {
+        "restaurant": restaurant,
+        "draft": draft,
+        "rows": view_rows,
+        "extra_rows": extra_rows,
+        "count": len(rows) + len(extra_rows),
+        "error_count": sum(1 for r in results if r["errors"]),
+        "mark_missing": mark_missing,
+    })
+
+
+@owner_required
+def import_template(request, subdomain):
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = 'attachment; filename="menu-template.csv"'
+    response.write("\ufeff")
+    writer = csv.writer(response)
+    writer.writerow(["category", "name", "description", "price"])
+    writer.writerow(["Mains", "Chicken Rice Bowl", "Grilled chicken, herb rice", "12.99"])
+    writer.writerow(["Mains", "Falafel Wrap", "Crisp falafel, tahini", "9.50"])
+    writer.writerow(["Drinks", "Mint Lemonade", "", "3.50"])
+    return response

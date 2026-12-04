@@ -1,0 +1,13 @@
+<tr class="{% if r.errors %}error{% elif r.warnings %}warn{% endif %}">
+  <td class="n">{{ forloop.counter }}</td>
+  <td><input type="text" name="category_{{ r.i }}" value="{{ r.category }}" list="cats" aria-label="Category"></td>
+  <td><input type="text" name="name_{{ r.i }}" value="{{ r.name }}" aria-label="Name"></td>
+  <td><input type="text" name="description_{{ r.i }}" value="{{ r.description }}" aria-label="Description"></td>
+  <td><input type="text" class="price" name="price_{{ r.i }}" value="{{ r.price }}" inputmode="decimal" aria-label="Price"></td>
+  <td class="c"><input type="checkbox" name="available_{{ r.i }}" {% if r.available %}checked{% endif %} aria-label="Available"></td>
+  <td class="c"><input type="checkbox" name="remove_{{ r.i }}" aria-label="Remove this row"></td>
+  <td>
+    {% for e in r.errors %}<div class="why">{{ e }}</div>{% endfor %}
+    {% for w in r.warnings %}<div class="why w">{{ w }}</div>{% endfor %}
+  </td>
+</tr>

@@ -231,3 +231,136 @@ class TaxTests(TestCase):
         self.assertEqual(order.tax_amount, Decimal("0.66"))
         self.assertEqual(order.total_price, Decimal("11.65"))
         self.assertEqual(order.tax_rate, Decimal("6"))
+
+from io import BytesIO
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import SimpleTestCase
+
+from . import menu_import
+from .models import MenuImport
+
+
+class ImportParsingTests(SimpleTestCase):
+    def test_price_formats(self):
+        cases = {
+            "12.99": "12.99", "$12.99": "12.99", "12,99": "12.99", "1,299.50": "1299.50",
+            "1.299,50": "1299.50", "١٢٫٥": "12.50", "9": "9.00", " 7 ": "7.00",
+        }
+        for text, want in cases.items():
+            self.assertEqual(menu_import.parse_price(text), Decimal(want), text)
+
+    def test_bad_prices(self):
+        for text in ["", "abc", "-5", "12-15", "1.2.3", None]:
+            self.assertIsNone(menu_import.parse_price(text), text)
+
+    def test_csv_with_arabic_and_carried_category(self):
+        data = "\ufeffcategory,name,description,price\nمقبلات,حمص,,5.5\n,Falafel,,4\n".encode("utf-8")
+        rows = menu_import.read_rows(data, "menu.csv")
+        self.assertEqual(rows[0]["name"], "حمص")
+        self.assertEqual(rows[1]["category"], "مقبلات")
+
+    def test_xlsx_file(self):
+        from openpyxl import Workbook
+        wb = Workbook()
+        ws = wb.active
+        ws.append(["category", "name", "description", "price"])
+        ws.append(["Mains", "Pizza (Small)", "", 9])
+        buf = BytesIO()
+        wb.save(buf)
+        rows = menu_import.read_rows(buf.getvalue(), "menu.xlsx")
+        self.assertEqual(rows[0]["name"], "Pizza (Small)")
+
+    def test_bad_files_are_refused(self):
+        for data, name in [(b"", "a.csv"), (b"a,b\n1,2\n", "a.csv"), (b"x", "a.txt")]:
+            with self.assertRaises(menu_import.ImportFileError):
+                menu_import.read_rows(data, name)
+
+    def test_validation_flags_problems(self):
+        rows = [
+            {"category": "A", "name": "X", "description": "", "price": "5", "available": True},
+            {"category": "a", "name": "x", "description": "", "price": "abc", "available": True},
+            {"category": "", "name": "", "description": "", "price": "500", "available": True},
+        ]
+        results = menu_import.validate_rows(rows)
+        self.assertEqual(results[0]["errors"], [])
+        self.assertTrue(results[1]["errors"])
+        self.assertTrue(results[2]["errors"])
+
+
+class ImportFlowTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.a = Restaurant.objects.create(name="A", subdomain="a")
+        self.b = Restaurant.objects.create(name="B", subdomain="b")
+        self.owner = User.objects.create_user("owner_a", password="pw12345!", is_staff=True)
+        StaffProfile.objects.create(user=self.owner, restaurant=self.a)
+        self.kitchen = User.objects.create_user("kitchen_a", password="pw12345!")
+        StaffProfile.objects.create(user=self.kitchen, restaurant=self.a)
+        self.other_owner = User.objects.create_user("owner_b", password="pw12345!", is_staff=True)
+        StaffProfile.objects.create(user=self.other_owner, restaurant=self.b)
+
+    def upload_url(self, sub="a"):
+        return reverse("import_upload", kwargs={"subdomain": sub})
+
+    def test_anonymous_is_sent_to_login(self):
+        self.assertEqual(self.client.get(self.upload_url()).status_code, 302)
+
+    def test_kitchen_staff_cannot_import(self):
+        self.client.force_login(self.kitchen)
+        self.assertEqual(self.client.get(self.upload_url()).status_code, 403)
+
+    def test_other_restaurants_owner_cannot_import(self):
+        self.client.force_login(self.other_owner)
+        self.assertEqual(self.client.get(self.upload_url("a")).status_code, 403)
+
+    def test_upload_review_and_confirm(self):
+        self.client.force_login(self.owner)
+        f = SimpleUploadedFile("menu.csv", b"category,name,description,price\nMains,Soup,,4.5\n", content_type="text/csv")
+        r = self.client.post(self.upload_url(), {"file": f})
+        self.assertEqual(r.status_code, 302)
+        draft = MenuImport.objects.get()
+        url = reverse("import_review", kwargs={"subdomain": "a", "pk": draft.pk})
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.client.post(url, {
+            "count": "1", "category_0": "Mains", "name_0": "Soup", "description_0": "",
+            "price_0": "4.50", "available_0": "on", "action": "confirm",
+        })
+        item = MenuItem.objects.get(name="Soup")
+        self.assertEqual(item.price, Decimal("4.50"))
+        self.assertEqual(item.category.restaurant, self.a)
+        draft.refresh_from_db()
+        self.assertEqual(draft.status, "applied")
+
+    def test_errors_block_confirm(self):
+        self.client.force_login(self.owner)
+        draft = MenuImport.objects.create(restaurant=self.a, filename="x.csv", rows=[])
+        url = reverse("import_review", kwargs={"subdomain": "a", "pk": draft.pk})
+        self.client.post(url, {
+            "count": "1", "category_0": "Mains", "name_0": "Soup", "price_0": "abc",
+            "available_0": "on", "action": "confirm",
+        })
+        self.assertFalse(MenuItem.objects.exists())
+        draft.refresh_from_db()
+        self.assertEqual(draft.status, "draft")
+
+    def test_other_restaurants_draft_is_not_reachable(self):
+        draft = MenuImport.objects.create(restaurant=self.b, filename="x.csv", rows=[])
+        self.client.force_login(self.owner)
+        url = reverse("import_review", kwargs={"subdomain": "a", "pk": draft.pk})
+        self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_update_keeps_items_and_nothing_is_deleted(self):
+        cat = MenuCategory.objects.create(restaurant=self.a, name="Mains")
+        keep = MenuItem.objects.create(category=cat, name="Old dish", price="3.00")
+        soup = MenuItem.objects.create(category=cat, name="Soup", price="4.00")
+        rows = [{"category": "mains", "name": "soup", "description": "New", "price": "$5.25", "available": True}]
+        stats = menu_import.apply_rows(self.a, rows, mark_missing=True)
+        soup.refresh_from_db()
+        keep.refresh_from_db()
+        self.assertEqual(soup.price, Decimal("5.25"))
+        self.assertEqual(soup.description, "New")
+        self.assertTrue(MenuItem.objects.filter(pk=keep.pk).exists())
+        self.assertFalse(keep.available)
+        self.assertEqual(MenuCategory.objects.filter(restaurant=self.a).count(), 1)
+        self.assertEqual(stats["updated"], 1)

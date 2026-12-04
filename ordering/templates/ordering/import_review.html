@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Review menu - {{ restaurant.name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --accent: {{ restaurant.theme_color }}; --ink: #16211c; --muted: #4f5d56; --line: #dde4df; --bg: #f6f8f6; --pad: 16px; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: 'DM Sans', system-ui, sans-serif; }
+    header { background: var(--accent); color: #fff; padding: 14px var(--pad); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    header h1 { margin: 0; font-size: 1.3rem; }
+    header a { color: #fff; font-weight: 700; display: inline-flex; align-items: center; min-height: 44px; }
+    .page { max-width: 1100px; margin: 0 auto; padding: 16px var(--pad) 120px; }
+    .summary { padding: 12px 16px; border-radius: 10px; font-weight: 700; margin-bottom: 12px; background: #dff1e7; color: #0b5a47; }
+    .summary.bad { background: #fdecea; color: #b00020; }
+    .help { color: var(--muted); margin: 0 0 12px; }
+    .wrap { overflow-x: auto; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+    table { width: 100%; min-width: 860px; border-collapse: collapse; }
+    th { text-align: start; font-size: 13px; color: var(--muted); padding: 10px 8px; border-bottom: 1px solid var(--line); }
+    td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    tr.error td { background: #fdecea; }
+    tr.warn td { background: #fff7e0; }
+    td.n { width: 36px; color: var(--muted); }
+    td input[type=text] { width: 100%; min-height: 44px; padding: 8px 10px; font: inherit; font-size: 15px; border: 1px solid #b9c6bf; border-radius: 8px; background: #fff; }
+    td input.price { width: 90px; }
+    td input[type=checkbox] { width: 22px; height: 22px; margin-top: 11px; }
+    td.c { text-align: center; width: 70px; }
+    .why { font-size: 13px; font-weight: 700; color: #b00020; min-width: 150px; }
+    .why.w { color: #6b4e00; }
+    .bar { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); padding: 12px var(--pad); display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+    .bar label { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+    .btns { display: flex; gap: 10px; flex-wrap: wrap; }
+    button { min-height: 52px; padding: 0 22px; border-radius: 12px; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+    .primary { border: 0; background: var(--accent); color: #fff; }
+    .primary:disabled { background: #b9c6bf; color: #4f5d56; cursor: not-allowed; }
+    .ghost { border: 2px solid var(--accent); background: #fff; color: var(--accent); }
+    button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>{{ restaurant.name }} &middot; Review menu</h1>
+    <a href="{% url 'import_upload' subdomain=restaurant.subdomain %}">&larr; Start over</a>
+  </header>
+
+  <form method="post" class="page">
+    {% csrf_token %}
+    <input type="hidden" name="count" value="{{ count }}">
+
+    {% if rows|length == 0 %}
+      <div class="summary bad">There are no items left. Add rows below, or start over.</div>
+    {% elif error_count %}
+      <div class="summary bad">{{ error_count }} row{{ error_count|pluralize }} need fixing before you can confirm. Fix them, then press "Check changes".</div>
+    {% else %}
+      <div class="summary">{{ rows|length }} item{{ rows|length|pluralize }} ready. Nothing is saved until you press "Confirm import".</div>
+    {% endif %}
+    <p class="help">Edit anything in the table. Tick Remove to drop a row. Use the empty rows at the bottom to add items. Items that already exist (same category and name) are updated, and nothing is deleted.</p>
+
+    <datalist id="cats">{% for c in restaurant.categories.all %}<option value="{{ c.name }}">{% endfor %}</datalist>
+
+    <div class="wrap">
+      <table>
+        <thead>
+          <tr><th>#</th><th>Category</th><th>Name</th><th>Description</th><th>Price</th><th>Available</th><th>Remove</th><th>Notes</th></tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}{% include "ordering/import_row.html" %}{% endfor %}
+          {% for r in extra_rows %}{% include "ordering/import_row.html" %}{% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="bar">
+      <label><input type="checkbox" name="mark_missing" {% if mark_missing %}checked{% endif %}> Mark items that aren't in this file as sold out</label>
+      <div class="btns">
+        <button type="submit" name="action" value="check" class="ghost">Check changes</button>
+        <button type="submit" name="action" value="confirm" class="primary" {% if error_count or rows|length == 0 %}disabled{% endif %}>Confirm import</button>
+      </div>
+    </div>
+  </form>
+</body>
+</html>

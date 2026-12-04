@@ -19,4 +19,7 @@ urlpatterns = [
     path("staff/", views.staff_home, name="staff_home"),
     path("menu/<slug:subdomain>/orders/availability/", views.menu_availability, name="menu_availability"),
     path("menu/<slug:subdomain>/orders/availability/set/", views.set_item_availability, name="set_item_availability"),
+    path("menu/<slug:subdomain>/orders/import/", views.import_upload, name="import_upload"),
+    path("menu/<slug:subdomain>/orders/import/template.csv", views.import_template, name="import_template"),
+    path("menu/<slug:subdomain>/orders/import/<int:pk>/", views.import_review, name="import_review"),
 ]

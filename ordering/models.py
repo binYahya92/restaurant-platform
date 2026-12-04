@@ -146,3 +146,20 @@ class StaffProfile(models.Model):
 
     def __str__(self):
         return f"{self.user} at {self.restaurant}"
+
+class MenuImport(models.Model):
+    STATUS_CHOICES = [("draft", "Draft"), ("applied", "Applied")]
+
+    restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="imports")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+    filename = models.CharField(max_length=200)
+    rows = models.JSONField(default=list)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="draft")
+    summary = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.filename} ({self.status})"

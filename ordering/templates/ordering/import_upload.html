@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Import menu - {{ restaurant.name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --accent: {{ restaurant.theme_color }}; --ink: #16211c; --muted: #4f5d56; --line: #dde4df; --bg: #f6f8f6; --pad: 16px; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: 'DM Sans', system-ui, sans-serif; }
+    header { background: var(--accent); color: #fff; padding: 14px var(--pad); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    header h1 { margin: 0; font-size: 1.3rem; }
+    header a { color: #fff; font-weight: 700; display: inline-flex; align-items: center; min-height: 44px; }
+    .page { max-width: 720px; margin: 0 auto; padding: 16px var(--pad) 40px; }
+    .panel { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+    h2 { margin: 0 0 8px; font-size: 1.1rem; }
+    p, li { line-height: 1.5; }
+    .ok { background: #dff1e7; color: #0b5a47; padding: 12px 16px; border-radius: 10px; font-weight: 700; margin-bottom: 16px; }
+    .error { background: #fdecea; color: #b00020; padding: 12px 16px; border-radius: 10px; font-weight: 700; margin-bottom: 16px; }
+    input[type=file] { display: block; width: 100%; padding: 12px; border: 1px dashed #8a948f; border-radius: 10px; background: #fafcfb; font: inherit; }
+    button { margin-top: 14px; min-height: 52px; padding: 0 28px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; }
+    a { color: var(--accent); }
+    button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+    .muted { color: var(--muted); font-size: 14px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>{{ restaurant.name }} &middot; Import menu</h1>
+    <a href="{% url 'restaurant_orders' subdomain=restaurant.subdomain %}">&larr; Back to orders</a>
+  </header>
+  <div class="page">
+    {% for m in messages %}<div class="ok">{{ m }}</div>{% endfor %}
+    {% if error %}<div class="error">{{ error }}</div>{% endif %}
+
+    <div class="panel">
+      <h2>1. Prepare your file</h2>
+      <p>Use a spreadsheet with four columns: <strong>category, name, description, price</strong>. The first row holds these titles. You can leave a category blank to use the one above it.</p>
+      <p><a href="{% url 'import_template' subdomain=restaurant.subdomain %}">Download a template</a></p>
+      <p class="muted">Sizes: put each size on its own line, for example "Pizza (Small)" and "Pizza (Large)".</p>
+    </div>
+
+    <div class="panel">
+      <h2>2. Upload it</h2>
+      <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        <input type="file" name="file" accept=".csv,.xlsx" aria-label="Menu file" required>
+        <button type="submit">Upload and review</button>
+      </form>
+      <p class="muted">Nothing is saved until you check the list and confirm. Accepts .csv and .xlsx files up to 2 MB.</p>
+    </div>
+
+    {% if recent %}
+      <div class="panel">
+        <h2>Recent imports</h2>
+        <ul>
+          {% for d in recent %}<li>{{ d.created_at|date:"M j, g:i A" }} &middot; {{ d.filename }} &middot; {{ d.summary }}</li>{% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+  </div>
+</body>
+</html>
