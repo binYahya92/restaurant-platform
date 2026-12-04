@@ -18,6 +18,7 @@
     .status.cancelled { border-left-color: #b00020; }
     .status.no_show { border-left-color: #8a5a00; }
     .title { font-size: 1.5rem; font-weight: 700; margin-bottom: 6px; }
+    .pickup { background: #f5f0ff; border-color: #d9ccff; }   
     .reason { margin-top: 8px; color: #b00020; }
     .item-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #f0f0f0; }
     .subrow { display: flex; justify-content: space-between; }
@@ -41,6 +42,10 @@
       <div class="reason" id="reason">{% if data.reason %}Reason: {{ data.reason }}{% endif %}</div>
     </div>
 
+        {% if order.pickup_time %}
+      <div class="panel pickup"><strong>Scheduled pickup:</strong> {{ order.pickup_time|date:"l, F j" }} at {{ order.pickup_time|date:"g:i A" }}</div>
+    {% endif %}
+    
     {% if data.can_cancel %}
       <div class="panel" id="cancel-box">
         <p style="margin-top: 0">Changed your mind? You can cancel until the restaurant accepts your order.</p>

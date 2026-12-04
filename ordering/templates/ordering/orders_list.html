@@ -1,4 +1,6 @@
-<div id="orders-data" data-pending-ids="{% for o in pending %}{{ o.id }}{% if not forloop.last %},{% endif %}{% endfor %}">
+<div id="orders-data"
+     data-pending-ids="{% for o in pending %}{{ o.id }}{% if not forloop.last %},{% endif %}{% endfor %}"
+     data-future-ids="{% for o in future %}{% if o.status == 'pending' %}{{ o.id }},{% endif %}{% endfor %}">
   {% if not pending and not confirmed and not ready and not just_cancelled %}
     <div class="panel empty">No active orders.</div>
   {% endif %}
@@ -23,6 +25,12 @@
   {% if ready %}
     <h2>Ready for pickup ({{ ready|length }})</h2>
     {% for order in ready %}{% include "ordering/order_card.html" %}{% endfor %}
+  {% endif %}
+
+  {% if future %}
+    <h2>Future orders ({{ future|length }})</h2>
+    <p class="hint">These move up to New or Accepted by themselves one hour before pickup. You can accept or reject them now.</p>
+    {% for order in future %}{% include "ordering/order_card.html" %}{% endfor %}
   {% endif %}
 
   {% if done %}

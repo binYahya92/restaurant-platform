@@ -5,6 +5,11 @@ from io import BytesIO
 from django.core.files.base import ContentFile
 from PIL import Image, ImageOps
 from django.conf import settings
+from datetime import timedelta
+
+from django.utils import timezone
+
+SCHEDULE_WINDOW_MINUTES = 60
 
 def shrink(field_file, max_side):
     """Resize a newly uploaded image so pages load fast on phones."""
@@ -127,6 +132,14 @@ class Order(models.Model):
     @property
     def cancelled_by_customer(self):
         return self.status == "cancelled" and self.rejection_reason == self.CANCELLED_BY_CUSTOMER
+    
+    @property
+    def is_future(self):
+        """Scheduled for more than an hour from now, so it waits under 'Future orders'."""
+        return (
+            self.pickup_time is not None
+            and self.pickup_time > timezone.now() + timedelta(minutes=SCHEDULE_WINDOW_MINUTES)
+        )
 class OrderItem(models.Model):
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="items")
     menu_item = models.ForeignKey("MenuItem", on_delete=models.PROTECT)

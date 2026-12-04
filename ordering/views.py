@@ -14,7 +14,7 @@ from django.views.decorators.http import require_http_methods
 
 from .forms import CheckoutForm, FindOrderForm
 from . import menu_import
-from .models import Restaurant, MenuItem, Order, OrderItem, MenuImport
+from .models import Restaurant, MenuItem, Order, OrderItem, MenuImport, SCHEDULE_WINDOW_MINUTES
 
 from datetime import date, datetime, time, timedelta
 from django.utils.formats import date_format
@@ -28,6 +28,8 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.urls import reverse
 from django.views.decorators.http import require_POST
+from django.db.models.functions import Coalesce
+
 
 def parse_quantity(value, default):
     try:
@@ -86,8 +88,11 @@ def order_status_payload(order):
 
 def orders_context(restaurant):
     orders = Order.objects.filter(restaurant=restaurant).prefetch_related("items__menu_item")
+    now = timezone.now()
+    due_by = now + timedelta(minutes=SCHEDULE_WINDOW_MINUTES)
     start_of_today = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
-    recently = timezone.now() - timedelta(minutes=CANCEL_NOTICE_MINUTES)
+    recently = now - timedelta(minutes=CANCEL_NOTICE_MINUTES)
+
     just_cancelled = list(
         orders.filter(
             status="cancelled",
@@ -95,11 +100,18 @@ def orders_context(restaurant):
             updated_at__gte=recently,
         ).order_by("-updated_at")
     )
+
+    # An order is "due now" if it has no pickup time (as soon as possible)
+    # or its pickup time is within the next hour (or already passed).
+    due_now = Q(pickup_time__isnull=True) | Q(pickup_time__lte=due_by)
+    soonest = Coalesce("pickup_time", "created_at")
+
     return {
         "restaurant": restaurant,
         "just_cancelled": just_cancelled,
-        "pending": orders.filter(status="pending").order_by("created_at"),
-        "confirmed": orders.filter(status="confirmed").order_by("created_at"),
+        "future": orders.filter(status__in=["pending", "confirmed"], pickup_time__gt=due_by).order_by("pickup_time"),
+        "pending": orders.filter(due_now, status="pending").order_by(soonest),
+        "confirmed": orders.filter(due_now, status="confirmed").order_by(soonest),
         "ready": orders.filter(status="ready").order_by("created_at"),
         "done": orders.filter(status__in=FINISHED_STATUSES, created_at__gte=start_of_today)
         .exclude(pk__in=[o.pk for o in just_cancelled])

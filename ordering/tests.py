@@ -725,3 +725,93 @@ class NoShowAndHistoryTests(TestCase):
     def test_history_needs_login(self):
         r = self.client.get(reverse("order_history", kwargs={"subdomain": "a"}))
         self.assertEqual(r.status_code, 302)
+
+class FutureOrdersTests(TestCase):
+    def setUp(self):
+        self.a = Restaurant.objects.create(name="A", subdomain="a")
+        User = get_user_model()
+        self.kitchen = User.objects.create_user("kitchen_a", password="pw12345!")
+        StaffProfile.objects.create(user=self.kitchen, restaurant=self.a)
+
+    def make(self, name="Sam", status="pending", pickup_in=None):
+        pickup = timezone.now() + pickup_in if pickup_in is not None else None
+        return Order.objects.create(
+            restaurant=self.a, customer_name=name, phone_number="3135550000",
+            status=status, pickup_time=pickup,
+        )
+
+    def screen(self):
+        self.client.force_login(self.kitchen)
+        return self.client.get(reverse("restaurant_orders", kwargs={"subdomain": "a"}))
+
+    def test_asap_orders_work_as_before(self):
+        self.make()
+        r = self.screen()
+        self.assertContains(r, "New (1)")
+        self.assertNotContains(r, "Future orders")
+
+    def test_far_away_order_waits_under_future_orders(self):
+        self.make(pickup_in=timedelta(days=3))
+        r = self.screen()
+        self.assertContains(r, "Future orders (1)")
+        self.assertNotContains(r, "New (")
+
+    def test_order_due_within_the_hour_is_active(self):
+        self.make(pickup_in=timedelta(minutes=40))
+        r = self.screen()
+        self.assertContains(r, "New (1)")
+        self.assertNotContains(r, "Future orders")
+
+    def test_the_one_hour_boundary(self):
+        self.make("Soon Sam", pickup_in=timedelta(minutes=59))
+        self.make("Later Sam", pickup_in=timedelta(minutes=61))
+        r = self.screen()
+        self.assertContains(r, "New (1)")
+        self.assertContains(r, "Future orders (1)")
+
+    def test_scheduled_orders_are_labelled(self):
+        self.make(pickup_in=timedelta(days=2))
+        self.assertContains(self.screen(), "Scheduled pickup:")
+
+    def test_a_new_future_order_still_rings(self):
+        order = self.make(pickup_in=timedelta(days=2))
+        self.assertContains(self.screen(), 'data-future-ids="%d,"' % order.pk)
+
+    def test_accepted_future_order_has_no_ready_button(self):
+        self.make(status="confirmed", pickup_in=timedelta(days=2))
+        r = self.screen()
+        self.assertContains(r, "Future orders (1)")
+        self.assertNotContains(r, "Ready for pickup")
+
+    def test_accepted_order_moves_up_when_due(self):
+        self.make("Due Sam", status="confirmed", pickup_in=timedelta(minutes=30))
+        r = self.screen()
+        self.assertContains(r, "Accepted (1)")
+        self.assertNotContains(r, "Future orders")
+
+    def test_due_orders_are_sorted_by_pickup_time(self):
+        self.make("First Sam", pickup_in=timedelta(minutes=50))
+        self.make("Second Sam", pickup_in=timedelta(minutes=20))
+        body = self.screen().content.decode()
+        self.assertLess(body.index("Second Sam"), body.index("First Sam"))
+
+    def test_future_orders_can_be_accepted_early(self):
+        order = self.make(pickup_in=timedelta(days=2))
+        self.client.force_login(self.kitchen)
+        self.client.post(
+            reverse("update_order_status", kwargs={"subdomain": "a", "order_id": order.pk}),
+            {"status": "confirmed"},
+        )
+        order.refresh_from_db()
+        self.assertEqual(order.status, "confirmed")
+
+    def test_customer_page_shows_the_pickup_time(self):
+        order = self.make(pickup_in=timedelta(days=2))
+        token = order_views.make_order_token(order)
+        r = self.client.get(reverse("order_status", kwargs={"subdomain": "a", "token": token}))
+        self.assertContains(r, "Scheduled pickup:")
+
+    def test_is_future_property(self):
+        self.assertTrue(self.make(pickup_in=timedelta(days=1)).is_future)
+        self.assertFalse(self.make(pickup_in=timedelta(minutes=30)).is_future)
+        self.assertFalse(self.make().is_future)
