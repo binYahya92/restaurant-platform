@@ -113,9 +113,9 @@ def orders_context(restaurant):
         "pending": orders.filter(due_now, status="pending").order_by(soonest),
         "confirmed": orders.filter(due_now, status="confirmed").order_by(soonest),
         "ready": orders.filter(status="ready").order_by("created_at"),
-        "done": orders.filter(status__in=FINISHED_STATUSES, created_at__gte=start_of_today)
+        "done": orders.filter(status__in=FINISHED_STATUSES, updated_at__gte=start_of_today)
         .exclude(pk__in=[o.pk for o in just_cancelled])
-        .order_by("-created_at"),
+        .order_by("-updated_at"),
     }
 
 def digits_tail(value):
