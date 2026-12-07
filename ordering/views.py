@@ -156,7 +156,10 @@ def orders_context(restaurant):
         "just_cancelled": just_cancelled,
         "future": orders.filter(status__in=["pending", "confirmed"], pickup_time__gt=due_by).order_by("pickup_time"),
         "pending": orders.filter(due_now, status="pending").order_by(soonest),
-        "confirmed": orders.filter(due_now, status="confirmed").order_by(soonest),
+        # Accepted orders: the one due first is on top. That is the pickup time for scheduled
+        # orders and the promised ready time for as-soon-as-possible ones.
+        "confirmed": orders.filter(due_now, status="confirmed")
+        .order_by(Coalesce("pickup_time", "ready_at", "created_at"), "created_at"),
         "ready": orders.filter(status="ready").order_by("created_at"),
         "done": orders.filter(status__in=FINISHED_STATUSES, updated_at__gte=start_of_today)
         .exclude(pk__in=[o.pk for o in just_cancelled])

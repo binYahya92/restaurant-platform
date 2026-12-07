@@ -1147,3 +1147,15 @@ class WaitTimeOnAcceptTests(TestCase):
         self.delay(order)
         order.refresh_from_db()
         self.assertEqual(self.customer_data(order)["ready_note"], "Ready at about " + order_views.clock(order.ready_at))
+
+    # ----- order of the Accepted list -----
+    def test_accepted_orders_are_sorted_by_when_they_are_due(self):
+        Order.objects.create(restaurant=self.a, customer_name="Slow Sam", phone_number="1", status="confirmed",
+                             ready_at=timezone.now() + timedelta(minutes=60))
+        Order.objects.create(restaurant=self.a, customer_name="Quick Kim", phone_number="2", status="confirmed",
+                             ready_at=timezone.now() + timedelta(minutes=15))
+        Order.objects.create(restaurant=self.a, customer_name="Booked Bo", phone_number="3", status="confirmed",
+                             pickup_time=timezone.now() + timedelta(minutes=30))
+        body = self.screen().content.decode()
+        self.assertLess(body.index("Quick Kim"), body.index("Booked Bo"))
+        self.assertLess(body.index("Booked Bo"), body.index("Slow Sam"))
