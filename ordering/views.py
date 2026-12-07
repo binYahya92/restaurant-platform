@@ -113,9 +113,9 @@ def orders_context(restaurant):
         "pending": orders.filter(due_now, status="pending").order_by(soonest),
         "confirmed": orders.filter(due_now, status="confirmed").order_by(soonest),
         "ready": orders.filter(status="ready").order_by("created_at"),
-        "done": orders.filter(status__in=FINISHED_STATUSES, created_at__gte=start_of_today)
+        "done": orders.filter(status__in=FINISHED_STATUSES, updated_at__gte=start_of_today)
         .exclude(pk__in=[o.pk for o in just_cancelled])
-        .order_by("-created_at"),
+        .order_by("-updated_at"),
     }
 
 def digits_tail(value):
@@ -367,6 +367,15 @@ def orders_partial(request, subdomain):
     return render(request, "ordering/orders_list.html", orders_context(restaurant))
 
 
+# Which status each status may move to. Anything not listed is refused.
+# Finished statuses (collected, cancelled, no_show) are not keys, so they are final.
+ALLOWED_TRANSITIONS = {
+    "pending": {"confirmed", "cancelled"},
+    "confirmed": {"ready", "cancelled"},
+    "ready": {"collected", "no_show"},
+}
+
+
 @staff_required
 @require_http_methods(["POST"])
 def update_order_status(request, subdomain, order_id):
@@ -377,15 +386,14 @@ def update_order_status(request, subdomain, order_id):
     new_status = request.POST.get("status")
     reason = request.POST.get("rejection_reason", "").strip()[:200]
 
-    if new_status not in dict(Order.STATUS_CHOICES):
+    # Only allowed moves. This also keeps finished orders final,
+    # and stops a stale screen from skipping steps (e.g. New straight to Collected).
+    if new_status not in ALLOWED_TRANSITIONS.get(order.status, set()):
         return back
     if new_status == "cancelled" and not reason:
         return back
-    # A finished order is final: a stale screen must not change it.
-    if order.status in FINISHED_STATUSES:
-        return back
-    # A no-show only makes sense for an order that was ready and never collected.
-    if new_status == "no_show" and order.status != "ready":
+    # A scheduled order more than an hour away cannot be marked ready yet.
+    if new_status == "ready" and order.is_future:
         return back
 
     changes = {"status": new_status, "updated_at": timezone.now()}
@@ -413,24 +421,6 @@ def order_status_data(request, subdomain, token):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     order = order_from_token(restaurant, token)
     return JsonResponse(order_status_payload(order))
-
-@require_POST
-def cancel_order(request, subdomain, token):
-    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
-    order = order_from_token(restaurant, token)
-
-    # One database statement: it only changes the order if it is still pending,
-    # so it can never overwrite an Accept that happened a moment earlier.
-    changed = Order.objects.filter(pk=order.pk, status="pending").update(
-        status="cancelled",
-        rejection_reason=Order.CANCELLED_BY_CUSTOMER,
-        updated_at=timezone.now(),
-    )
-    if not changed:
-        order.refresh_from_db()
-        if order.status != "cancelled":
-            messages.error(request, "Sorry, too late to cancel: the restaurant has already accepted this order. Please call them.")
-    return redirect("order_status", subdomain=subdomain, token=token)
 
 @require_POST
 def cancel_order(request, subdomain, token):

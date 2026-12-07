@@ -194,10 +194,12 @@
     });
 
     /* ---------- live order list ---------- */
+    // Orders waiting for Accept: the New list plus new scheduled ones further ahead.
     function pendingIds() {
       const el = document.getElementById("orders-data");
-      const raw = el ? el.dataset.pendingIds : "";
-      return new Set(raw ? raw.split(",") : []);
+      if (!el) return new Set();
+      const raw = (el.dataset.pendingIds || "") + "," + (el.dataset.futureIds || "");
+      return new Set(raw.split(",").filter(id => id));
     }
 
     let seen = pendingIds();

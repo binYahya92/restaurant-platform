@@ -625,7 +625,7 @@ class NoShowAndHistoryTests(TestCase):
             restaurant=self.a, customer_name=name, phone_number="3135550000",
             status=status, total_price=Decimal(total),
         )
-        Order.objects.filter(pk=order.pk).update(created_at=noon(days_ago))
+        Order.objects.filter(pk=order.pk).update(created_at=noon(days_ago), updated_at=noon(days_ago))
         return order
 
     def post_status(self, order, **data):
@@ -815,3 +815,105 @@ class FutureOrdersTests(TestCase):
         self.assertTrue(self.make(pickup_in=timedelta(days=1)).is_future)
         self.assertFalse(self.make(pickup_in=timedelta(minutes=30)).is_future)
         self.assertFalse(self.make().is_future)
+
+class ScheduledKitchenRulesTests(TestCase):
+    """Extra checks for the kitchen side of scheduled pickup and status rules."""
+
+    def setUp(self):
+        self.a = Restaurant.objects.create(name="A", subdomain="a")
+        User = get_user_model()
+        self.kitchen = User.objects.create_user("kitchen_a", password="pw12345!")
+        StaffProfile.objects.create(user=self.kitchen, restaurant=self.a)
+
+    def make(self, name="Sam", status="pending", pickup_in=None):
+        pickup = timezone.now() + pickup_in if pickup_in is not None else None
+        return Order.objects.create(
+            restaurant=self.a, customer_name=name, phone_number="3135550000",
+            status=status, pickup_time=pickup,
+        )
+
+    def post_status(self, order, **data):
+        self.client.force_login(self.kitchen)
+        url = reverse("update_order_status", kwargs={"subdomain": "a", "order_id": order.pk})
+        return self.client.post(url, data)
+
+    def screen(self):
+        self.client.force_login(self.kitchen)
+        return self.client.get(reverse("restaurant_orders", kwargs={"subdomain": "a"}))
+
+    def status_of(self, order):
+        order.refresh_from_db()
+        return order.status
+
+    # ----- scheduled orders -----
+    def test_future_order_cannot_be_marked_ready_early(self):
+        order = self.make(status="confirmed", pickup_in=timedelta(days=2))
+        self.post_status(order, status="ready")
+        self.assertEqual(self.status_of(order), "confirmed")
+
+    def test_due_scheduled_order_can_be_marked_ready(self):
+        order = self.make(status="confirmed", pickup_in=timedelta(minutes=30))
+        self.post_status(order, status="ready")
+        self.assertEqual(self.status_of(order), "ready")
+
+    def test_future_order_can_be_rejected_with_a_reason(self):
+        order = self.make(pickup_in=timedelta(days=2))
+        self.post_status(order, status="cancelled", rejection_reason="Closed that day")
+        self.assertEqual(self.status_of(order), "cancelled")
+
+    def test_late_scheduled_order_is_still_active(self):
+        # Pickup time already passed but nobody accepted it: it must not disappear.
+        self.make(pickup_in=timedelta(minutes=-20))
+        r = self.screen()
+        self.assertContains(r, "New (1)")
+        self.assertNotContains(r, "Future orders")
+
+    def test_ready_scheduled_order_is_not_in_future_list(self):
+        self.make(status="ready", pickup_in=timedelta(days=2))
+        self.assertNotContains(self.screen(), "Future orders")
+
+    def test_finished_scheduled_order_is_not_in_future_list(self):
+        self.make(status="cancelled", pickup_in=timedelta(days=2))
+        self.assertNotContains(self.screen(), "Future orders")
+
+    def test_accepted_future_order_does_not_ring(self):
+        order = self.make(status="confirmed", pickup_in=timedelta(days=2))
+        self.assertNotContains(self.screen(), 'data-future-ids="%d,"' % order.pk)
+
+    def test_order_placed_days_ago_and_collected_today_shows_as_finished_today(self):
+        order = self.make(status="collected", pickup_in=timedelta(minutes=-5))
+        Order.objects.filter(pk=order.pk).update(created_at=timezone.now() - timedelta(days=3))
+        self.assertContains(self.screen(), "Finished today (1)")
+
+    def test_customer_can_cancel_a_pending_future_order(self):
+        order = self.make(pickup_in=timedelta(days=2))
+        token = order_views.make_order_token(order)
+        self.client.post(reverse("cancel_order", kwargs={"subdomain": "a", "token": token}))
+        self.assertEqual(self.status_of(order), "cancelled")
+
+    # ----- status rules -----
+    def test_steps_cannot_be_skipped(self):
+        for start, jump in [("pending", "ready"), ("pending", "collected"), ("confirmed", "collected")]:
+            order = self.make(status=start)
+            self.post_status(order, status=jump)
+            self.assertEqual(self.status_of(order), start, f"{start} -> {jump} should be refused")
+
+    def test_orders_cannot_go_backwards(self):
+        for start, back in [("confirmed", "pending"), ("ready", "confirmed"), ("ready", "pending")]:
+            order = self.make(status=start)
+            self.post_status(order, status=back)
+            self.assertEqual(self.status_of(order), start, f"{start} -> {back} should be refused")
+
+    def test_finished_orders_are_final(self):
+        for final in ("collected", "cancelled", "no_show"):
+            for target in ("pending", "confirmed", "ready", "collected", "cancelled", "no_show"):
+                order = self.make(status=final)
+                self.post_status(order, status=target, rejection_reason="x")
+                self.assertEqual(self.status_of(order), final, f"{final} -> {target} should be refused")
+
+    def test_stale_screen_cannot_overwrite_a_newer_change(self):
+        # The kitchen loaded the order while pending; the customer cancels; then the kitchen taps Accept.
+        order = self.make()
+        Order.objects.filter(pk=order.pk).update(status="cancelled", rejection_reason=Order.CANCELLED_BY_CUSTOMER)
+        self.post_status(order, status="confirmed")
+        self.assertEqual(self.status_of(order), "cancelled")
