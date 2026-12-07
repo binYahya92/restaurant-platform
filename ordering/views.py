@@ -86,6 +86,10 @@ def promised_ready_time(now, wait_minutes):
     return on_mark if on_mark == target else on_mark + timedelta(minutes=5)
 
 
+DELAY_STEP_MINUTES = 10
+MAX_WAIT_MINUTES = 180  # a promise can never be pushed further than 3 hours from now
+
+
 def clock(value):
     """A datetime as a local clock time like "6:45 PM"."""
     return date_format(timezone.localtime(value), "g:i A")
@@ -457,6 +461,31 @@ def update_order_status(request, subdomain, order_id):
     # Only changes the order if nobody else changed it since we loaded it.
     Order.objects.filter(pk=order.pk, status=order.status).update(**changes)
     return back
+
+@staff_required
+@require_http_methods(["POST"])
+def delay_order(request, subdomain, order_id):
+    """Push back the promised ready time of an accepted ASAP order by 10 minutes."""
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    order = get_object_or_404(Order, pk=order_id, restaurant=restaurant)
+    back = redirect("restaurant_orders", subdomain=subdomain)
+    if order.status != "confirmed" or order.ready_at is None:
+        return back
+
+    now = timezone.now()
+    # If it is already late, count the 10 minutes from now, not from the missed time.
+    start = max(order.ready_at, now)
+    new_ready_at = promised_ready_time(start, DELAY_STEP_MINUTES)
+    if new_ready_at > now + timedelta(minutes=MAX_WAIT_MINUTES):
+        return back
+
+    # Only changes the order if it is still accepted with the same promise we read,
+    # so two quick taps (or two screens) add 10 minutes once each, never skip or overwrite.
+    Order.objects.filter(pk=order.pk, status="confirmed", ready_at=order.ready_at).update(
+        ready_at=new_ready_at, updated_at=now,
+    )
+    return back
+
 
 def order_status(request, subdomain, token):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)

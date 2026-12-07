@@ -1074,3 +1074,76 @@ class WaitTimeOnAcceptTests(TestCase):
         self.assertEqual(order_views.wait_label(60), "1 hour")
         self.assertEqual(order_views.wait_label(75), "1 h 15 min")
         self.assertEqual(order_views.wait_label(180), "3 hours")
+
+    # ----- +10 min -----
+    def delay(self, order):
+        self.client.force_login(self.kitchen)
+        return self.client.post(reverse("delay_order", kwargs={"subdomain": "a", "order_id": order.pk}))
+
+    def test_plus_ten_pushes_the_promise_back(self):
+        order = self.make(status="confirmed")
+        promised = order_views.promised_ready_time(timezone.now(), 20)
+        Order.objects.filter(pk=order.pk).update(ready_at=promised)
+        self.delay(order)
+        order.refresh_from_db()
+        self.assertEqual(order.ready_at, promised + timedelta(minutes=10))
+
+    def test_plus_ten_twice_adds_twenty(self):
+        order = self.make(status="confirmed")
+        promised = order_views.promised_ready_time(timezone.now(), 20)
+        Order.objects.filter(pk=order.pk).update(ready_at=promised)
+        self.delay(order)
+        self.delay(order)
+        order.refresh_from_db()
+        self.assertEqual(order.ready_at, promised + timedelta(minutes=20))
+
+    def test_plus_ten_on_a_late_order_counts_from_now(self):
+        order = self.make(status="confirmed", ready_in=timedelta(minutes=-30))
+        before = timezone.now()
+        self.delay(order)
+        order.refresh_from_db()
+        self.assertGreaterEqual(order.ready_at, before + timedelta(minutes=10))
+        self.assertFalse(order.is_running_late)
+
+    def test_plus_ten_stops_at_three_hours(self):
+        order = self.make(status="confirmed", ready_in=timedelta(minutes=175))
+        old = order.ready_at
+        self.delay(order)
+        order.refresh_from_db()
+        self.assertEqual(order.ready_at, old)
+
+    def test_plus_ten_only_works_on_accepted_asap_orders(self):
+        for status in ("pending", "ready", "collected", "cancelled", "no_show"):
+            order = self.make(status=status, ready_in=timedelta(minutes=20))
+            old = order.ready_at
+            self.delay(order)
+            order.refresh_from_db()
+            self.assertEqual(order.ready_at, old, f"{status} should not change")
+        scheduled = self.make(status="confirmed", pickup_in=timedelta(minutes=40))
+        self.delay(scheduled)
+        scheduled.refresh_from_db()
+        self.assertIsNone(scheduled.ready_at)
+
+    def test_plus_ten_needs_staff_of_this_restaurant(self):
+        order = self.make(status="confirmed", ready_in=timedelta(minutes=20))
+        old = order.ready_at
+        r = self.client.post(reverse("delay_order", kwargs={"subdomain": "a", "order_id": order.pk}))
+        self.assertEqual(r.status_code, 302)
+        b = Restaurant.objects.create(name="B", subdomain="b")
+        other = get_user_model().objects.create_user("kitchen_b", password="pw12345!")
+        StaffProfile.objects.create(user=other, restaurant=b)
+        self.client.force_login(other)
+        self.client.post(reverse("delay_order", kwargs={"subdomain": "a", "order_id": order.pk}))
+        order.refresh_from_db()
+        self.assertEqual(order.ready_at, old)
+
+    def test_accepted_asap_card_has_plus_ten_button(self):
+        self.make(status="confirmed", ready_in=timedelta(minutes=20))
+        self.assertContains(self.screen(), "+10 min")
+
+    def test_customer_sees_the_new_time_after_plus_ten(self):
+        order = self.make(status="confirmed")
+        Order.objects.filter(pk=order.pk).update(ready_at=order_views.promised_ready_time(timezone.now(), 20))
+        self.delay(order)
+        order.refresh_from_db()
+        self.assertEqual(self.customer_data(order)["ready_note"], "Ready at about " + order_views.clock(order.ready_at))
