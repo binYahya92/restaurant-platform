@@ -108,6 +108,9 @@ class Order(models.Model):
     customer_name = models.CharField(max_length=100)
     phone_number = models.CharField(max_length=20)
     pickup_time = models.DateTimeField(null=True, blank=True)
+    # For "as soon as possible" orders: the clock time the kitchen promised when it accepted.
+    # Empty for scheduled orders (they use pickup_time) and for orders not yet accepted.
+    ready_at = models.DateTimeField(null=True, blank=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="pending")
     payment_status = models.CharField(max_length=20, choices=PAYMENT_STATUS_CHOICES, default="unpaid")
     customer_notes = models.TextField(blank=True)
@@ -140,6 +143,12 @@ class Order(models.Model):
             self.pickup_time is not None
             and self.pickup_time > timezone.now() + timedelta(minutes=SCHEDULE_WINDOW_MINUTES)
         )
+
+    @property
+    def is_running_late(self):
+        """Accepted, promised time has passed, and the kitchen hasn't marked it ready yet."""
+        return self.status == "confirmed" and self.ready_at is not None and self.ready_at < timezone.now()
+
 class OrderItem(models.Model):
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="items")
     menu_item = models.ForeignKey("MenuItem", on_delete=models.PROTECT)

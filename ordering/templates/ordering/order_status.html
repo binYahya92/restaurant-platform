@@ -20,6 +20,7 @@
     .title { font-size: 1.5rem; font-weight: 700; margin-bottom: 6px; }
     .pickup { background: #f5f0ff; border-color: #d9ccff; }   
     .reason { margin-top: 8px; color: #b00020; }
+    .ready-note { margin-top: 10px; font-size: 1.25rem; font-weight: 700; color: #174ea6; }
     .item-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #f0f0f0; }
     .subrow { display: flex; justify-content: space-between; }
     .total { display: flex; justify-content: space-between; font-weight: 700; margin-top: 10px; }
@@ -39,6 +40,7 @@
     <div class="panel status {{ data.status }}" id="status-box">
       <div class="title" id="title">{{ data.title }}</div>
       <div id="message">{{ data.message }}</div>
+      <div class="ready-note" id="ready-note"{% if not data.ready_note %} hidden{% endif %}>{{ data.ready_note }}</div>
       <div class="reason" id="reason">{% if data.reason %}Reason: {{ data.reason }}{% endif %}</div>
     </div>
 
@@ -92,6 +94,9 @@
         document.getElementById("title").textContent = d.title;
         document.getElementById("message").textContent = d.message;
         document.getElementById("reason").textContent = d.reason ? "Reason: " + d.reason : "";
+        const readyNote = document.getElementById("ready-note");
+        readyNote.textContent = d.ready_note;
+        readyNote.hidden = !d.ready_note;
         document.getElementById("status-box").className = "panel status " + d.status;
         document.title = d.title + " - " + RESTAURANT;
 

@@ -10,6 +10,10 @@
 
   {% if order.pickup_time %}
     <div class="sched">Scheduled pickup: <strong>{{ order.pickup_time|date:"D, M j · g:i A" }}</strong></div>
+  {% elif order.ready_at and order.status == "confirmed" %}
+    <div class="promised{% if order.is_running_late %} late{% endif %}">
+      Promised for <strong>{{ order.ready_at|date:"g:i A" }}</strong>{% if order.is_running_late %} · running late{% endif %}
+    </div>
   {% endif %}
 
   {% if order.customer_notes %}<div class="notes">Notes: {{ order.customer_notes }}</div>{% endif %}
@@ -33,11 +37,30 @@
   {% endif %}
 
   <div class="actions">
-    {% if order.status == "pending" %}
+    {% if order.status == "pending" and order.pickup_time %}
       <form method="post" action="{% url 'update_order_status' subdomain=restaurant.subdomain order_id=order.id %}">
         {% csrf_token %}<input type="hidden" name="status" value="confirmed">
         <button class="big" type="submit">Accept</button>
       </form>
+    {% elif order.status == "pending" %}
+      {# As soon as possible: accepting means picking how long it will take. #}
+      <div class="accept-wait">
+        <div class="wait-title">Accept · ready in:</div>
+        <form method="post" action="{% url 'update_order_status' subdomain=restaurant.subdomain order_id=order.id %}" class="wait-quick">
+          {% csrf_token %}<input type="hidden" name="status" value="confirmed">
+          {% for minutes, label in wait_quick %}
+            <button class="big wait" type="submit" name="wait_minutes" value="{{ minutes }}">{{ label }}</button>
+          {% endfor %}
+        </form>
+        <form method="post" action="{% url 'update_order_status' subdomain=restaurant.subdomain order_id=order.id %}" class="wait-more">
+          {% csrf_token %}<input type="hidden" name="status" value="confirmed">
+          <select name="wait_minutes" required aria-label="Longer wait time">
+            <option value="">More…</option>
+            {% for minutes, label in wait_more %}<option value="{{ minutes }}">{{ label }}</option>{% endfor %}
+          </select>
+          <button type="submit">Accept</button>
+        </form>
+      </div>
     {% elif order.status == "confirmed" %}
       {% if order.is_future %}
         <div class="hint">Accepted. Pickup is in {{ order.pickup_time|timeuntil }}. It moves up to Accepted one hour before pickup.</div>
@@ -46,6 +69,12 @@
           {% csrf_token %}<input type="hidden" name="status" value="ready">
           <button class="big" type="submit">Ready for pickup</button>
         </form>
+        {% if order.ready_at %}
+          <form method="post" action="{% url 'delay_order' subdomain=restaurant.subdomain order_id=order.id %}">
+            {% csrf_token %}
+            <button class="delay" type="submit">+10 min</button>
+          </form>
+        {% endif %}
       {% endif %}
     {% elif order.status == "ready" %}
       <form method="post" action="{% url 'update_order_status' subdomain=restaurant.subdomain order_id=order.id %}">

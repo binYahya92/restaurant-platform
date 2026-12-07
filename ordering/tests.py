@@ -523,7 +523,7 @@ class CancelOrderTests(TestCase):
         self.assertEqual(self.order.rejection_reason, Order.CANCELLED_BY_CUSTOMER)
 
     def test_kitchen_accept_and_reject_still_work(self):
-        self.kitchen_post(status="confirmed")
+        self.kitchen_post(status="confirmed", wait_minutes="30")
         self.order.refresh_from_db()
         self.assertEqual(self.order.status, "confirmed")
         self.kitchen_post(status="cancelled", rejection_reason="Out of chicken")
@@ -917,3 +917,250 @@ class ScheduledKitchenRulesTests(TestCase):
         Order.objects.filter(pk=order.pk).update(status="cancelled", rejection_reason=Order.CANCELLED_BY_CUSTOMER)
         self.post_status(order, status="confirmed")
         self.assertEqual(self.status_of(order), "cancelled")
+
+
+class WaitTimeOnAcceptTests(TestCase):
+    """Step 2: the kitchen picks a wait time when accepting an as-soon-as-possible order."""
+
+    def setUp(self):
+        self.a = Restaurant.objects.create(name="A", subdomain="a")
+        User = get_user_model()
+        self.kitchen = User.objects.create_user("kitchen_a", password="pw12345!")
+        StaffProfile.objects.create(user=self.kitchen, restaurant=self.a)
+
+    def make(self, status="pending", pickup_in=None, ready_in=None):
+        now = timezone.now()
+        return Order.objects.create(
+            restaurant=self.a, customer_name="Sam", phone_number="3135550000", status=status,
+            pickup_time=now + pickup_in if pickup_in is not None else None,
+            ready_at=now + ready_in if ready_in is not None else None,
+        )
+
+    def accept(self, order, **extra):
+        self.client.force_login(self.kitchen)
+        url = reverse("update_order_status", kwargs={"subdomain": "a", "order_id": order.pk})
+        return self.client.post(url, {"status": "confirmed", **extra})
+
+    def screen(self):
+        self.client.force_login(self.kitchen)
+        return self.client.get(reverse("restaurant_orders", kwargs={"subdomain": "a"}))
+
+    def customer_data(self, order):
+        token = order_views.make_order_token(order)
+        return self.client.get(reverse("order_status_data", kwargs={"subdomain": "a", "token": token})).json()
+
+    # ----- accepting -----
+    def test_accept_with_a_wait_time_stores_the_ready_time(self):
+        order = self.make()
+        before = timezone.now()
+        self.accept(order, wait_minutes="30")
+        order.refresh_from_db()
+        self.assertEqual(order.status, "confirmed")
+        # Rounded up to the next 5 minutes, so between 30 and 35 minutes from now.
+        self.assertGreaterEqual(order.ready_at, before + timedelta(minutes=30))
+        self.assertLessEqual(order.ready_at, before + timedelta(minutes=35, seconds=5))
+        self.assertEqual(order.ready_at.minute % 5, 0)
+        self.assertEqual(order.ready_at.second, 0)
+
+    def test_every_offered_wait_time_is_accepted(self):
+        for minutes in order_views.ALLOWED_WAIT_MINUTES:
+            order = self.make()
+            self.accept(order, wait_minutes=str(minutes))
+            order.refresh_from_db()
+            self.assertEqual(order.status, "confirmed", f"{minutes} min should be allowed")
+
+    def test_asap_order_cannot_be_accepted_without_a_wait_time(self):
+        order = self.make()
+        self.accept(order)
+        order.refresh_from_db()
+        self.assertEqual(order.status, "pending")
+        self.assertIsNone(order.ready_at)
+
+    def test_made_up_wait_times_are_refused(self):
+        for bad in ["7", "0", "-15", "600", "abc", "30.5", ""]:
+            order = self.make()
+            self.accept(order, wait_minutes=bad)
+            order.refresh_from_db()
+            self.assertEqual(order.status, "pending", f"wait_minutes={bad!r} should be refused")
+
+    def test_scheduled_order_is_accepted_without_a_wait_time(self):
+        order = self.make(pickup_in=timedelta(minutes=40))
+        self.accept(order)
+        order.refresh_from_db()
+        self.assertEqual(order.status, "confirmed")
+        self.assertIsNone(order.ready_at)
+
+    def test_scheduled_order_ignores_a_wait_time(self):
+        order = self.make(pickup_in=timedelta(days=2))
+        self.accept(order, wait_minutes="15")
+        order.refresh_from_db()
+        self.assertEqual(order.status, "confirmed")
+        self.assertIsNone(order.ready_at)
+
+    def test_accepting_twice_keeps_the_first_promise(self):
+        order = self.make()
+        self.accept(order, wait_minutes="15")
+        order.refresh_from_db()
+        first = order.ready_at
+        self.accept(order, wait_minutes="180")
+        order.refresh_from_db()
+        self.assertEqual(order.ready_at, first)
+
+    def test_customer_cancel_beats_a_late_accept(self):
+        order = self.make()
+        Order.objects.filter(pk=order.pk).update(status="cancelled", rejection_reason=Order.CANCELLED_BY_CUSTOMER)
+        self.accept(order, wait_minutes="30")
+        order.refresh_from_db()
+        self.assertEqual(order.status, "cancelled")
+        self.assertIsNone(order.ready_at)
+
+    # ----- kitchen screen -----
+    def test_new_asap_order_shows_wait_buttons(self):
+        self.make()
+        r = self.screen()
+        self.assertContains(r, "Accept · ready in:")
+        for label in ["15 min", "30 min", "45 min", "1 hour", "1 h 30 min", "2 hours"]:
+            self.assertContains(r, label)
+
+    def test_new_scheduled_order_shows_plain_accept(self):
+        self.make(pickup_in=timedelta(minutes=40))
+        r = self.screen()
+        self.assertNotContains(r, "Accept · ready in:")
+        self.assertContains(r, ">Accept</button>")
+
+    def test_accepted_order_shows_promised_time(self):
+        self.make(status="confirmed", ready_in=timedelta(minutes=20))
+        r = self.screen()
+        self.assertContains(r, "Promised for")
+        self.assertNotContains(r, "running late")
+
+    def test_accepted_order_past_its_time_shows_running_late(self):
+        self.make(status="confirmed", ready_in=timedelta(minutes=-5))
+        self.assertContains(self.screen(), "running late")
+
+    # ----- customer page -----
+    def test_customer_sees_the_ready_time(self):
+        order = self.make(status="confirmed", ready_in=timedelta(minutes=30))
+        expected = order_views.clock(order.ready_at)
+        self.assertEqual(self.customer_data(order)["ready_note"], "Ready at about " + expected)
+        token = order_views.make_order_token(order)
+        page = self.client.get(reverse("order_status", kwargs={"subdomain": "a", "token": token}))
+        self.assertContains(page, "Ready at about " + expected)
+
+    def test_customer_is_told_when_it_is_running_late(self):
+        order = self.make(status="confirmed", ready_in=timedelta(minutes=-5))
+        self.assertIn("Running a little late", self.customer_data(order)["ready_note"])
+
+    def test_no_ready_note_before_accept_or_once_ready(self):
+        self.assertEqual(self.customer_data(self.make())["ready_note"], "")
+        ready = self.make(status="ready", ready_in=timedelta(minutes=10))
+        self.assertEqual(self.customer_data(ready)["ready_note"], "")
+
+    def test_no_ready_note_for_scheduled_orders(self):
+        order = self.make(status="confirmed", pickup_in=timedelta(minutes=40))
+        self.assertEqual(self.customer_data(order)["ready_note"], "")
+
+    # ----- helpers -----
+    def test_promised_ready_time_rounds_up_to_five_minutes(self):
+        from datetime import datetime, timezone as dt_tz
+        at = lambda h, m, s=0: datetime(2026, 12, 7, h, m, s, tzinfo=dt_tz.utc)
+        self.assertEqual(order_views.promised_ready_time(at(18, 13, 20), 30), at(18, 45))
+        self.assertEqual(order_views.promised_ready_time(at(18, 15), 30), at(18, 45))
+        self.assertEqual(order_views.promised_ready_time(at(18, 15, 1), 30), at(18, 50))
+        self.assertEqual(order_views.promised_ready_time(at(23, 58), 15), at(0, 15) + timedelta(days=1))
+
+    def test_wait_labels(self):
+        self.assertEqual(order_views.wait_label(15), "15 min")
+        self.assertEqual(order_views.wait_label(60), "1 hour")
+        self.assertEqual(order_views.wait_label(75), "1 h 15 min")
+        self.assertEqual(order_views.wait_label(180), "3 hours")
+
+    # ----- +10 min -----
+    def delay(self, order):
+        self.client.force_login(self.kitchen)
+        return self.client.post(reverse("delay_order", kwargs={"subdomain": "a", "order_id": order.pk}))
+
+    def test_plus_ten_pushes_the_promise_back(self):
+        order = self.make(status="confirmed")
+        promised = order_views.promised_ready_time(timezone.now(), 20)
+        Order.objects.filter(pk=order.pk).update(ready_at=promised)
+        self.delay(order)
+        order.refresh_from_db()
+        self.assertEqual(order.ready_at, promised + timedelta(minutes=10))
+
+    def test_plus_ten_twice_adds_twenty(self):
+        order = self.make(status="confirmed")
+        promised = order_views.promised_ready_time(timezone.now(), 20)
+        Order.objects.filter(pk=order.pk).update(ready_at=promised)
+        self.delay(order)
+        self.delay(order)
+        order.refresh_from_db()
+        self.assertEqual(order.ready_at, promised + timedelta(minutes=20))
+
+    def test_plus_ten_on_a_late_order_counts_from_now(self):
+        order = self.make(status="confirmed", ready_in=timedelta(minutes=-30))
+        before = timezone.now()
+        self.delay(order)
+        order.refresh_from_db()
+        self.assertGreaterEqual(order.ready_at, before + timedelta(minutes=10))
+        self.assertFalse(order.is_running_late)
+
+    def test_plus_ten_stops_at_three_hours(self):
+        order = self.make(status="confirmed", ready_in=timedelta(minutes=175))
+        old = order.ready_at
+        self.delay(order)
+        order.refresh_from_db()
+        self.assertEqual(order.ready_at, old)
+
+    def test_plus_ten_only_works_on_accepted_asap_orders(self):
+        for status in ("pending", "ready", "collected", "cancelled", "no_show"):
+            order = self.make(status=status, ready_in=timedelta(minutes=20))
+            old = order.ready_at
+            self.delay(order)
+            order.refresh_from_db()
+            self.assertEqual(order.ready_at, old, f"{status} should not change")
+        scheduled = self.make(status="confirmed", pickup_in=timedelta(minutes=40))
+        self.delay(scheduled)
+        scheduled.refresh_from_db()
+        self.assertIsNone(scheduled.ready_at)
+
+    def test_plus_ten_needs_staff_of_this_restaurant(self):
+        order = self.make(status="confirmed", ready_in=timedelta(minutes=20))
+        old = order.ready_at
+        r = self.client.post(reverse("delay_order", kwargs={"subdomain": "a", "order_id": order.pk}))
+        self.assertEqual(r.status_code, 302)
+        b = Restaurant.objects.create(name="B", subdomain="b")
+        other = get_user_model().objects.create_user("kitchen_b", password="pw12345!")
+        StaffProfile.objects.create(user=other, restaurant=b)
+        self.client.force_login(other)
+        self.client.post(reverse("delay_order", kwargs={"subdomain": "a", "order_id": order.pk}))
+        order.refresh_from_db()
+        self.assertEqual(order.ready_at, old)
+
+    def test_accepted_asap_card_has_plus_ten_button(self):
+        self.make(status="confirmed", ready_in=timedelta(minutes=20))
+        self.assertContains(self.screen(), "+10 min")
+
+    def test_customer_sees_the_new_time_after_plus_ten(self):
+        order = self.make(status="confirmed")
+        Order.objects.filter(pk=order.pk).update(ready_at=order_views.promised_ready_time(timezone.now(), 20))
+        self.delay(order)
+        order.refresh_from_db()
+        self.assertEqual(self.customer_data(order)["ready_note"], "Ready at about " + order_views.clock(order.ready_at))
+
+    # ----- order of the Accepted list -----
+    def test_accepted_orders_are_sorted_by_when_they_are_due(self):
+        Order.objects.create(restaurant=self.a, customer_name="Slow Sam", phone_number="1", status="confirmed",
+                             ready_at=timezone.now() + timedelta(minutes=60))
+        Order.objects.create(restaurant=self.a, customer_name="Quick Kim", phone_number="2", status="confirmed",
+                             ready_at=timezone.now() + timedelta(minutes=15))
+        Order.objects.create(restaurant=self.a, customer_name="Booked Bo", phone_number="3", status="confirmed",
+                             pickup_time=timezone.now() + timedelta(minutes=30))
+        body = self.screen().content.decode()
+        self.assertLess(body.index("Quick Kim"), body.index("Booked Bo"))
+        self.assertLess(body.index("Booked Bo"), body.index("Slow Sam"))
+
+    # ----- first tap -----
+    def test_sound_hint_floats_so_the_first_tap_is_not_lost(self):
+        # The hint must be out of the page flow; otherwise hiding it moves the buttons under the finger.
+        self.assertContains(self.screen(), "#sound-hint { display: none; position: fixed;")
