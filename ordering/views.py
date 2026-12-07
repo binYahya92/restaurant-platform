@@ -58,6 +58,38 @@ STATUS_MESSAGES = {
 FINISHED_STATUSES = ("collected", "cancelled", "no_show")
 CANCEL_NOTICE_MINUTES = 10
 
+# Wait times the kitchen can pick when accepting an "as soon as possible" order.
+# The quick ones are big buttons; the longer ones sit in a "More" drop-down.
+WAIT_MINUTES_QUICK = [15, 30, 45, 60]
+WAIT_MINUTES_MORE = [75, 90, 120, 150, 180]
+ALLOWED_WAIT_MINUTES = set(WAIT_MINUTES_QUICK + WAIT_MINUTES_MORE)
+
+
+def wait_label(minutes):
+    """15 -> "15 min", 60 -> "1 hour", 90 -> "1 h 30 min", 120 -> "2 hours"."""
+    hours, mins = divmod(minutes, 60)
+    if not hours:
+        return f"{mins} min"
+    if not mins:
+        return "1 hour" if hours == 1 else f"{hours} hours"
+    return f"{hours} h {mins} min"
+
+
+WAIT_CHOICES_QUICK = [(m, wait_label(m)) for m in WAIT_MINUTES_QUICK]
+WAIT_CHOICES_MORE = [(m, wait_label(m)) for m in WAIT_MINUTES_MORE]
+
+
+def promised_ready_time(now, wait_minutes):
+    """now + wait, rounded UP to the next 5 minutes, so the customer sees 6:45 PM rather than 6:43 PM."""
+    target = now + timedelta(minutes=wait_minutes)
+    on_mark = target.replace(second=0, microsecond=0) - timedelta(minutes=target.minute % 5)
+    return on_mark if on_mark == target else on_mark + timedelta(minutes=5)
+
+
+def clock(value):
+    """A datetime as a local clock time like "6:45 PM"."""
+    return date_format(timezone.localtime(value), "g:i A")
+
 def make_order_token(order):
     return signing.dumps(order.pk, salt=ORDER_TOKEN_SALT)
 
@@ -77,12 +109,19 @@ def order_status_payload(order):
         title = "Order cancelled"
         message = "You cancelled this order. You have not been charged."
         reason = ""
+    ready_note = ""
+    if order.status == "confirmed" and order.ready_at:
+        if order.is_running_late:
+            ready_note = "Running a little late. It should be ready very soon."
+        else:
+            ready_note = "Ready at about " + clock(order.ready_at)
     return {
         "status": order.status,
         "title": title,
         "message": message,
         "reason": reason,
         "can_cancel": order.status == "pending",
+        "ready_note": ready_note,
     }
 
 
@@ -108,6 +147,8 @@ def orders_context(restaurant):
 
     return {
         "restaurant": restaurant,
+        "wait_quick": WAIT_CHOICES_QUICK,
+        "wait_more": WAIT_CHOICES_MORE,
         "just_cancelled": just_cancelled,
         "future": orders.filter(status__in=["pending", "confirmed"], pickup_time__gt=due_by).order_by("pickup_time"),
         "pending": orders.filter(due_now, status="pending").order_by(soonest),
@@ -396,7 +437,18 @@ def update_order_status(request, subdomain, order_id):
     if new_status == "ready" and order.is_future:
         return back
 
-    changes = {"status": new_status, "updated_at": timezone.now()}
+    now = timezone.now()
+    changes = {"status": new_status, "updated_at": now}
+    # Accepting an "as soon as possible" order needs a wait time from the list.
+    # Scheduled orders already have a pickup time, so they don't.
+    if new_status == "confirmed" and order.pickup_time is None:
+        try:
+            wait = int(request.POST.get("wait_minutes", ""))
+        except ValueError:
+            return back
+        if wait not in ALLOWED_WAIT_MINUTES:
+            return back
+        changes["ready_at"] = promised_ready_time(now, wait)
     if new_status == "cancelled":
         changes["rejection_reason"] = reason
     if new_status == "collected":
