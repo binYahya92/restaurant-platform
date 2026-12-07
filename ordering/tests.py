@@ -1164,3 +1164,171 @@ class WaitTimeOnAcceptTests(TestCase):
     def test_sound_hint_floats_so_the_first_tap_is_not_lost(self):
         # The hint must be out of the page flow; otherwise hiding it moves the buttons under the finger.
         self.assertContains(self.screen(), "#sound-hint { display: none; position: fixed;")
+
+
+from datetime import datetime as dt, time as clock_time
+from zoneinfo import ZoneInfo
+
+from django import forms as django_forms
+
+from . import pickup_slots
+
+DETROIT = ZoneInfo("America/Detroit")
+
+
+def local(year, month, day, hour, minute=0):
+    return dt(year, month, day, hour, minute, tzinfo=DETROIT)
+
+
+class PickupSlotRulesTests(TestCase):
+    """The slot rules on their own, with a fixed "now" so results never depend on the clock."""
+
+    def setUp(self):
+        self.r = Restaurant.objects.create(
+            name="Slots", subdomain="slots", opens_at=clock_time(11, 0), closes_at=clock_time(21, 0)
+        )
+        # Monday Dec 7 2026, 10:00 AM local time, before opening.
+        self.now = local(2026, 12, 7, 10, 0)
+
+    def all_slots(self, now=None):
+        return [s for _, slots in pickup_slots.available_slots(self.r, now or self.now) for s in slots]
+
+    def test_slots_run_every_30_minutes_from_opening_to_closing(self):
+        today = pickup_slots.available_slots(self.r, self.now)[0]
+        self.assertEqual(today[1][0], local(2026, 12, 7, 11, 0))
+        self.assertEqual(today[1][1], local(2026, 12, 7, 11, 30))
+        # The last slot starts 30 minutes before closing.
+        self.assertEqual(today[1][-1], local(2026, 12, 7, 20, 30))
+        self.assertEqual(len(today[1]), 20)
+
+    def test_no_slots_too_soon_or_in_the_past(self):
+        now = local(2026, 12, 7, 14, 10)
+        first = self.all_slots(now)[0]
+        # 14:10 + 30 min lead = 14:40, so 15:00 is the first slot.
+        self.assertEqual(first, local(2026, 12, 7, 15, 0))
+
+    def test_no_slots_more_than_7_days_ahead(self):
+        slots = self.all_slots()
+        self.assertLessEqual(slots[-1], self.now + timedelta(days=7))
+        # Dec 14 opens at 11:00, which is past now + 7 days (10:00), so the last day is Dec 13.
+        self.assertEqual(slots[-1], local(2026, 12, 13, 20, 30))
+
+    def test_closes_after_midnight(self):
+        self.r.opens_at, self.r.closes_at = clock_time(17, 0), clock_time(2, 0)
+        now = local(2026, 12, 7, 16, 0)
+        today_day, today_slots = pickup_slots.available_slots(self.r, now)[0]
+        self.assertEqual(today_slots[0], local(2026, 12, 7, 17, 0))
+        self.assertEqual(today_slots[-1], local(2026, 12, 8, 1, 30))
+        self.assertEqual(pickup_slots.slot_label(today_slots[-1], today_day), "1:30 AM (Tue)")
+
+    def test_after_midnight_slots_of_last_night_show_under_today(self):
+        self.r.opens_at, self.r.closes_at = clock_time(17, 0), clock_time(2, 0)
+        now = local(2026, 12, 8, 0, 15)  # Tuesday, 12:15 AM, still open from Monday night
+        groups = pickup_slots.available_slots(self.r, now)
+        self.assertEqual(groups[0][0], now.date())
+        self.assertEqual(groups[0][1][0], local(2026, 12, 8, 1, 0))
+        self.assertEqual(groups[0][1][2], local(2026, 12, 8, 17, 0))
+        self.assertEqual(len([d for d, _ in groups if d == now.date()]), 1)
+
+    def test_same_open_and_close_time_means_24_hours(self):
+        self.r.opens_at = self.r.closes_at = clock_time(0, 0)
+        slots = pickup_slots.slots_for_business_day(self.r, local(2026, 12, 7, 0).date())
+        self.assertEqual(len(slots), 48)
+        self.assertEqual(pickup_slots.hours_label(self.r), "Open 24 hours")
+
+    def test_daylight_saving_night_skips_missing_times(self):
+        # March 14 2027: clocks jump from 2:00 AM to 3:00 AM.
+        self.r.opens_at, self.r.closes_at = clock_time(18, 0), clock_time(4, 0)
+        slots = pickup_slots.slots_for_business_day(self.r, local(2027, 3, 13, 0).date())
+        times = [timezone.localtime(s).strftime("%H:%M") for s in slots]
+        self.assertNotIn("02:00", times)
+        self.assertNotIn("02:30", times)
+        self.assertIn("01:30", times)
+        self.assertIn("03:00", times)
+        self.assertEqual(len(times), len(set(slots)))
+
+    def test_parse_accepts_asap_and_a_valid_slot(self):
+        self.assertIsNone(pickup_slots.parse_pickup_choice(self.r, "asap", self.now))
+        self.assertIsNone(pickup_slots.parse_pickup_choice(self.r, "", self.now))
+        self.assertEqual(
+            pickup_slots.parse_pickup_choice(self.r, "2026-12-08T12:30", self.now),
+            local(2026, 12, 8, 12, 30),
+        )
+
+    def assertRejected(self, value, words):
+        with self.assertRaises(django_forms.ValidationError) as caught:
+            pickup_slots.parse_pickup_choice(self.r, value, self.now)
+        self.assertIn(words, " ".join(caught.exception.messages))
+
+    def test_parse_rejects_past_and_too_soon(self):
+        self.assertRejected("2026-12-06T12:00", "too soon or has passed")
+        self.assertRejected("2026-12-07T10:15", "too soon or has passed")
+
+    def test_parse_rejects_more_than_7_days_ahead(self):
+        self.assertRejected("2026-12-15T12:00", "up to 7 days ahead")
+
+    def test_parse_rejects_outside_opening_hours(self):
+        self.assertRejected("2026-12-08T22:00", "closed at that time")
+        self.assertRejected("2026-12-08T20:45", "closed at that time")  # not on a slot mark
+        self.assertRejected("2026-12-08T21:00", "closed at that time")  # closing time itself
+
+    def test_parse_rejects_garbage(self):
+        self.assertRejected("tomorrow please", "pick a pickup time from the list")
+
+
+class CheckoutPickupTimeTests(TestCase):
+    """The checkout page itself. The restaurant is open 24 hours so these never depend on the clock."""
+
+    def setUp(self):
+        self.r = Restaurant.objects.create(
+            name="Late Bowl", subdomain="late-bowl", opens_at=clock_time(0, 0), closes_at=clock_time(0, 0)
+        )
+        cat = MenuCategory.objects.create(restaurant=self.r, name="Mains")
+        self.item = MenuItem.objects.create(category=cat, name="Rice Bowl", price=Decimal("10.00"))
+        self.client.post(f"/menu/{self.r.subdomain}/add/", {"item_id": self.item.pk, "quantity": 1})
+        self.url = f"/menu/{self.r.subdomain}/checkout/"
+
+    def place(self, pickup_slot):
+        return self.client.post(self.url, {
+            "customer_name": "Sam", "phone_number": "313-555-0100", "pickup_slot": pickup_slot,
+        })
+
+    def test_checkout_page_offers_asap_and_slots(self):
+        r = self.client.get(self.url)
+        self.assertContains(r, "As soon as possible")
+        self.assertContains(r, 'name="pickup_slot"')
+        self.assertContains(r, "Open 24 hours")
+        self.assertContains(r, "Tomorrow")
+
+    def test_asap_order_has_no_pickup_time(self):
+        self.place("asap")
+        self.assertIsNone(Order.objects.get().pickup_time)
+
+    def test_missing_pickup_field_means_asap(self):
+        self.client.post(self.url, {"customer_name": "Sam", "phone_number": "313-555-0100"})
+        self.assertIsNone(Order.objects.get().pickup_time)
+
+    def test_picked_slot_is_saved_as_pickup_time(self):
+        slot = pickup_slots.available_slots(self.r)[1][1][4]
+        self.place(pickup_slots.slot_value(slot))
+        self.assertEqual(Order.objects.get().pickup_time, slot)
+
+    def test_scheduled_order_shows_under_future_orders(self):
+        slot = pickup_slots.available_slots(self.r)[1][1][-1]
+        self.place(pickup_slots.slot_value(slot))
+        order = Order.objects.get()
+        self.assertTrue(order.is_future)
+
+    def test_bad_slot_is_refused_and_no_order_is_made(self):
+        r = self.place("2020-01-01T12:00")
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "too soon or has passed")
+        self.assertEqual(Order.objects.count(), 0)
+
+    def test_closed_time_is_refused(self):
+        self.r.opens_at, self.r.closes_at = clock_time(11, 0), clock_time(21, 0)
+        self.r.save()
+        tomorrow = (timezone.localdate() + timedelta(days=1)).isoformat()
+        r = self.place(f"{tomorrow}T23:00")
+        self.assertContains(r, "closed at that time")
+        self.assertEqual(Order.objects.count(), 0)
