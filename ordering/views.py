@@ -432,24 +432,6 @@ def cancel_order(request, subdomain, token):
             messages.error(request, "Sorry, too late to cancel: the restaurant has already accepted this order. Please call them.")
     return redirect("order_status", subdomain=subdomain, token=token)
 
-@require_POST
-def cancel_order(request, subdomain, token):
-    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
-    order = order_from_token(restaurant, token)
-
-    # One database statement: it only changes the order if it is still pending,
-    # so it can never overwrite an Accept that happened a moment earlier.
-    changed = Order.objects.filter(pk=order.pk, status="pending").update(
-        status="cancelled",
-        rejection_reason=Order.CANCELLED_BY_CUSTOMER,
-        updated_at=timezone.now(),
-    )
-    if not changed:
-        order.refresh_from_db()
-        if order.status != "cancelled":
-            messages.error(request, "Sorry, too late to cancel: the restaurant has already accepted this order. Please call them.")
-    return redirect("order_status", subdomain=subdomain, token=token)
-
 @staff_required
 @require_http_methods(["POST"])
 def set_ordering_status(request, subdomain):
