@@ -1159,3 +1159,8 @@ class WaitTimeOnAcceptTests(TestCase):
         body = self.screen().content.decode()
         self.assertLess(body.index("Quick Kim"), body.index("Booked Bo"))
         self.assertLess(body.index("Booked Bo"), body.index("Slow Sam"))
+
+    # ----- first tap -----
+    def test_sound_hint_floats_so_the_first_tap_is_not_lost(self):
+        # The hint must be out of the page flow; otherwise hiding it moves the buttons under the finger.
+        self.assertContains(self.screen(), "#sound-hint { display: none; position: fixed;")
