@@ -1,5 +1,7 @@
 from django import forms
 
+from . import pickup_slots
+
 
 class CheckoutForm(forms.Form):
     customer_name = forms.CharField(
@@ -17,6 +19,20 @@ class CheckoutForm(forms.Form):
         label="Notes (optional)",
         widget=forms.Textarea(attrs={"rows": 2}),
     )
+    pickup_slot = forms.CharField(
+        required=False,
+        label="Pickup time",
+        widget=forms.Select(),
+    )
+
+    def __init__(self, *args, restaurant, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.restaurant = restaurant
+        self.fields["pickup_slot"].widget.choices = pickup_slots.slot_choices(restaurant)
+
+    def clean_pickup_slot(self):
+        """Returns None for "as soon as possible", otherwise the pickup datetime."""
+        return pickup_slots.parse_pickup_choice(self.restaurant, self.cleaned_data.get("pickup_slot"))
 
     def clean_phone_number(self):
         value = self.cleaned_data["phone_number"]

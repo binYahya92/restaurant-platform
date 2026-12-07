@@ -5,7 +5,7 @@ from io import BytesIO
 from django.core.files.base import ContentFile
 from PIL import Image, ImageOps
 from django.conf import settings
-from datetime import timedelta
+from datetime import time, timedelta
 
 from django.utils import timezone
 
@@ -45,6 +45,17 @@ class Restaurant(models.Model):
         ("closed", "Closed"),
     ]
     ordering_status = models.CharField(max_length=10, choices=ORDERING_CHOICES, default="open")
+
+    # Opening hours, used for the pickup times customers can pick at checkout.
+    # If closes_at is earlier than opens_at, the restaurant closes after midnight
+    # (for example 5:00 PM to 2:00 AM). The same time for both means open 24 hours.
+    opens_at = models.TimeField(default=time(11, 0), help_text="When the restaurant opens, for example 11:00")
+    closes_at = models.TimeField(
+        default=time(21, 0),
+        help_text="When the restaurant closes, for example 21:00. "
+        "Earlier than the opening time means after midnight (17:00 to 02:00).",
+    )
+
     def __str__(self):
         return self.name
     def save(self, *args, **kwargs):

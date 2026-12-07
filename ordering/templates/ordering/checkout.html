@@ -12,7 +12,9 @@
     .panel { background: white; border: 1px solid #e5e5e5; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
     .field { margin-bottom: 16px; }
     .field label { display: block; font-weight: 600; margin-bottom: 6px; }
-    .field input, .field textarea { width: 100%; box-sizing: border-box; padding: 12px; font-size: 1rem; border: 1px solid #d0d0d0; border-radius: 8px; }
+    .field input, .field textarea, .field select { width: 100%; box-sizing: border-box; padding: 12px; font-size: 1rem; border: 1px solid #d0d0d0; border-radius: 8px; }
+    .field select { background: #fff; color: inherit; min-height: 48px; }
+    .help { color: #666; font-size: 0.9rem; margin: 6px 0 0; }
     .errorlist { color: #b00020; list-style: none; padding: 0; margin: 4px 0 0; }
     .item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #e5e5e5; }
     .total { margin-top: 12px; font-weight: 700; font-size: 1.1rem; display: flex; justify-content: space-between; }
@@ -55,6 +57,13 @@
           {{ form.phone_number.label_tag }}
           {{ form.phone_number }}
           {{ form.phone_number.errors }}
+        </div>
+
+        <div class="field">
+          {{ form.pickup_slot.label_tag }}
+          {{ form.pickup_slot }}
+          {{ form.pickup_slot.errors }}
+          <p class="help">Hours: {{ opening_hours }}. You can schedule up to {{ days_ahead }} days ahead.</p>
         </div>
 
         <div class="field">

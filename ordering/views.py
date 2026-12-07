@@ -13,7 +13,7 @@ from django.shortcuts import render, get_object_or_404, redirect
 from django.views.decorators.http import require_http_methods
 
 from .forms import CheckoutForm, FindOrderForm
-from . import menu_import
+from . import menu_import, pickup_slots
 from .models import Restaurant, MenuItem, Order, OrderItem, MenuImport, SCHEDULE_WINDOW_MINUTES
 
 from datetime import date, datetime, time, timedelta
@@ -350,7 +350,7 @@ def checkout(request, subdomain):
         return redirect("menu", subdomain=subdomain)
     tax, total = add_tax(restaurant, subtotal)
 
-    form = CheckoutForm(request.POST or None, initial=request.session.get("customer", {}))
+    form = CheckoutForm(request.POST or None, initial=request.session.get("customer", {}), restaurant=restaurant)
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
             order = Order.objects.create(
@@ -358,6 +358,7 @@ def checkout(request, subdomain):
                 customer_name=form.cleaned_data["customer_name"],
                 phone_number=form.cleaned_data["phone_number"],
                 customer_notes=form.cleaned_data["customer_notes"],
+                pickup_time=form.cleaned_data["pickup_slot"],  # None means as soon as possible
                 status="pending",
                 payment_status="unpaid",
                 subtotal=subtotal,
@@ -393,6 +394,8 @@ def checkout(request, subdomain):
         "tax": tax,
         "total": total,
         "form": form,
+        "opening_hours": pickup_slots.hours_label(restaurant),
+        "days_ahead": pickup_slots.DAYS_AHEAD,
     })
 
 def order_success(request, subdomain, order_id):
