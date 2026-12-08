@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My past orders - {{ restaurant.name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --accent: {{ restaurant.theme_color }}; --ink: #16211c; --muted: #4f5d56; --line: #dde4df; --bg: #f6f8f6; --pad: 16px; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: 'DM Sans', system-ui, sans-serif; }
+    .page { max-width: 560px; margin: 0 auto; padding: 0 var(--pad) 32px; }
+    .back { color: var(--accent); text-decoration: none; font-weight: 700; display: inline-block; min-height: 44px; line-height: 44px; margin-top: 12px; }
+    h1 { margin: 4px 0 4px; font-size: 28px; }
+    .sub { color: var(--muted); margin-bottom: 20px; }
+    .grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+    .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .num { font-weight: 700; font-size: 17px; }
+    .when { color: var(--muted); font-size: 14px; margin-top: 2px; }
+    .badge { flex: none; padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; background: #dff1e7; color: #0b5a47; }
+    .badge.off { background: #f3e1e1; color: #8a1c1c; }
+    .reason { margin-top: 8px; color: var(--muted); font-size: 14px; }
+    ul { list-style: none; padding: 0; margin: 12px 0 0; border-top: 1px solid var(--line); }
+    li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+    li span:last-child { white-space: nowrap; }
+    .total { display: flex; justify-content: space-between; margin-top: 10px; font-weight: 700; }
+    .empty { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 18px; color: var(--muted); }
+    .hint { color: var(--muted); font-size: 14px; margin-top: 18px; }
+    .hint a, .empty a { color: var(--accent); font-weight: 700; }
+    a:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+    @media (min-width: 720px) {
+      :root { --pad: 24px; }
+      .page { max-width: 960px; }
+      .grid { grid-template-columns: 1fr 1fr; align-items: start; }
+    }
+    @media (min-width: 1100px) {
+      .page { max-width: 1200px; }
+      .grid { grid-template-columns: 1fr 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <a class="back" href="{% url 'menu' subdomain=restaurant.subdomain %}">&larr; Back to menu</a>
+    <h1>My past orders</h1>
+    <div class="sub">{{ restaurant.name }}</div>
+
+    {% if has_active_orders %}
+      <p class="hint">Orders still being prepared are on the <a href="{% url 'menu' subdomain=restaurant.subdomain %}">menu page</a>.</p>
+    {% endif %}
+
+    {% if rows %}
+      <div class="grid">
+        {% for r in rows %}
+          <article class="card">
+            <div class="top">
+              <div>
+                <div class="num">Order #{{ r.order.id }}</div>
+                <div class="when">{{ r.order.created_at|date:"D, M j, Y" }} at {{ r.order.created_at|date:"g:i A" }}</div>
+              </div>
+              <span class="badge{% if r.order.status != 'collected' %} off{% endif %}">{{ r.label }}</span>
+            </div>
+            {% if r.reason %}<div class="reason">Reason: {{ r.reason }}</div>{% endif %}
+            <ul>
+              {% for line in r.order.items.all %}
+                <li><span>{{ line.quantity }} &times; {{ line.menu_item.name }}</span><span>{{ line.line_total_display }}</span></li>
+              {% endfor %}
+            </ul>
+            <div class="total"><span>Total</span><span>{{ r.order.total_display }}</span></div>
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty">No past orders yet. Once an order is collected or cancelled, it moves here. <a href="{% url 'menu' subdomain=restaurant.subdomain %}">See the menu</a></div>
+    {% endif %}
+
+    <p class="hint">This list is saved on this phone or computer only. It won't show orders placed on another device, and it is cleared if you clear your browser data.</p>
+  </div>
+</body>
+</html>

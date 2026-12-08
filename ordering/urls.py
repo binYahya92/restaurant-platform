@@ -18,6 +18,7 @@ urlpatterns = [
     path("menu/<slug:subdomain>/orders/ordering-status/", views.set_ordering_status, name="set_ordering_status"),
     path("menu/<slug:subdomain>/cart/set/", views.cart_set, name="cart_set"),
     path("menu/<slug:subdomain>/find-order/", views.find_order, name="find_order"),
+    path("menu/<slug:subdomain>/my-orders/", views.past_orders, name="past_orders"),
     path("staff/", views.staff_home, name="staff_home"),
     path("menu/<slug:subdomain>/orders/availability/", views.menu_availability, name="menu_availability"),
     path("menu/<slug:subdomain>/orders/availability/set/", views.set_item_availability, name="set_item_availability"),
@@ -27,5 +28,5 @@ urlpatterns = [
     path("menu/<slug:subdomain>/orders/photos/", views.dish_photos, name="dish_photos"),
     path("menu/<slug:subdomain>/orders/photos/<int:pk>/", views.dish_photo_set, name="dish_photo_set"),
     path("menu/<slug:subdomain>/order/<str:token>/cancel/", views.cancel_order, name="cancel_order"),
-        path("menu/<slug:subdomain>/orders/history/", views.order_history, name="order_history"),
+    path("menu/<slug:subdomain>/orders/history/", views.order_history, name="order_history"),
 ]
