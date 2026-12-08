@@ -6,6 +6,7 @@ import csv
 from django.contrib.auth.decorators import login_required
 from django.core import signing
 from django.db import transaction
+from django import forms
 from django.contrib import messages
 from django.http import Http404, HttpResponse, JsonResponse
 
@@ -106,6 +107,16 @@ def order_from_token(restaurant, token):
     return get_object_or_404(Order, pk=order_id, restaurant=restaurant)
 
 
+def pickup_note(order):
+    """ "Tuesday, December 8 at 7:00 PM" for a scheduled order, else empty.
+
+    Sent with every status poll, so if staff change the time the customer's page updates by itself.
+    """
+    if not order.pickup_time:
+        return ""
+    return date_format(timezone.localtime(order.pickup_time), "l, F j") + " at " + clock(order.pickup_time)
+
+
 def order_status_payload(order):
     title, message = STATUS_MESSAGES.get(order.status, (order.get_status_display(), ""))
     reason = order.rejection_reason
@@ -126,6 +137,7 @@ def order_status_payload(order):
         "reason": reason,
         "can_cancel": order.status == "pending",
         "ready_note": ready_note,
+        "pickup_note": pickup_note(order),
     }
 
 
@@ -511,6 +523,75 @@ def delay_order(request, subdomain, order_id):
         ready_at=new_ready_at, updated_at=now,
     )
     return back
+
+
+# Orders whose pickup time staff may still change. Ready and finished orders can't be moved.
+CAN_CHANGE_PICKUP = ("pending", "confirmed")
+
+
+@never_cache
+@staff_required
+def change_pickup_time(request, subdomain, order_id):
+    """A customer called to change their pickup time: staff choose a new day and time.
+
+    Uses the same slots as checkout (opening hours, 30-minute steps, up to 7 days ahead),
+    checked again on the server. An "as soon as possible" order becomes a scheduled one.
+    Only the time changes, never the items.
+    """
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    order = get_object_or_404(Order, pk=order_id, restaurant=restaurant)
+    back = redirect("restaurant_orders", subdomain=subdomain)
+    if order.status not in CAN_CHANGE_PICKUP:
+        messages.error(request, f"Order #{order.pk} is {order.get_status_display().lower()}, so its pickup time can't be changed.")
+        return back
+
+    now = timezone.now()
+    error = ""
+    chosen = pickup_slots.slot_value(order.pickup_time) if order.pickup_time else ""
+    if request.method == "POST":
+        chosen = request.POST.get("pickup_slot", "")
+        try:
+            # Empty or "asap" isn't allowed here: staff must pick a real time.
+            if chosen in ("", pickup_slots.ASAP):
+                raise forms.ValidationError("Please choose a new pickup time.")
+            new_time = pickup_slots.parse_pickup_choice(restaurant, chosen, now)
+        except forms.ValidationError as e:
+            error = e.messages[0]
+        else:
+            # Only changes the order if it is still open and nobody changed its time since we read it,
+            # so a stale screen can't overwrite a newer change or move a finished order.
+            changed = Order.objects.filter(
+                pk=order.pk, status__in=CAN_CHANGE_PICKUP,
+                pickup_time=order.pickup_time, ready_at=order.ready_at,
+            ).update(pickup_time=new_time, ready_at=None, updated_at=now)
+            if changed:
+                messages.success(request, f"Order #{order.pk} ({order.customer_name}): pickup is now "
+                                          f"{date_format(timezone.localtime(new_time), 'D, M j')} at {clock(new_time)}.")
+            else:
+                messages.error(request, f"Order #{order.pk} changed on another screen, so the pickup time "
+                                        "was not saved. Please check it and try again.")
+            return back
+
+    days = pickup_slots.schedule_days(restaurant, now)
+    chosen_day = next((d["key"] for d in days if any(s["value"] == chosen for s in d["slots"])),
+                      days[0]["key"] if days else "")
+    if order.pickup_time:
+        current = f"{date_format(timezone.localtime(order.pickup_time), 'D, M j')} at {clock(order.pickup_time)}"
+    elif order.ready_at:
+        current = f"As soon as possible, promised for {clock(order.ready_at)}"
+    else:
+        current = "As soon as possible"
+    return render(request, "ordering/pickup_time.html", {
+        "restaurant": restaurant,
+        "order": order,
+        "current": current,
+        "days": days,
+        "chosen_slot": chosen,
+        "chosen_day": chosen_day,
+        "error": error,
+        "opening_hours": pickup_slots.hours_label(restaurant),
+        "days_ahead": pickup_slots.DAYS_AHEAD,
+    }, status=400 if error else 200)
 
 
 def order_status(request, subdomain, token):

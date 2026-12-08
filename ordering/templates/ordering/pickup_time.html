@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Change pickup time · Order #{{ order.id }} · {{ restaurant.name }}</title>
+  <script>document.documentElement.className = "js";</script>
+  <style>
+    :root { --accent: {{ restaurant.theme_color }}; }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: #fafafa; color: #222; }
+    header { background: var(--accent); color: #fff; padding: 12px 16px; }
+    header h1 { margin: 0; font-size: 1.35rem; line-height: 1.2; }
+    header h1 small { display: block; font-size: .8rem; font-weight: 500; opacity: .85; }
+    main { max-width: 720px; margin: 0 auto; padding: 16px 16px 40px; }
+    .panel { background: #fff; border: 1px solid #e5e5e5; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+    .who { font-size: 1.05rem; }
+    .who a { color: var(--accent); }
+    .current { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: #efe8ff; color: #3d2a8a; display: inline-block; }
+    .error { margin: 0 0 16px; padding: 12px; border-radius: 10px; background: #fdecea; color: #b00020; font-weight: 600; }
+    .help { color: #55625b; font-size: .95rem; margin: 6px 0 0; }
+    .step { font-weight: 700; margin: 0 0 8px; }
+
+    /* Same day and time buttons as checkout. */
+    .choice { position: relative; display: block; }
+    .choice input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+    .choice > span { display: block; border: 2px solid #d0d0d0; border-radius: 10px; background: #fff; cursor: pointer; user-select: none; }
+    .choice input:checked + span { border-color: var(--accent); background: var(--accent); color: #fff; }
+    .choice input:focus-visible + span { outline: 3px solid #1a73e8; outline-offset: 2px; }
+    .days { display: none; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; margin: 0 0 12px; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
+    .js .days { display: flex; }
+    .day { flex: 0 0 auto; scroll-snap-align: start; }
+    .day > span { width: 88px; padding: 8px 4px; text-align: center; min-height: 72px; }
+    .day em { display: block; font-style: normal; font-size: .7rem; text-transform: uppercase; min-height: 1.1em; }
+    .day b { display: block; font-size: 1.1rem; }
+    .day .date { display: block; font-size: .9rem; }
+    .times { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; margin-bottom: 12px; }
+    .js .times:not(.active) { display: none; }
+    .times h3 { grid-column: 1 / -1; margin: 8px 0 0; font-size: 1rem; }
+    .js .times h3 { display: none; }
+    .time > span { padding: 12px 6px; min-height: 48px; text-align: center; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+    .summary { margin: 12px 0; font-weight: 700; }
+    .summary:empty { display: none; }
+    .summary.warn { color: #b00020; }
+
+    .buttons { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    button.save { font: inherit; font-weight: 700; font-size: 1.1rem; border: 0; border-radius: 10px; min-height: 56px; padding: 12px 28px; color: #fff; background: var(--accent); cursor: pointer; flex: 1 1 220px; }
+    button.save:disabled { opacity: .6; cursor: wait; }
+    a.cancel { min-height: 56px; display: inline-flex; align-items: center; justify-content: center; padding: 0 20px; border-radius: 10px; border: 2px solid #cfd8d3; color: #222; background: #fff; text-decoration: none; font-weight: 700; flex: 0 1 auto; }
+    @media (min-width: 600px) { .day > span { width: 92px; } }
+  </style>
+</head>
+<body>
+  <header><h1>Change pickup time<small>{{ restaurant.name }}</small></h1></header>
+  <main>
+    <div class="panel">
+      <div class="who"><strong>Order #{{ order.id }}</strong> · {{ order.customer_name }} · <a href="tel:{{ order.phone_number }}">{{ order.phone_number }}</a></div>
+      <div class="current">Now: <strong>{{ current }}</strong></div>
+      <p class="help">Only the pickup time changes. The customer sees the new time on their order page within a few seconds.</p>
+    </div>
+
+    <div class="panel">
+      {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+      {% if days %}
+        <form method="post" id="picker">
+          {% csrf_token %}
+          <p class="step">New day</p>
+          <div class="days" role="radiogroup" aria-label="Pickup day">
+            {% for day in days %}
+            <label class="choice day">
+              <input type="radio" name="pickup_day" value="{{ day.key }}"{% if day.key == chosen_day %} checked{% endif %}>
+              <span><em>{{ day.tag }}</em><b>{{ day.weekday }}</b><span class="date">{{ day.date }}</span></span>
+            </label>
+            {% endfor %}
+          </div>
+
+          <p class="step">New time</p>
+          {% for day in days %}
+          <div class="times{% if day.key == chosen_day %} active{% endif %}" data-day="{{ day.key }}" role="radiogroup" aria-label="Pickup times for {{ day.full }}">
+            <h3>{% if day.tag %}{{ day.tag }}, {% endif %}{{ day.full }}</h3>
+            {% for slot in day.slots %}
+            <label class="choice time">
+              <input type="radio" name="pickup_slot" value="{{ slot.value }}" data-summary="{{ day.full }} at {{ slot.label }}"{% if slot.value == chosen_slot %} checked{% endif %}>
+              <span>{{ slot.label }}</span>
+            </label>
+            {% endfor %}
+          </div>
+          {% endfor %}
+          <p class="help">Hours: {{ opening_hours }}. Up to {{ days_ahead }} days ahead, at least 30 minutes from now.</p>
+
+          <p class="summary" id="summary" aria-live="polite"></p>
+          <div class="buttons">
+            <button class="save" type="submit">Save new time</button>
+            <a class="cancel" href="{% url 'restaurant_orders' subdomain=restaurant.subdomain %}">Back</a>
+          </div>
+        </form>
+      {% else %}
+        <p>There are no pickup times available in the next {{ days_ahead }} days. Hours: {{ opening_hours }}.</p>
+        <a class="cancel" href="{% url 'restaurant_orders' subdomain=restaurant.subdomain %}">Back to orders</a>
+      {% endif %}
+    </div>
+  </main>
+  <script>
+  // Show only the chosen day's times. Without JavaScript every day's times show.
+  (function () {
+    var form = document.getElementById("picker");
+    if (!form) return;
+    var summary = document.getElementById("summary");
+    function checked(name) { return form.querySelector('input[name="' + name + '"]:checked'); }
+
+    function refresh() {
+      var day = checked("pickup_day");
+      form.querySelectorAll(".times").forEach(function (t) {
+        t.classList.toggle("active", !!day && t.dataset.day === day.value);
+      });
+      var slot = checked("pickup_slot");
+      summary.classList.remove("warn");
+      summary.textContent = slot ? "New pickup: " + slot.dataset.summary : "Now choose a time.";
+    }
+
+    form.addEventListener("change", function (e) {
+      if (e.target.name === "pickup_day") {
+        // A time from another day no longer matches the day shown, so clear it.
+        var slot = checked("pickup_slot");
+        if (slot && slot.closest(".times").dataset.day !== e.target.value) slot.checked = false;
+      }
+      refresh();
+    });
+
+    form.addEventListener("submit", function (e) {
+      if (!checked("pickup_slot")) {
+        e.preventDefault();
+        summary.textContent = "Please choose a time.";
+        summary.classList.add("warn");
+        return;
+      }
+      if (form.dataset.sent) { e.preventDefault(); return; }
+      form.dataset.sent = "1";
+      form.querySelector("button.save").disabled = true;
+    });
+
+    refresh();
+  })();
+  </script>
+</body>
+</html>

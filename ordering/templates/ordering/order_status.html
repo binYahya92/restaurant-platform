@@ -19,6 +19,7 @@
     .status.no_show { border-left-color: #8a5a00; }
     .title { font-size: 1.5rem; font-weight: 700; margin-bottom: 6px; }
     .pickup { background: #f5f0ff; border-color: #d9ccff; }   
+    .changed { margin-top: 6px; font-weight: 700; color: #3d2a8a; }
     .reason { margin-top: 8px; color: #b00020; }
     .ready-note { margin-top: 10px; font-size: 1.25rem; font-weight: 700; color: #174ea6; }
     .item-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #f0f0f0; }
@@ -44,10 +45,12 @@
       <div class="reason" id="reason">{% if data.reason %}Reason: {{ data.reason }}{% endif %}</div>
     </div>
 
-        {% if order.pickup_time %}
-      <div class="panel pickup"><strong>Scheduled pickup:</strong> {{ order.pickup_time|date:"l, F j" }} at {{ order.pickup_time|date:"g:i A" }}</div>
-    {% endif %}
-    
+    {# Always on the page (hidden for ASAP orders) so it can appear if the restaurant schedules the order. #}
+    <div class="panel pickup" id="pickup-box"{% if not data.pickup_note %} hidden{% endif %}>
+      <strong>Scheduled pickup:</strong> <span id="pickup-note">{{ data.pickup_note }}</span>
+      <div class="changed" id="pickup-changed" hidden>The restaurant changed your pickup time.</div>
+    </div>
+
     {% if data.can_cancel %}
       <div class="panel" id="cancel-box">
         <p style="margin-top: 0">Changed your mind? You can cancel until the restaurant accepts your order.</p>
@@ -100,11 +103,19 @@
         document.getElementById("status-box").className = "panel status " + d.status;
         document.title = d.title + " - " + RESTAURANT;
 
+        // Pickup time: if the restaurant changed it while this page is open, show the new time and say so.
+        const pickupNote = document.getElementById("pickup-note");
+        if (d.pickup_note !== pickupNote.textContent) {
+          pickupNote.textContent = d.pickup_note;
+          document.getElementById("pickup-box").hidden = !d.pickup_note;
+          document.getElementById("pickup-changed").hidden = !d.pickup_note;
+        }
+
         const cancelBox = document.getElementById("cancel-box");
         if (cancelBox) cancelBox.hidden = !d.can_cancel;
         document.getElementById("call-box").hidden = !(d.status === "confirmed" || d.status === "ready");
 
-                if (d.status === "collected" || d.status === "cancelled" || d.status === "no_show") clearInterval(timer);
+        if (d.status === "collected" || d.status === "cancelled" || d.status === "no_show") clearInterval(timer);
       } catch (e) { /* try again next time */ }
     }
     timer = setInterval(poll, 5000);

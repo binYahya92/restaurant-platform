@@ -89,6 +89,8 @@
     {% endif %}
 
     {% if order.status == "pending" or order.status == "confirmed" %}
+      {# The customer called to change the time: opens a page with day and time buttons. #}
+      <a class="change-time" href="{% url 'change_pickup_time' subdomain=restaurant.subdomain order_id=order.id %}">Change pickup time</a>
       <form method="post" action="{% url 'update_order_status' subdomain=restaurant.subdomain order_id=order.id %}"
             data-confirm="Reject order #{{ order.id }}? The customer will see your reason.">
         {% csrf_token %}<input type="hidden" name="status" value="cancelled">
