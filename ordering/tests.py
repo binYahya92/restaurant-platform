@@ -1,9 +1,10 @@
-from datetime import time
+from datetime import time, timedelta
 from decimal import Decimal
 
 from unittest import mock
 
 from django.test import TestCase
+from django.utils import timezone
 from django.utils.formats import date_format
 
 from .models import MenuCategory, MenuItem, Order, OrderItem, Restaurant
@@ -1805,3 +1806,139 @@ class ChangePickupTimeTests(TestCase):
         self.assertContains(response, "changed on another screen")
         order.refresh_from_db()
         self.assertEqual(order.pickup_time, self.slot + timedelta(hours=1))
+
+
+class PastOrdersTests(TestCase):
+    """Step 5: the menu lists only in-progress orders; finished ones move to "My past orders"."""
+
+    def setUp(self):
+        self.restaurant = Restaurant.objects.create(
+            name="Green Bowl", subdomain="green-bowl", opens_at=time(0, 0), closes_at=time(0, 0)
+        )
+        category = MenuCategory.objects.create(restaurant=self.restaurant, name="Mains")
+        self.item = MenuItem.objects.create(category=category, name="Crispy Tofu Bowl", price=Decimal("14.75"))
+        self.other = Restaurant.objects.create(name="Taco Spot", subdomain="taco-spot")
+        other_category = MenuCategory.objects.create(restaurant=self.other, name="Tacos")
+        self.other_item = MenuItem.objects.create(category=other_category, name="Fish Taco", price=Decimal("4.00"))
+
+    def make_order(self, restaurant=None, item=None, status="pending", **extra):
+        order = Order.objects.create(
+            restaurant=restaurant or self.restaurant,
+            customer_name="Ada",
+            phone_number="555-0100",
+            status=status,
+            total_price=Decimal("14.75"),
+            **extra,
+        )
+        OrderItem.objects.create(order=order, menu_item=item or self.item, quantity=1, unit_price=Decimal("14.75"))
+        return order
+
+    def remember(self, *orders):
+        session = self.client.session
+        session["placed_orders"] = [o.pk for o in orders]
+        session.save()
+
+    def menu(self):
+        return self.client.get("/menu/green-bowl/")
+
+    def past(self):
+        return self.client.get("/menu/green-bowl/my-orders/")
+
+    def test_menu_shows_only_in_progress_orders(self):
+        pending = self.make_order(status="pending")
+        confirmed = self.make_order(status="confirmed")
+        ready = self.make_order(status="ready")
+        finished = [self.make_order(status=s) for s in ("collected", "cancelled", "no_show")]
+        self.remember(pending, confirmed, ready, *finished)
+
+        shown = [o["order"].pk for o in self.menu().context["my_orders"]]
+        self.assertEqual(sorted(shown), sorted([pending.pk, confirmed.pk, ready.pk]))
+
+    def test_scheduled_order_placed_days_ago_still_on_menu(self):
+        # Customers can schedule up to 7 days ahead, so a 3-day-old pending order is still in progress.
+        order = self.make_order(status="pending")
+        Order.objects.filter(pk=order.pk).update(created_at=timezone.now() - timedelta(days=3))
+        self.remember(order)
+        self.assertEqual([o["order"].pk for o in self.menu().context["my_orders"]], [order.pk])
+
+    def test_past_orders_page_lists_finished_orders_with_items(self):
+        collected = self.make_order(status="collected")
+        rejected = self.make_order(status="cancelled", rejection_reason="Out of tofu")
+        pending = self.make_order(status="pending")
+        self.remember(collected, rejected, pending)
+
+        response = self.past()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(sorted(r["order"].pk for r in response.context["rows"]), sorted([collected.pk, rejected.pk]))
+        self.assertContains(response, f"Order #{collected.pk}")
+        self.assertContains(response, "Crispy Tofu Bowl")
+        self.assertContains(response, "$14.75")
+        self.assertContains(response, "Not accepted")
+        self.assertContains(response, "Out of tofu")
+        self.assertNotContains(response, f"Order #{pending.pk}<")
+
+    def test_labels(self):
+        cases = {
+            "collected": ("collected", "", "Collected"),
+            "no_show": ("no_show", "", "Not collected"),
+            "customer": ("cancelled", Order.CANCELLED_BY_CUSTOMER, "You cancelled"),
+            "kitchen": ("cancelled", "Too busy", "Not accepted"),
+        }
+        orders = {}
+        for key, (status, reason, _) in cases.items():
+            orders[key] = self.make_order(status=status, rejection_reason=reason)
+        self.remember(*orders.values())
+        rows = {r["order"].pk: r for r in self.past().context["rows"]}
+        for key, (_, _, label) in cases.items():
+            self.assertEqual(rows[orders[key].pk]["label"], label)
+        # The customer's own cancel doesn't repeat the stored reason back to them.
+        self.assertEqual(rows[orders["customer"].pk]["reason"], "")
+
+    def test_only_this_browsers_orders(self):
+        mine = self.make_order(status="collected")
+        someone_else = self.make_order(status="collected")
+        self.remember(mine)
+        rows = self.past().context["rows"]
+        self.assertEqual([r["order"].pk for r in rows], [mine.pk])
+        self.assertNotIn(someone_else.pk, [r["order"].pk for r in rows])
+
+    def test_only_this_restaurants_orders(self):
+        here = self.make_order(status="collected")
+        there = self.make_order(restaurant=self.other, item=self.other_item, status="collected")
+        self.remember(here, there)
+
+        rows = self.past().context["rows"]
+        self.assertEqual([r["order"].pk for r in rows], [here.pk])
+        other_rows = self.client.get("/menu/taco-spot/my-orders/").context["rows"]
+        self.assertEqual([r["order"].pk for r in other_rows], [there.pk])
+
+    def test_new_browser_sees_empty_page(self):
+        self.make_order(status="collected")
+        response = self.past()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["rows"], [])
+        self.assertContains(response, "No past orders yet")
+
+    def test_newest_first(self):
+        older = self.make_order(status="collected")
+        newer = self.make_order(status="collected")
+        Order.objects.filter(pk=older.pk).update(created_at=timezone.now() - timedelta(days=5))
+        self.remember(older, newer)
+        self.assertEqual([r["order"].pk for r in self.past().context["rows"]], [newer.pk, older.pk])
+
+    def test_menu_link_only_when_there_are_past_orders(self):
+        order = self.make_order(status="pending")
+        self.remember(order)
+        self.assertNotContains(self.menu(), "My past orders")
+        Order.objects.filter(pk=order.pk).update(status="collected")
+        self.assertContains(self.menu(), "My past orders")
+
+    def test_checkout_remembers_more_than_ten_orders(self):
+        for n in range(12):
+            self.client.post("/menu/green-bowl/add/", {"item_id": self.item.pk, "quantity": 1})
+            self.client.post("/menu/green-bowl/checkout/", {
+                "customer_name": "Ada", "phone_number": "555-0100", "pickup_mode": "asap",
+            })
+        self.assertEqual(Order.objects.filter(restaurant=self.restaurant).count(), 12)
+        Order.objects.update(status="collected")
+        self.assertEqual(len(self.past().context["rows"]), 12)

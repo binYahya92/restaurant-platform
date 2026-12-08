@@ -217,14 +217,28 @@ def owner_required(view):
         return checked(request, subdomain, *args, **kwargs)
     return wrapper
 
+# How many order ids one browser remembers (all restaurants together).
+PLACED_ORDERS_LIMIT = 50
+
+
+def session_order_ids(request):
+    """The orders this browser placed. The only proof a customer has: there are no customer accounts."""
+    return request.session.get("placed_orders", [])
+
+
 def active_orders_for_session(request, restaurant):
-    ids = request.session.get("placed_orders", [])
+    """Orders from this browser that are still in progress (not collected, cancelled or no-show).
+
+    Scheduled orders can be up to 7 days ahead, so in-progress orders stay listed for
+    that long plus a day, not just 12 hours.
+    """
+    ids = session_order_ids(request)
     if not ids:
         return []
-    since = timezone.now() - timedelta(hours=12)
+    since = timezone.now() - timedelta(days=pickup_slots.DAYS_AHEAD + 1)
     orders = (
         Order.objects.filter(pk__in=ids, restaurant=restaurant, created_at__gte=since)
-        .exclude(status__in=["collected", "no_show"])
+        .exclude(status__in=FINISHED_STATUSES)
         .order_by("-created_at")
     )
     result = []
@@ -232,6 +246,26 @@ def active_orders_for_session(request, restaurant):
         title = STATUS_MESSAGES.get(order.status, (order.get_status_display(), ""))[0]
         result.append({"order": order, "title": title, "token": make_order_token(order)})
     return result
+
+
+def past_orders_for_session(request, restaurant):
+    """Finished orders (collected, cancelled, no-show) from this browser, at this restaurant only."""
+    ids = session_order_ids(request)
+    if not ids:
+        return Order.objects.none()
+    return Order.objects.filter(pk__in=ids, restaurant=restaurant, status__in=FINISHED_STATUSES)
+
+
+def past_order_label(order):
+    """A short word for the customer, plus a reason when there is one."""
+    if order.status == "collected":
+        return "Collected", ""
+    if order.status == "no_show":
+        return "Not collected", ""
+    if order.cancelled_by_customer:
+        return "You cancelled", ""
+    return "Not accepted", order.rejection_reason
+
 
 def get_cart_for_restaurant(request, subdomain):
     cart = request.session.get("cart", {})
@@ -312,6 +346,7 @@ def menu(request, subdomain):
         "cart_count": sum(qty.values()),
         "cart_total": total,
         "my_orders": active_orders_for_session(request, restaurant),
+        "has_past_orders": past_orders_for_session(request, restaurant).exists(),
         "show_staff_link": user_can_manage(request.user, restaurant),
         **ordering_context(restaurant),
     })
@@ -414,7 +449,7 @@ def checkout(request, subdomain):
         save_cart_for_restaurant(request, subdomain, cart)
         placed = request.session.get("placed_orders", [])
         placed.append(order.pk)
-        request.session["placed_orders"] = placed[-10:]
+        request.session["placed_orders"] = placed[-PLACED_ORDERS_LIMIT:]
         request.session["last_order_id"] = order.pk
         return redirect("order_status", subdomain=subdomain, token=make_order_token(order))
 
@@ -666,6 +701,26 @@ def cart_set(request, subdomain):
         "count": sum(line["quantity"] for line in lines),
         "total": f"{total:.2f}",
     })
+
+@never_cache
+def past_orders(request, subdomain):
+    """The customer's finished orders at this restaurant, newest first.
+
+    Only orders placed from this browser are shown (they are remembered in the session),
+    so nobody can see someone else's orders, and orders from other restaurants never show.
+    """
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    orders = past_orders_for_session(request, restaurant).prefetch_related("items__menu_item").order_by("-created_at")
+    rows = []
+    for order in orders:
+        label, reason = past_order_label(order)
+        rows.append({"order": order, "label": label, "reason": reason})
+    return render(request, "ordering/past_orders.html", {
+        "restaurant": restaurant,
+        "rows": rows,
+        "has_active_orders": bool(active_orders_for_session(request, restaurant)),
+    })
+
 
 @never_cache
 def find_order(request, subdomain):
