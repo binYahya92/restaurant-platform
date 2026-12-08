@@ -22,6 +22,7 @@ ASAP = "asap"
 SLOT_MINUTES = 30
 DAYS_AHEAD = 7
 MIN_LEAD_MINUTES = 30
+LAST_ORDER_MINUTES = 15  # "as soon as possible" stops this long before closing
 SLOT_FORMAT = "%Y-%m-%dT%H:%M"  # what the <option value="..."> holds, in local time
 
 STEP = timedelta(minutes=SLOT_MINUTES)
@@ -147,6 +148,74 @@ def parse_pickup_choice(restaurant, value, now=None):
     if pickup not in allowed:
         raise forms.ValidationError("The restaurant is closed at that time. Please pick another time.")
     return pickup
+
+
+# ---------------------------------------------------------------------------
+# Can the customer order "as soon as possible" right now?
+#
+# Worked out fresh on every page load from the clock and the opening hours, so
+# nothing has to run in the background to "close" the restaurant at night.
+# ---------------------------------------------------------------------------
+
+# What ordering_mode() returns:
+OPEN = "open"                # ASAP and scheduled orders
+PAUSED = "paused"            # staff pressed Paused: scheduled orders only
+CLOSED = "closed"            # staff pressed Closed: scheduled orders only
+LAST_ORDERS = "last_orders"  # open, but less than LAST_ORDER_MINUTES before closing: scheduled only
+AFTER_HOURS = "after_hours"  # outside opening hours: scheduled only
+
+
+def hours_status(restaurant, now=None):
+    """OPEN, LAST_ORDERS or AFTER_HOURS, from the opening hours alone."""
+    if restaurant.opens_at == restaurant.closes_at:
+        return OPEN  # open 24 hours
+    now = now or timezone.now()
+    today = timezone.localdate(now)
+    last_orders = timedelta(minutes=LAST_ORDER_MINUTES)
+    # Yesterday too: a late-night restaurant opened yesterday may still be open after midnight.
+    for day in (today - timedelta(days=1), today):
+        start = timezone.make_aware(datetime.combine(day, restaurant.opens_at))
+        close_day = day + timedelta(days=1) if closes_after_midnight(restaurant) else day
+        end = timezone.make_aware(datetime.combine(close_day, restaurant.closes_at))
+        if start <= now < end - last_orders:
+            return OPEN
+        if end - last_orders <= now < end:
+            return LAST_ORDERS
+    return AFTER_HOURS
+
+
+def ordering_mode(restaurant, now=None):
+    """The staff's Open/Paused/Closed switch wins; otherwise the opening hours decide."""
+    if restaurant.ordering_status == "paused":
+        return PAUSED
+    if restaurant.ordering_status == "closed":
+        return CLOSED
+    return hours_status(restaurant, now)
+
+
+def asap_available(restaurant, now=None):
+    return ordering_mode(restaurant, now) == OPEN
+
+
+def can_take_orders(restaurant, now=None):
+    """True if the customer can order in some way: ASAP now, or at least one slot to schedule."""
+    return asap_available(restaurant, now) or bool(available_slots(restaurant, now))
+
+
+def ordering_notice(restaurant, now=None):
+    """The yellow note customers see when ASAP isn't available. Empty string when open."""
+    mode = ordering_mode(restaurant, now)
+    if mode == OPEN:
+        return ""
+    if not available_slots(restaurant, now):
+        return "We aren't taking orders right now. Please check back later."
+    later = "You can still schedule a pickup for later."
+    if mode == PAUSED:
+        return f"Online orders are paused for a little while. {later} The restaurant will review your order when they're back."
+    if mode == LAST_ORDERS:
+        return (f"We've stopped taking orders for right now (last orders are {LAST_ORDER_MINUTES} minutes "
+                f"before closing). {later} We'll review your order when we open.")
+    return f"We're closed right now. {later} We'll review your order when we open."
 
 
 def hours_label(restaurant):

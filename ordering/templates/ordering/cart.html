@@ -64,10 +64,8 @@
       <div class="sub">{{ restaurant.name }}</div>
     </div>
 
-    {% if restaurant.ordering_status == "paused" %}
-      <div class="note">Online orders are paused for a little while. You can keep your cart and check back soon.</div>
-    {% elif restaurant.ordering_status == "closed" %}
-      <div class="note">We're closed right now and aren't taking orders.</div>
+    {% if ordering_notice %}
+      <div class="note" role="status">{{ ordering_notice }}</div>
     {% endif %}
 
     {% if items %}
@@ -115,8 +113,10 @@
         {% endif %}
         <div class="row"><span>Total</span><strong>${{ total|floatformat:2 }}</strong></div>
           <div class="hint">Pay at pickup.</div>
-          {% if restaurant.ordering_status == "open" %}
+          {% if asap_available %}
             <a class="btn primary" href="{% url 'checkout' subdomain=restaurant.subdomain %}">Proceed to checkout</a>
+          {% elif can_order %}
+            <a class="btn primary" href="{% url 'checkout' subdomain=restaurant.subdomain %}">Schedule a pickup</a>
           {% else %}
             <div class="btn disabled">Ordering isn't available right now</div>
           {% endif %}

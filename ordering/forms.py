@@ -31,19 +31,32 @@ class CheckoutForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.restaurant = restaurant
         self.schedule_days = pickup_slots.schedule_days(restaurant)
+        # False when paused, closed, after hours or in the last minutes before closing.
+        self.asap_available = pickup_slots.asap_available(restaurant)
 
     def clean_pickup_slot(self):
         """Returns None for "as soon as possible", otherwise the pickup datetime.
 
         The page also sends pickup_mode: "asap" or "schedule" (the two big buttons).
         No pickup_mode (an older page, or a test) means: go by pickup_slot alone.
+
+        When the restaurant is paused or closed, ASAP is refused here, on the server,
+        even if the page still showed the ASAP button (it was loaded a minute before closing).
         """
-        if self.data.get("pickup_mode") == pickup_slots.ASAP:
-            return None  # the customer chose ASAP; ignore a time they tapped earlier
+        mode = self.data.get("pickup_mode")
         value = self.cleaned_data.get("pickup_slot")
-        if self.data.get("pickup_mode") == "schedule" and (not value or value == pickup_slots.ASAP):
-            raise forms.ValidationError("Please pick a day and a time, or choose As soon as possible.")
-        return pickup_slots.parse_pickup_choice(self.restaurant, value)
+        if mode == pickup_slots.ASAP:
+            value = None  # the customer chose ASAP; ignore a time they tapped earlier
+        elif mode == "schedule" and (not value or value == pickup_slots.ASAP):
+            if self.asap_available:
+                raise forms.ValidationError("Please pick a day and a time, or choose As soon as possible.")
+            raise forms.ValidationError("Please pick a day and a time for your pickup.")
+        pickup = pickup_slots.parse_pickup_choice(self.restaurant, value)
+        if pickup is None and not self.asap_available:
+            raise forms.ValidationError(
+                "As soon as possible isn't available right now. Please schedule a pickup for later."
+            )
+        return pickup
 
     # Helpers for the template, so the page comes back the way the customer left it
     # when something else on the form (like the phone number) had an error.
@@ -51,6 +64,8 @@ class CheckoutForm(forms.Form):
         return self.data.get("pickup_slot", "") if self.is_bound else ""
 
     def chosen_mode(self):
+        if not self.asap_available:
+            return "schedule"  # the only choice
         if not self.is_bound:
             return pickup_slots.ASAP
         mode = self.data.get("pickup_mode")
