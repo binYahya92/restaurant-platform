@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="no-js">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ restaurant.name }} Checkout</title>
+  <script>document.documentElement.className = "js";</script>
   <style>
     body { font-family: system-ui, sans-serif; margin: 0; background: #fafafa; color: #222; }
     header { background: {{ restaurant.theme_color }}; color: #fff; padding: 24px 16px; }
@@ -21,6 +22,38 @@
     .note { color: #666; margin: 4px 0 16px; }
     button { width: 100%; background: {{ restaurant.theme_color }}; color: white; border: none; border-radius: 8px; padding: 16px; cursor: pointer; font: inherit; font-weight: 700; font-size: 1.1rem; }
     a { color: {{ restaurant.theme_color }}; }
+
+    /* Pickup time: big "As soon as possible" / "Schedule pickup" buttons, then day, then time. */
+    .pickup { border: 0; padding: 0; margin: 0 0 16px; min-width: 0; }
+    .pickup legend { font-weight: 600; margin-bottom: 8px; padding: 0; }
+    .choice { position: relative; display: block; }
+    .choice input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+    .choice > span { display: block; border: 2px solid #d0d0d0; border-radius: 10px; background: #fff; cursor: pointer; user-select: none; }
+    .choice input:checked + span { border-color: {{ restaurant.theme_color }}; background: {{ restaurant.theme_color }}; color: #fff; }
+    .choice input:focus-visible + span { outline: 3px solid #1a73e8; outline-offset: 2px; }
+    .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .mode > span { padding: 14px 12px; min-height: 64px; box-sizing: border-box; }
+    .mode strong { display: block; font-size: 1.05rem; }
+    .mode small { display: block; margin-top: 4px; font-size: 0.85rem; opacity: 0.85; }
+    .schedule { margin-top: 16px; }
+    .step { font-weight: 600; margin: 0 0 8px; }
+    .days { display: none; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; margin: 0 0 12px; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
+    .js .days { display: flex; }
+    .day { flex: 0 0 auto; scroll-snap-align: start; }
+    .day > span { width: 88px; padding: 8px 4px; text-align: center; box-sizing: border-box; min-height: 72px; }
+    .day em { display: block; font-style: normal; font-size: 0.7rem; text-transform: uppercase; min-height: 1.1em; }
+    .day b { display: block; font-size: 1.1rem; }
+    .day .date { display: block; font-size: 0.9rem; }
+    .times { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; margin-bottom: 12px; }
+    .js .times:not(.active) { display: none; }
+    .times h3 { grid-column: 1 / -1; margin: 8px 0 0; font-size: 1rem; }
+    .js .times h3 { display: none; }
+    .time > span { padding: 12px 6px; min-height: 48px; box-sizing: border-box; text-align: center; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+    .summary { margin: 12px 0 0; font-weight: 600; }
+    .summary:empty { display: none; }
+    .summary.warn { color: #b00020; }
+    @media (max-width: 360px) { .modes { grid-template-columns: 1fr; } }
+    @media (min-width: 600px) { .day > span { width: 92px; } }
   </style>
 </head>
 <body>
@@ -59,12 +92,56 @@
           {{ form.phone_number.errors }}
         </div>
 
-        <div class="field">
-          {{ form.pickup_slot.label_tag }}
-          {{ form.pickup_slot }}
+        {% with mode=form.chosen_mode chosen_slot=form.chosen_slot chosen_day=form.chosen_day days=form.schedule_days %}
+        <fieldset class="pickup" id="pickup">
+          <legend>Pickup time</legend>
+          <div class="modes">
+            <label class="choice mode">
+              <input type="radio" name="pickup_mode" value="asap"{% if mode != "schedule" or not days %} checked{% endif %}>
+              <span><strong>As soon as possible</strong><small>We start once the restaurant accepts</small></span>
+            </label>
+            {% if days %}
+            <label class="choice mode">
+              <input type="radio" name="pickup_mode" value="schedule"{% if mode == "schedule" %} checked{% endif %}>
+              <span><strong>Schedule pickup</strong><small>Choose a day and time</small></span>
+            </label>
+            {% endif %}
+          </div>
+
+          {% if days %}
+          <div class="schedule" id="schedule">
+            <p class="step">Choose a day</p>
+            <div class="days" role="radiogroup" aria-label="Pickup day">
+              {% for day in days %}
+              <label class="choice day">
+                <input type="radio" name="pickup_day" value="{{ day.key }}"{% if day.key == chosen_day %} checked{% endif %}>
+                <span><em>{{ day.tag }}</em><b>{{ day.weekday }}</b><span class="date">{{ day.date }}</span></span>
+              </label>
+              {% endfor %}
+            </div>
+
+            <p class="step">Choose a time</p>
+            {% for day in days %}
+            <div class="times{% if day.key == chosen_day %} active{% endif %}" data-day="{{ day.key }}" role="radiogroup" aria-label="Pickup times for {{ day.full }}">
+              <h3>{% if day.tag %}{{ day.tag }}, {% endif %}{{ day.full }}</h3>
+              {% for slot in day.slots %}
+              <label class="choice time">
+                <input type="radio" name="pickup_slot" value="{{ slot.value }}" data-summary="{{ day.full }} at {{ slot.label }}"{% if slot.value == chosen_slot %} checked{% endif %}>
+                <span>{{ slot.label }}</span>
+              </label>
+              {% endfor %}
+            </div>
+            {% endfor %}
+            <p class="help">Hours: {{ opening_hours }}. You can schedule up to {{ days_ahead }} days ahead.</p>
+          </div>
+          {% else %}
+          <p class="help">Scheduling a later pickup isn't available right now. Hours: {{ opening_hours }}.</p>
+          {% endif %}
+
           {{ form.pickup_slot.errors }}
-          <p class="help">Hours: {{ opening_hours }}. You can schedule up to {{ days_ahead }} days ahead.</p>
-        </div>
+          <p class="summary" id="pickup-summary" aria-live="polite"></p>
+        </fieldset>
+        {% endwith %}
 
         <div class="field">
           {{ form.customer_notes.label_tag }}
@@ -79,7 +156,53 @@
     <p><a href="{% url 'cart' restaurant.subdomain %}">Back to cart</a></p>
   </main>
   <script>
+  // Pickup time: show the day and time buttons only when "Schedule pickup" is chosen,
+  // and only the times of the chosen day. Without JavaScript every day's times show.
+  (function () {
+    var box = document.getElementById("pickup");
+    var schedule = document.getElementById("schedule");
+    var summary = document.getElementById("pickup-summary");
+    if (!box) return;
+
+    function checked(name) { return box.querySelector('input[name="' + name + '"]:checked'); }
+    function scheduling() { var m = checked("pickup_mode"); return m && m.value === "schedule"; }
+
+    function refresh() {
+      if (schedule) schedule.hidden = !scheduling();
+      var day = checked("pickup_day");
+      box.querySelectorAll(".times").forEach(function (t) {
+        t.classList.toggle("active", !!day && t.dataset.day === day.value);
+      });
+      var slot = checked("pickup_slot");
+      summary.classList.remove("warn");
+      if (!scheduling()) summary.textContent = "";
+      else if (slot) summary.textContent = "Pickup: " + slot.dataset.summary;
+      else summary.textContent = "Now choose a time.";
+    }
+
+    box.addEventListener("change", function (e) {
+      if (e.target.name === "pickup_day") {
+        // A time from another day no longer matches the day shown, so clear it.
+        var slot = checked("pickup_slot");
+        if (slot && slot.closest(".times").dataset.day !== e.target.value) slot.checked = false;
+      }
+      refresh();
+    });
+
+    box.closest("form").addEventListener("submit", function (e) {
+      if (scheduling() && !checked("pickup_slot")) {
+        e.preventDefault();
+        summary.textContent = "Please choose a pickup time, or pick As soon as possible.";
+        summary.classList.add("warn");
+        summary.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    });
+
+    refresh();
+  })();
+
   document.addEventListener("submit", function (e) {
+    if (e.defaultPrevented) return;  // the pickup check above stopped it
     var form = e.target;
     if (form.dataset.sent) { e.preventDefault(); return; }
     form.dataset.sent = "1";
