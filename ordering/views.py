@@ -263,6 +263,23 @@ def cart_items_for_restaurant(request, restaurant):
 
     return items, total
 
+def ordering_context(restaurant):
+    """What menu, cart and checkout pages need to know about ordering right now.
+
+    mode: open / paused / closed / last_orders / after_hours (see pickup_slots.ordering_mode).
+    asap: can the customer pick "As soon as possible"?
+    can_order: can they order at all (ASAP, or a time to schedule)?
+    notice: the yellow note, empty when the restaurant is open.
+    """
+    now = timezone.now()
+    mode = pickup_slots.ordering_mode(restaurant, now)
+    return {
+        "ordering_mode": mode,
+        "asap_available": mode == pickup_slots.OPEN,
+        "can_order": pickup_slots.can_take_orders(restaurant, now),
+        "ordering_notice": pickup_slots.ordering_notice(restaurant, now),
+    }
+
 @never_cache
 def menu(request, subdomain):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
@@ -280,17 +297,17 @@ def menu(request, subdomain):
     return render(request, "ordering/menu.html", {
         "restaurant": restaurant,
         "sections": sections,
-        "can_order": restaurant.ordering_status == "open",
         "cart_count": sum(qty.values()),
         "cart_total": total,
         "my_orders": active_orders_for_session(request, restaurant),
         "show_staff_link": user_can_manage(request.user, restaurant),
+        **ordering_context(restaurant),
     })
 
 @require_http_methods(["POST"])
 def add_to_cart(request, subdomain):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
-    if restaurant.ordering_status != "open":
+    if not pickup_slots.can_take_orders(restaurant):
         return redirect("menu", subdomain=subdomain)
     item_id = request.POST.get("item_id")
     quantity = parse_quantity(request.POST.get("quantity", 1), 1)
@@ -318,6 +335,7 @@ def cart(request, subdomain):
         "subtotal": subtotal,
         "tax": tax,
         "total": total,
+        **ordering_context(restaurant),
     })
 
 @require_http_methods(["POST"])
@@ -342,7 +360,8 @@ def update_cart(request, subdomain):
 
 def checkout(request, subdomain):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
-    if restaurant.ordering_status != "open":
+    # Paused, closed or after hours still allow scheduled orders (the form refuses ASAP).
+    if not pickup_slots.can_take_orders(restaurant):
         return redirect("menu", subdomain=subdomain)
 
     items, subtotal = cart_items_for_restaurant(request, restaurant)
@@ -396,6 +415,7 @@ def checkout(request, subdomain):
         "form": form,
         "opening_hours": pickup_slots.hours_label(restaurant),
         "days_ahead": pickup_slots.DAYS_AHEAD,
+        **ordering_context(restaurant),
     })
 
 def order_success(request, subdomain, order_id):
@@ -540,7 +560,7 @@ def set_ordering_status(request, subdomain):
 @require_http_methods(["POST"])
 def cart_set(request, subdomain):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
-    if restaurant.ordering_status != "open":
+    if not pickup_slots.can_take_orders(restaurant):
         return JsonResponse({"error": "closed"}, status=409)
     try:
         item_id = int(request.POST.get("item_id", ""))

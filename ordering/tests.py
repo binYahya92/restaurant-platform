@@ -1,3 +1,4 @@
+from datetime import time
 from decimal import Decimal
 
 from django.test import TestCase
@@ -7,7 +8,10 @@ from .models import MenuCategory, MenuItem, Order, OrderItem, Restaurant
 
 class RestaurantOrderingFlowTests(TestCase):
     def setUp(self):
-        self.restaurant = Restaurant.objects.create(name="Green Bowl", subdomain="green-bowl")
+        # Open 24 hours, so "as soon as possible" works whatever time the tests run.
+        self.restaurant = Restaurant.objects.create(
+            name="Green Bowl", subdomain="green-bowl", opens_at=time(0, 0), closes_at=time(0, 0)
+        )
         self.category = MenuCategory.objects.create(restaurant=self.restaurant, name="Mains", sort_order=1)
         self.item = MenuItem.objects.create(
             category=self.category,
@@ -206,7 +210,10 @@ from .views import add_tax
 
 class TaxTests(TestCase):
     def setUp(self):
-        self.r = Restaurant.objects.create(name="T", subdomain="t", tax_rate=Decimal("6"))
+        # Open 24 hours, so "as soon as possible" works whatever time the tests run.
+        self.r = Restaurant.objects.create(
+            name="T", subdomain="t", tax_rate=Decimal("6"), opens_at=time(0, 0), closes_at=time(0, 0)
+        )
         cat = MenuCategory.objects.create(restaurant=self.r, name="Mains")
         self.item = MenuItem.objects.create(category=cat, name="Dish", price=Decimal("10.99"))
 
@@ -1439,3 +1446,169 @@ class CheckoutScheduleButtonsTests(TestCase):
         self.assertContains(r, "As soon as possible")
         self.assertNotContains(r, 'value="schedule"')
         self.assertContains(r, "available right now")
+
+
+# ---------------------------------------------------------------------------
+# Step 4: paused, closed, after hours and the last 15 minutes before closing.
+# ASAP is not offered then, but customers can still schedule a pickup.
+# ---------------------------------------------------------------------------
+from unittest import mock
+
+
+def detroit(y, mo, d, h, mi):
+    """An aware datetime in the site time zone (America/Detroit)."""
+    return timezone.make_aware(dt(y, mo, d, h, mi))
+
+
+class OrderingModeRulesTests(TestCase):
+    """pickup_slots.ordering_mode with a fixed clock. Hours 11:00 AM to 9:00 PM."""
+
+    def setUp(self):
+        self.r = Restaurant.objects.create(
+            name="Hours", subdomain="hours", opens_at=clock_time(11, 0), closes_at=clock_time(21, 0)
+        )
+
+    def mode(self, h, mi):
+        return pickup_slots.ordering_mode(self.r, detroit(2027, 1, 13, h, mi))
+
+    def test_open_during_hours(self):
+        self.assertEqual(self.mode(11, 0), pickup_slots.OPEN)
+        self.assertEqual(self.mode(20, 44), pickup_slots.OPEN)
+
+    def test_last_15_minutes_before_closing(self):
+        self.assertEqual(self.mode(20, 45), pickup_slots.LAST_ORDERS)
+        self.assertEqual(self.mode(20, 59), pickup_slots.LAST_ORDERS)
+
+    def test_after_closing_and_before_opening(self):
+        self.assertEqual(self.mode(21, 0), pickup_slots.AFTER_HOURS)
+        self.assertEqual(self.mode(23, 30), pickup_slots.AFTER_HOURS)
+        self.assertEqual(self.mode(10, 59), pickup_slots.AFTER_HOURS)
+
+    def test_closing_after_midnight(self):
+        self.r.opens_at, self.r.closes_at = clock_time(17, 0), clock_time(2, 0)
+        self.assertEqual(self.mode(23, 0), pickup_slots.OPEN)
+        self.assertEqual(self.mode(1, 44), pickup_slots.OPEN)  # still yesterday's business day
+        self.assertEqual(self.mode(1, 50), pickup_slots.LAST_ORDERS)
+        self.assertEqual(self.mode(2, 0), pickup_slots.AFTER_HOURS)
+        self.assertEqual(self.mode(16, 0), pickup_slots.AFTER_HOURS)
+
+    def test_open_24_hours_never_closes_by_itself(self):
+        self.r.opens_at = self.r.closes_at = clock_time(0, 0)
+        for h in (0, 3, 23):
+            self.assertEqual(self.mode(h, 50), pickup_slots.OPEN)
+
+    def test_staff_switch_wins_over_the_hours(self):
+        self.r.ordering_status = "paused"
+        self.assertEqual(self.mode(13, 0), pickup_slots.PAUSED)
+        self.r.ordering_status = "closed"
+        self.assertEqual(self.mode(13, 0), pickup_slots.CLOSED)
+
+    def test_notice_text(self):
+        now = detroit(2027, 1, 13, 20, 50)
+        self.assertIn("last orders are 15 minutes before closing", pickup_slots.ordering_notice(self.r, now))
+        self.assertEqual(pickup_slots.ordering_notice(self.r, detroit(2027, 1, 13, 13, 0)), "")
+        self.r.ordering_status = "paused"
+        self.assertIn("paused", pickup_slots.ordering_notice(self.r, now))
+        self.assertIn("schedule a pickup", pickup_slots.ordering_notice(self.r, now))
+
+
+class ScheduledOnlyCheckoutTests(TestCase):
+    """The customer pages with the clock fixed. Hours 11:00 AM to 9:00 PM."""
+
+    def setUp(self):
+        self.r = Restaurant.objects.create(
+            name="Hours", subdomain="hours", opens_at=clock_time(11, 0), closes_at=clock_time(21, 0)
+        )
+        cat = MenuCategory.objects.create(restaurant=self.r, name="Mains")
+        self.item = MenuItem.objects.create(category=cat, name="Rice Bowl", price=Decimal("10.00"))
+        self.url = f"/menu/{self.r.subdomain}/checkout/"
+        self.at(13, 0)  # lunch time: open
+        self.client.post(f"/menu/{self.r.subdomain}/add/", {"item_id": self.item.pk, "quantity": 1})
+
+    def at(self, h, mi):
+        """Freeze the clock at this time on Wed Jan 13, 2027."""
+        patcher = mock.patch("django.utils.timezone.now", return_value=detroit(2027, 1, 13, h, mi))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def place(self, **extra):
+        data = {"customer_name": "Sam", "phone_number": "313-555-0100"}
+        data.update(extra)
+        return self.client.post(self.url, data)
+
+    def tomorrow_noon(self):
+        return "2027-01-14T12:00"
+
+    # ----- open: nothing changes -----
+    def test_open_offers_asap_and_no_notice(self):
+        r = self.client.get(self.url)
+        self.assertContains(r, 'value="asap" checked')
+        self.assertNotContains(r, 'class="notice"')
+        self.assertContains(self.client.get(f"/menu/{self.r.subdomain}/"), "Open now")
+
+    # ----- last 15 minutes -----
+    def test_last_15_minutes_hides_asap_and_shows_notice(self):
+        self.at(20, 50)
+        r = self.client.get(self.url)
+        self.assertNotContains(r, 'name="pickup_mode" value="asap"')
+        self.assertContains(r, '<input type="radio" name="pickup_mode" value="schedule" checked>', html=False)
+        self.assertContains(r, "last orders are 15 minutes before closing")
+
+    def test_asap_is_refused_on_the_server_in_the_last_15_minutes(self):
+        self.at(20, 50)
+        r = self.place(pickup_mode="asap")
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "isn&#x27;t available right now")
+        self.assertEqual(Order.objects.count(), 0)
+
+    def test_no_pickup_fields_at_all_is_refused_when_closed(self):
+        self.at(22, 0)
+        self.place()
+        self.assertEqual(Order.objects.count(), 0)
+
+    def test_scheduled_order_works_after_hours(self):
+        self.at(22, 0)
+        r = self.place(pickup_mode="schedule", pickup_slot=self.tomorrow_noon())
+        self.assertEqual(r.status_code, 302)
+        order = Order.objects.get()
+        self.assertEqual(order.pickup_time, detroit(2027, 1, 14, 12, 0))
+        self.assertEqual(order.status, "pending")
+
+    def test_menu_says_closed_and_still_lets_you_add_items(self):
+        self.at(22, 0)
+        r = self.client.get(f"/menu/{self.r.subdomain}/")
+        self.assertContains(r, "Closed")
+        self.assertContains(r, "schedule a pickup for later")
+        self.assertContains(r, 'class="ctl"')  # the add buttons are there
+        self.client.post(f"/menu/{self.r.subdomain}/add/", {"item_id": self.item.pk, "quantity": 1})
+        self.assertContains(self.client.get(f"/menu/{self.r.subdomain}/cart/"), "Schedule a pickup")
+
+    # ----- staff pressed Paused or Closed -----
+    def test_paused_allows_scheduled_but_not_asap(self):
+        self.r.ordering_status = "paused"
+        self.r.save()
+        r = self.client.get(self.url)
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "Online orders are paused")
+        self.place(pickup_mode="asap")
+        self.assertEqual(Order.objects.count(), 0)
+        self.place(pickup_mode="schedule", pickup_slot=self.tomorrow_noon())
+        self.assertEqual(Order.objects.count(), 1)
+
+    def test_closed_switch_during_hours_allows_scheduled_only(self):
+        self.r.ordering_status = "closed"
+        self.r.save()
+        self.assertContains(self.client.get(f"/menu/{self.r.subdomain}/"), "We&#x27;re closed right now")
+        self.place(pickup_mode="asap")
+        self.assertEqual(Order.objects.count(), 0)
+        self.place(pickup_mode="schedule", pickup_slot=self.tomorrow_noon())
+        self.assertEqual(Order.objects.count(), 1)
+
+    def test_nothing_to_schedule_blocks_ordering(self):
+        self.at(22, 0)
+        with mock.patch.object(pickup_slots, "available_slots", return_value=[]):
+            r = self.client.get(self.url)
+            self.assertEqual(r.status_code, 302)
+            menu = self.client.get(f"/menu/{self.r.subdomain}/")
+            self.assertContains(menu, "aren&#x27;t taking orders right now")
+            self.assertNotContains(menu, 'class="ctl"')

@@ -110,9 +110,9 @@
         <h1>{{ restaurant.name }}</h1>
         {% if restaurant.tagline %}<div class="tagline">{{ restaurant.tagline }}</div>{% endif %}
         <div class="chips">
-          {% if restaurant.ordering_status == "open" %}
+          {% if ordering_mode == "open" %}
             <span class="chip">Open now</span>
-          {% elif restaurant.ordering_status == "paused" %}
+          {% elif ordering_mode == "paused" %}
             <span class="chip warn">Orders paused</span>
           {% else %}
             <span class="chip warn">Closed</span>
@@ -121,10 +121,8 @@
       </div>
     </div>
 
-    {% if restaurant.ordering_status == "paused" %}
-      <div class="note">Online orders are paused for a little while. Please check back soon.</div>
-    {% elif restaurant.ordering_status == "closed" %}
-      <div class="note">We're closed right now and aren't taking orders.</div>
+    {% if ordering_notice %}
+      <div class="note" role="status">{{ ordering_notice }}</div>
     {% endif %}
     
     {% for o in my_orders %}
