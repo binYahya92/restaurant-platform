@@ -1,7 +1,10 @@
 from datetime import time
 from decimal import Decimal
 
+from unittest import mock
+
 from django.test import TestCase
+from django.utils.formats import date_format
 
 from .models import MenuCategory, MenuItem, Order, OrderItem, Restaurant
 
@@ -1612,3 +1615,193 @@ class ScheduledOnlyCheckoutTests(TestCase):
             menu = self.client.get(f"/menu/{self.r.subdomain}/")
             self.assertContains(menu, "aren&#x27;t taking orders right now")
             self.assertNotContains(menu, 'class="ctl"')
+
+
+class ChangePickupTimeTests(TestCase):
+    """Staff change the pickup time when a customer calls. Only the time, never the items."""
+
+    def setUp(self):
+        # Open 24 hours, so there are always slots whatever time the tests run.
+        self.r = Restaurant.objects.create(
+            name="Call Bowl", subdomain="call-bowl", opens_at=clock_time(0, 0), closes_at=clock_time(0, 0)
+        )
+        User = get_user_model()
+        self.kitchen = User.objects.create_user("kitchen_call", password="pw12345!")
+        StaffProfile.objects.create(user=self.kitchen, restaurant=self.r)
+        self.client.force_login(self.kitchen)
+        # A slot tomorrow, and a different one the day after: both always valid.
+        groups = pickup_slots.available_slots(self.r)
+        self.slot = groups[1][1][4]
+        self.other_slot = groups[2][1][6]
+
+    def make(self, status="pending", pickup_time=None, ready_at=None, restaurant=None):
+        return Order.objects.create(
+            restaurant=restaurant or self.r, customer_name="Sam", phone_number="3135550000",
+            status=status, pickup_time=pickup_time, ready_at=ready_at,
+        )
+
+    def url(self, order, subdomain="call-bowl"):
+        return reverse("change_pickup_time", kwargs={"subdomain": subdomain, "order_id": order.pk})
+
+    def change(self, order, value):
+        return self.client.post(self.url(order), {"pickup_slot": value})
+
+    # ----- it works -----
+    def test_scheduled_order_moves_to_the_new_slot(self):
+        order = self.make(pickup_time=self.slot)
+        response = self.change(order, pickup_slots.slot_value(self.other_slot))
+        self.assertRedirects(response, reverse("restaurant_orders", kwargs={"subdomain": "call-bowl"}))
+        order.refresh_from_db()
+        self.assertEqual(order.pickup_time, self.other_slot)
+        self.assertEqual(order.status, "pending")
+
+    def test_asap_order_becomes_scheduled_and_stays_pending(self):
+        order = self.make()
+        self.change(order, pickup_slots.slot_value(self.slot))
+        order.refresh_from_db()
+        self.assertEqual(order.pickup_time, self.slot)
+        self.assertEqual(order.status, "pending")
+
+    def test_accepted_asap_order_drops_its_promised_time(self):
+        order = self.make(status="confirmed", ready_at=timezone.now() + timedelta(minutes=30))
+        self.change(order, pickup_slots.slot_value(self.slot))
+        order.refresh_from_db()
+        self.assertEqual(order.status, "confirmed")
+        self.assertEqual(order.pickup_time, self.slot)
+        self.assertIsNone(order.ready_at)
+
+    def test_moved_order_goes_to_future_orders_on_the_kitchen_screen(self):
+        order = self.make(status="confirmed", ready_at=timezone.now() + timedelta(minutes=30))
+        self.change(order, pickup_slots.slot_value(self.slot))
+        context = order_views.orders_context(self.r)
+        self.assertIn(order, list(context["future"]))
+        self.assertNotIn(order, list(context["confirmed"]))
+
+    def test_kitchen_sees_a_confirmation_message(self):
+        order = self.make(pickup_time=self.slot)
+        response = self.client.post(self.url(order), {"pickup_slot": pickup_slots.slot_value(self.other_slot)}, follow=True)
+        self.assertContains(response, f"Order #{order.pk} (Sam): pickup is now")
+
+    def test_items_and_total_do_not_change(self):
+        cat = MenuCategory.objects.create(restaurant=self.r, name="Mains")
+        dish = MenuItem.objects.create(category=cat, name="Rice Bowl", price=Decimal("10.00"))
+        order = self.make(pickup_time=self.slot)
+        OrderItem.objects.create(order=order, menu_item=dish, quantity=2, unit_price=Decimal("10.00"))
+        Order.objects.filter(pk=order.pk).update(total_price=Decimal("20.00"))
+        self.change(order, pickup_slots.slot_value(self.other_slot))
+        order.refresh_from_db()
+        self.assertEqual(order.total_price, Decimal("20.00"))
+        self.assertEqual([(i.menu_item_id, i.quantity) for i in order.items.all()], [(dish.pk, 2)])
+
+    # ----- the page -----
+    def test_page_shows_the_current_time_and_the_slots(self):
+        order = self.make(pickup_time=self.slot)
+        response = self.client.get(self.url(order))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Order #%d" % order.pk)
+        self.assertContains(response, order_views.clock(self.slot))
+        # The current time is ticked, so staff can see it among the buttons.
+        self.assertContains(response, f'value="{pickup_slots.slot_value(self.slot)}" data-summary')
+        self.assertContains(response, f'value="{pickup_slots.slot_value(self.slot)}" data-summary="{response.context["days"][1]["full"]}')
+
+    def test_page_for_an_accepted_asap_order_shows_the_promise(self):
+        ready = timezone.now() + timedelta(minutes=30)
+        order = self.make(status="confirmed", ready_at=ready)
+        response = self.client.get(self.url(order))
+        self.assertContains(response, "promised for " + order_views.clock(ready))
+
+    def test_kitchen_card_has_the_link_only_while_the_order_is_open(self):
+        open_orders = [self.make(status="pending"), self.make(status="confirmed", ready_at=timezone.now())]
+        ready = self.make(status="ready")
+        response = self.client.get(reverse("orders_partial", kwargs={"subdomain": "call-bowl"}))
+        for order in open_orders:
+            self.assertContains(response, self.url(order))
+        self.assertNotContains(response, self.url(ready))
+
+    # ----- the customer sees it -----
+    def test_customer_page_gets_the_new_time_when_it_polls(self):
+        order = self.make()
+        token = order_views.make_order_token(order)
+        data_url = reverse("order_status_data", kwargs={"subdomain": "call-bowl", "token": token})
+        self.assertEqual(self.client.get(data_url).json()["pickup_note"], "")
+        self.change(order, pickup_slots.slot_value(self.slot))
+        note = self.client.get(data_url).json()["pickup_note"]
+        self.assertIn(order_views.clock(self.slot), note)
+        self.assertIn(date_format(timezone.localtime(self.slot), "l, F j"), note)
+
+    def test_customer_page_has_a_hidden_pickup_box_for_asap_orders(self):
+        order = self.make()
+        token = order_views.make_order_token(order)
+        response = self.client.get(reverse("order_status", kwargs={"subdomain": "call-bowl", "token": token}))
+        self.assertContains(response, 'id="pickup-box" hidden')
+
+    # ----- refused -----
+    def test_ready_and_finished_orders_cannot_be_moved(self):
+        for status in ["ready", "collected", "cancelled", "no_show"]:
+            order = self.make(status=status, pickup_time=self.slot)
+            self.client.get(self.url(order))  # the page itself sends staff back
+            self.change(order, pickup_slots.slot_value(self.other_slot))
+            order.refresh_from_db()
+            self.assertEqual(order.pickup_time, self.slot, status)
+
+    def test_bad_values_are_refused(self):
+        now = timezone.localtime()
+        too_soon = now + timedelta(minutes=10)
+        off_grid = self.slot + timedelta(minutes=15)
+        too_far = now + timedelta(days=9)
+        for bad in ["", "asap", "tomorrow at 7", "2026-13-40T99:99",
+                    too_soon.strftime(pickup_slots.SLOT_FORMAT),
+                    timezone.localtime(off_grid).strftime(pickup_slots.SLOT_FORMAT),
+                    too_far.strftime(pickup_slots.SLOT_FORMAT)]:
+            order = self.make(pickup_time=self.slot)
+            response = self.change(order, bad)
+            self.assertEqual(response.status_code, 400, bad)
+            order.refresh_from_db()
+            self.assertEqual(order.pickup_time, self.slot, bad)
+
+    def test_times_outside_opening_hours_are_refused(self):
+        self.r.opens_at, self.r.closes_at = clock_time(11, 0), clock_time(21, 0)
+        self.r.save()
+        tomorrow = timezone.localdate() + timedelta(days=1)
+        three_am = timezone.make_aware(dt.combine(tomorrow, clock_time(3, 0)))
+        order = self.make()
+        response = self.change(order, pickup_slots.slot_value(three_am))
+        self.assertContains(response, "closed at that time", status_code=400)
+        order.refresh_from_db()
+        self.assertIsNone(order.pickup_time)
+
+    def test_staff_of_another_restaurant_cannot_change_it(self):
+        other = Restaurant.objects.create(name="Other", subdomain="other")
+        order = self.make(restaurant=other)
+        # Their own screen, someone else's order: not found.
+        self.assertEqual(self.client.post(self.url(order), {"pickup_slot": pickup_slots.slot_value(self.slot)}).status_code, 404)
+        # The other restaurant's screen: not allowed.
+        self.assertEqual(self.client.post(self.url(order, "other"), {"pickup_slot": pickup_slots.slot_value(self.slot)}).status_code, 403)
+        order.refresh_from_db()
+        self.assertIsNone(order.pickup_time)
+
+    def test_logged_out_visitor_is_sent_to_login(self):
+        order = self.make()
+        self.client.logout()
+        response = self.change(order, pickup_slots.slot_value(self.slot))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("login", response["Location"])
+        order.refresh_from_db()
+        self.assertIsNone(order.pickup_time)
+
+    def test_a_change_made_elsewhere_in_the_meantime_is_not_overwritten(self):
+        """If another screen moved the order between reading and saving, this save does nothing."""
+        order = self.make(pickup_time=self.slot)
+        real_filter = Order.objects.filter
+
+        def sneaky_filter(*args, **kwargs):
+            # Just before our conditional update runs, another screen moves the order.
+            if "status__in" in kwargs:
+                Order.objects.all().filter(pk=order.pk).update(pickup_time=self.slot + timedelta(hours=1))
+            return real_filter(*args, **kwargs)
+
+        with mock.patch.object(Order.objects, "filter", side_effect=sneaky_filter):
+            response = self.client.post(self.url(order), {"pickup_slot": pickup_slots.slot_value(self.other_slot)}, follow=True)
+        self.assertContains(response, "changed on another screen")
+        order.refresh_from_db()
+        self.assertEqual(order.pickup_time, self.slot + timedelta(hours=1))
