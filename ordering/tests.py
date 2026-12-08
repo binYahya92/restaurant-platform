@@ -1332,3 +1332,110 @@ class CheckoutPickupTimeTests(TestCase):
         r = self.place(f"{tomorrow}T23:00")
         self.assertContains(r, "closed at that time")
         self.assertEqual(Order.objects.count(), 0)
+
+
+from django.utils.formats import date_format
+
+
+class ScheduleDaysTests(TestCase):
+    """The day picker data: weekday + date, only days that still have times."""
+
+    def setUp(self):
+        self.r = Restaurant.objects.create(
+            name="Days", subdomain="days", opens_at=clock_time(11, 0), closes_at=clock_time(21, 0)
+        )
+
+    def test_days_have_weekday_date_and_today_tomorrow_tags(self):
+        days = pickup_slots.schedule_days(self.r, local(2026, 12, 7, 10, 0))  # Monday 10 AM
+        self.assertEqual(days[0]["key"], "2026-12-07")
+        self.assertEqual(days[0]["tag"], "Today")
+        self.assertEqual(days[0]["weekday"], "Mon")
+        self.assertEqual(days[0]["date"], "Dec 7")
+        self.assertEqual(days[1]["tag"], "Tomorrow")
+        self.assertEqual(days[1]["full"], "Tue, Dec 8")
+        self.assertEqual(days[2]["tag"], "")
+        self.assertEqual(days[0]["slots"][0], {"value": "2026-12-07T11:00", "label": "11:00 AM"})
+        self.assertEqual(len(days), 7)  # Dec 7 to Dec 13
+
+    def test_today_is_left_out_once_it_has_no_times_left(self):
+        days = pickup_slots.schedule_days(self.r, local(2026, 12, 7, 20, 45))  # after the last slot
+        self.assertEqual(days[0]["key"], "2026-12-08")
+        self.assertEqual(days[0]["tag"], "Tomorrow")
+
+    def test_day_picker_matches_the_slot_rules(self):
+        now = local(2026, 12, 7, 14, 10)
+        from_days = [s["value"] for d in pickup_slots.schedule_days(self.r, now) for s in d["slots"]]
+        from_rules = [pickup_slots.slot_value(s) for _, ss in pickup_slots.available_slots(self.r, now) for s in ss]
+        self.assertEqual(from_days, from_rules)
+
+
+class CheckoutScheduleButtonsTests(TestCase):
+    """The new checkout layout: ASAP by default, Schedule pickup reveals day then time."""
+
+    def setUp(self):
+        self.r = Restaurant.objects.create(
+            name="Late Bowl", subdomain="late-bowl", opens_at=clock_time(0, 0), closes_at=clock_time(0, 0)
+        )
+        cat = MenuCategory.objects.create(restaurant=self.r, name="Mains")
+        item = MenuItem.objects.create(category=cat, name="Rice Bowl", price=Decimal("10.00"))
+        self.client.post(f"/menu/{self.r.subdomain}/add/", {"item_id": item.pk, "quantity": 1})
+        self.url = f"/menu/{self.r.subdomain}/checkout/"
+
+    def post(self, **extra):
+        data = {"customer_name": "Sam", "phone_number": "313-555-0100"}
+        data.update(extra)
+        return self.client.post(self.url, data)
+
+    def a_slot(self):
+        return pickup_slots.slot_value(pickup_slots.available_slots(self.r)[1][1][4])
+
+    def test_asap_is_checked_by_default(self):
+        r = self.client.get(self.url)
+        self.assertContains(r, '<input type="radio" name="pickup_mode" value="asap" checked>', html=False)
+        self.assertContains(r, '<input type="radio" name="pickup_mode" value="schedule">', html=False)
+        self.assertContains(r, "Schedule pickup")
+        self.assertNotContains(r, "<select")
+
+    def test_page_shows_day_buttons_with_weekday_and_date(self):
+        r = self.client.get(self.url)
+        tomorrow = timezone.localdate() + timedelta(days=1)
+        self.assertContains(r, f'name="pickup_day" value="{tomorrow.isoformat()}"')
+        self.assertContains(r, date_format(tomorrow, "D, M j"))
+        self.assertContains(r, 'name="pickup_slot"')
+
+    def test_schedule_with_a_time_saves_it(self):
+        slot = self.a_slot()
+        self.post(pickup_mode="schedule", pickup_slot=slot)
+        self.assertEqual(timezone.localtime(Order.objects.get().pickup_time).strftime("%Y-%m-%dT%H:%M"), slot)
+
+    def test_schedule_without_a_time_is_refused(self):
+        r = self.post(pickup_mode="schedule")
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "Please pick a day and a time")
+        self.assertEqual(Order.objects.count(), 0)
+
+    def test_asap_wins_over_a_time_tapped_earlier(self):
+        self.post(pickup_mode="asap", pickup_slot=self.a_slot())
+        self.assertIsNone(Order.objects.get().pickup_time)
+
+    def test_schedule_still_checks_the_time_on_the_server(self):
+        r = self.post(pickup_mode="schedule", pickup_slot="2020-01-01T12:00")
+        self.assertContains(r, "too soon or has passed")
+        self.assertEqual(Order.objects.count(), 0)
+
+    def test_choice_is_kept_when_another_field_has_an_error(self):
+        slot = self.a_slot()
+        r = self.post(pickup_mode="schedule", pickup_slot=slot, phone_number="12")
+        self.assertContains(r, "valid phone number")
+        self.assertContains(r, '<input type="radio" name="pickup_mode" value="schedule" checked>', html=False)
+        self.assertContains(r, f'value="{slot}"')
+        self.assertRegex(r.content.decode(), rf'value="{slot}"[^>]* checked>')
+        self.assertContains(r, f'name="pickup_day" value="{slot[:10]}" checked')
+
+    def test_no_schedule_button_when_no_times_are_left(self):
+        from unittest import mock
+        with mock.patch.object(pickup_slots, "available_slots", return_value=[]):
+            r = self.client.get(self.url)
+        self.assertContains(r, "As soon as possible")
+        self.assertNotContains(r, 'value="schedule"')
+        self.assertContains(r, "available right now")

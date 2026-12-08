@@ -100,6 +100,30 @@ def slot_choices(restaurant, now=None):
     return choices
 
 
+def schedule_days(restaurant, now=None):
+    """The same slots as available_slots, shaped for the day picker and time picker.
+
+    Returns a list of dicts, one per day that has at least one slot:
+      {"key": "2026-12-08", "tag": "Today" / "Tomorrow" / "", "weekday": "Tue",
+       "date": "Dec 8", "full": "Tue, Dec 8",
+       "slots": [{"value": "2026-12-08T18:30", "label": "6:30 PM"}, ...]}
+    """
+    now = now or timezone.now()
+    today = timezone.localdate(now)
+    days = []
+    for day, slots in available_slots(restaurant, now):
+        tag = day_label(day, today) if day <= today + timedelta(days=1) else ""
+        days.append({
+            "key": day.isoformat(),
+            "tag": tag,
+            "weekday": date_format(day, "D"),
+            "date": date_format(day, "M j"),
+            "full": date_format(day, "D, M j"),
+            "slots": [{"value": slot_value(s), "label": slot_label(s, day)} for s in slots],
+        })
+    return days
+
+
 def parse_pickup_choice(restaurant, value, now=None):
     """Check what the customer sent. Returns None for ASAP, or the pickup datetime.
 
