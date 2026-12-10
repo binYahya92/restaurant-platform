@@ -29,14 +29,13 @@
     a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
     .hint { color: var(--muted); font-size: 14px; margin-top: 14px; }
     @media (hover: hover) { button:hover { filter: brightness(1.12); } }
-    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   </style>
 </head>
 <body>
+  {% include "ordering/brand_header.html" %}
   <div class="page">
-    <div class="topbar"><a class="back" href="{% url 'menu' subdomain=restaurant.subdomain %}">{% translate "← Back to menu" %}</a>{% include "ordering/language_switcher.html" %}</div>
+    <a class="back" href="{% url 'menu' subdomain=restaurant.subdomain %}">{% translate "← Back to menu" %}</a>
     <h1>{% translate "Find my order" %}</h1>
-    <div class="sub">{{ restaurant.name }}</div>
 
     <div class="panel">
       <form method="post">

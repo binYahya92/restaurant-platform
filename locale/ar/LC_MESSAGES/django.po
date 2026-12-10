@@ -461,3 +461,12 @@ msgstr ""
 
 msgid "Go back"
 msgstr "رجوع"
+
+#: ordering/templates/ordering/checkout.html
+msgid "Checkout"
+msgstr "إتمام الطلب"
+
+#: ordering/templates/ordering/brand_header.html
+#, python-format
+msgid "%(name)s, go to the menu"
+msgstr "%(name)s، الذهاب إلى القائمة"

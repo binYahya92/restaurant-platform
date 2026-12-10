@@ -1,0 +1,26 @@
+{% load i18n %}
+{% comment %}
+  The coloured bar at the top of the customer pages (cart, checkout, order
+  status, find my order, past orders). The logo and restaurant name are one
+  link back to the menu, in the page's language ({% url %} adds /ar/ on
+  Arabic pages). The English / العربية button sits on the other side.
+{% endcomment %}
+<style>
+  .brandbar { background: {{ restaurant.theme_color }}; color: #fff; }
+  .brandbar-in { max-width: 1000px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 48px; color: #fff; text-decoration: none; font-weight: 700; font-size: 20px; }
+  .brand-logo { flex: none; width: 40px; height: 40px; border-radius: 50%; background: #fff; color: {{ restaurant.theme_color }}; display: flex; align-items: center; justify-content: center; overflow: hidden; font-size: 18px; }
+  .brand-logo img { width: 100%; height: 100%; object-fit: cover; }
+  .brand-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .brand:focus-visible { outline: 3px solid #fff; outline-offset: 3px; border-radius: 8px; }
+  @media (hover: hover) { .brand:hover .brand-name { text-decoration: underline; } }
+</style>
+<header class="brandbar">
+  <div class="brandbar-in">
+    <a class="brand" href="{% url 'menu' subdomain=restaurant.subdomain %}" aria-label="{% blocktranslate with name=restaurant.name %}{{ name }}, go to the menu{% endblocktranslate %}">
+      <span class="brand-logo" aria-hidden="true">{% if restaurant.logo %}<img src="{{ restaurant.logo.url }}" alt="">{% else %}{{ restaurant.name|slice:":1" }}{% endif %}</span>
+      <span class="brand-name">{{ restaurant.name }}</span>
+    </a>
+    {% include "ordering/language_switcher.html" %}
+  </div>
+</header>

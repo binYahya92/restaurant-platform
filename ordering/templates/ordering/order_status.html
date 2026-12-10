@@ -7,8 +7,7 @@
   <style>
     [hidden] { display: none !important; }
     body { font-family: system-ui, sans-serif; margin: 0; background: #fafafa; color: #222; }
-    header { background: {{ restaurant.theme_color }}; color: #fff; padding: 20px 16px; }
-    h1 { margin: 0; font-size: 1.5rem; }
+    h1 { margin: 4px 0 16px; font-size: 1.5rem; }
     main { max-width: 640px; margin: 0 auto; padding: 16px; }
     .panel { background: white; border: 1px solid #e5e5e5; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
     /* "inline-start" is the left edge in English and the right edge in Arabic. */
@@ -18,7 +17,6 @@
     .status.collected { border-inline-start-color: #888; }
     .status.cancelled { border-inline-start-color: #b00020; }
     .status.no_show { border-inline-start-color: #8a5a00; }
-    header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
     .title { font-size: 1.5rem; font-weight: 700; margin-bottom: 6px; }
     .pickup { background: #f5f0ff; border-color: #d9ccff; }   
     .changed { margin-top: 6px; font-weight: 700; color: #3d2a8a; }
@@ -36,8 +34,9 @@
   </style>
 </head>
 <body>
-  <header><h1>{{ restaurant.name }}</h1>{% include "ordering/language_switcher.html" %}</header>
+  {% include "ordering/brand_header.html" %}
   <main>
+    <h1>{% translate "Your order" %}</h1>
     {% for m in messages %}<div class="notice">{{ m }}</div>{% endfor %}
 
     <div class="panel status {{ data.status }}" id="status-box">

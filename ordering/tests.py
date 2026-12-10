@@ -3699,3 +3699,44 @@ class TextLengthLimitTests(TestCase):
         self.assertEqual(results[0]["errors"], [])
         self.assertIn("Description is longer than 1000 characters.", results[1]["errors"])
         self.assertIn("Arabic description is longer than 1000 characters.", results[2]["errors"])
+
+class HeaderLinksToMenuTests(TestCase):
+    """The coloured bar on customer pages: the logo and name go back to the menu."""
+
+    def setUp(self):
+        # Open 24 hours so checkout never depends on the clock.
+        self.r = Restaurant.objects.create(
+            arabic_enabled=True, name="Header Bowl", subdomain="header-bowl",
+            opens_at=clock_time(0, 0), closes_at=clock_time(0, 0),
+        )
+        cat = MenuCategory.objects.create(restaurant=self.r, name="Mains")
+        item = MenuItem.objects.create(category=cat, name="Rice Bowl", price=Decimal("10.00"))
+        self.client.post("/menu/header-bowl/add/", {"item_id": item.pk, "quantity": 1})
+        order = Order.objects.create(restaurant=self.r, customer_name="Sam", phone_number="3135550000")
+        self.token = order_views.make_order_token(order)
+
+    def pages(self, prefix=""):
+        base = f"{prefix}/menu/header-bowl/"
+        return [base + "cart/", base + "checkout/", base + "find-order/", base + "my-orders/", base + f"order/{self.token}/"]
+
+    def assert_header(self, url, menu_url):
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200, url)
+        self.assertContains(response, f'<a class="brand" href="{menu_url}"', count=1, msg_prefix=url)
+        self.assertContains(response, '<span class="brand-name">Header Bowl</span>', msg_prefix=url)
+
+    def test_english_pages_link_to_english_menu(self):
+        for url in self.pages():
+            self.assert_header(url, "/menu/header-bowl/")
+
+    def test_arabic_pages_link_to_arabic_menu(self):
+        self.client.cookies["django_language"] = "ar"
+        for url in self.pages("/ar"):
+            self.assert_header(url, "/ar/menu/header-bowl/")
+
+    def test_header_shows_first_letter_without_a_logo(self):
+        self.assertContains(self.client.get("/menu/header-bowl/cart/"), '<span class="brand-logo" aria-hidden="true">H</span>')
+
+    def test_language_button_appears_once(self):
+        response = self.client.get("/menu/header-bowl/checkout/")
+        self.assertContains(response, 'name="language" value="ar"', count=1)
