@@ -2157,3 +2157,72 @@ class ArabicMenuTextTests(TestCase):
         r = self.client.get(f"/admin/ordering/menuitem/{self.mandi.pk}/change/")
         self.assertContains(r, 'name="name_ar"')
         self.assertContains(r, 'dir="rtl"')
+
+
+class ArabicImportTests(TestCase):
+    """Optional Arabic columns in the menu spreadsheet."""
+
+    def setUp(self):
+        User = get_user_model()
+        self.a = Restaurant.objects.create(name="A", subdomain="a")
+        self.owner = User.objects.create_user("owner_a", password="pw12345!", is_staff=True)
+        StaffProfile.objects.create(user=self.owner, restaurant=self.a)
+        self.client.force_login(self.owner)
+
+    def upload(self, text):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        f = SimpleUploadedFile("menu.csv", text.encode("utf-8"), content_type="text/csv")
+        r = self.client.post(reverse("import_upload", kwargs={"subdomain": "a"}), {"file": f})
+        self.assertEqual(r.status_code, 302, r.content[:500])
+        return MenuImport.objects.latest("pk")
+
+    def confirm(self, draft):
+        """Press "Confirm import" with the rows exactly as the review page shows them."""
+        page = self.client.get(reverse("import_review", kwargs={"subdomain": "a", "pk": draft.pk}))
+        data = {"action": "confirm", "count": page.context["count"]}
+        for r in page.context["rows"]:
+            i = r["i"]
+            for f in ("category", "name", "description", "price", "category_ar", "name_ar", "description_ar"):
+                data[f"{f}_{i}"] = r[f]
+            data[f"available_{i}"] = "on"
+        return self.client.post(reverse("import_review", kwargs={"subdomain": "a", "pk": draft.pk}), data)
+
+    def test_arabic_columns_are_read_with_different_titles(self):
+        from . import menu_import
+        for header in ["name_ar", "Name (Arabic)", "arabic name", "الاسم بالعربي"]:
+            rows = menu_import.read_rows(f"name,price,{header}\nSoup,4,شوربة\n".encode(), "m.csv")
+            self.assertEqual(rows[0]["name_ar"], "شوربة", header)
+            self.assertEqual(rows[0]["name"], "Soup")
+
+    def test_file_without_arabic_columns_still_works(self):
+        draft = self.upload("category,name,description,price\nMains,Soup,,4.5\n")
+        self.assertEqual(draft.rows[0]["name_ar"], "")
+        self.confirm(draft)
+        self.assertEqual(MenuItem.objects.get(name="Soup").name_ar, "")
+
+    def test_import_saves_arabic_text(self):
+        draft = self.upload(
+            "category,name,description,price,category (arabic),name (arabic),description (arabic)\n"
+            "Mains,Mandi,Lamb and rice,18,الأطباق الرئيسية,مندي,لحم مع رز\n"
+        )
+        review = self.client.get(reverse("import_review", kwargs={"subdomain": "a", "pk": draft.pk}))
+        self.assertContains(review, 'value="مندي"')
+        self.confirm(draft)
+        item = MenuItem.objects.get(name="Mandi")
+        self.assertEqual((item.name_ar, item.description_ar), ("مندي", "لحم مع رز"))
+        self.assertEqual(item.category.name_ar, "الأطباق الرئيسية")
+
+    def test_blank_arabic_cell_keeps_saved_arabic(self):
+        cat = MenuCategory.objects.create(restaurant=self.a, name="Mains", name_ar="رئيسية")
+        MenuItem.objects.create(category=cat, name="Mandi", name_ar="مندي", price=Decimal("15"))
+        draft = self.upload("category,name,price,name (arabic)\nMains,Mandi,18,\n")
+        self.confirm(draft)
+        item = MenuItem.objects.get(name="Mandi")
+        self.assertEqual(item.price, Decimal("18.00"))
+        self.assertEqual(item.name_ar, "مندي")
+        self.assertEqual(item.category.name_ar, "رئيسية")
+
+    def test_template_has_arabic_columns(self):
+        r = self.client.get(reverse("import_template", kwargs={"subdomain": "a"}))
+        first_line = r.content.decode("utf-8-sig").splitlines()[0]
+        self.assertIn("name (arabic)", first_line)

@@ -19,7 +19,7 @@
     .summary.bad { background: #fdecea; color: #b00020; }
     .help { color: var(--muted); margin: 0 0 12px; }
     .wrap { overflow-x: auto; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
-    table { width: 100%; min-width: 860px; border-collapse: collapse; }
+    table { width: 100%; min-width: 1400px; border-collapse: collapse; }
     th { text-align: start; font-size: 13px; color: var(--muted); padding: 10px 8px; border-bottom: 1px solid var(--line); }
     td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
     tr.error td { background: #fdecea; }
@@ -58,14 +58,14 @@
     {% else %}
       <div class="summary">{{ rows|length }} item{{ rows|length|pluralize }} ready. Nothing is saved until you press "Confirm import".</div>
     {% endif %}
-    <p class="help">Edit anything in the table. Tick Remove to drop a row. Use the empty rows at the bottom to add items. Items that already exist (same category and name) are updated, and nothing is deleted.</p>
+    <p class="help">Edit anything in the table. Tick Remove to drop a row. Use the empty rows at the bottom to add items. Items that already exist (same category and name) are updated, and nothing is deleted. The Arabic columns are optional; a blank Arabic cell keeps any Arabic text already saved.</p>
 
     <datalist id="cats">{% for c in restaurant.categories.all %}<option value="{{ c.name }}">{% endfor %}</datalist>
 
     <div class="wrap">
       <table>
         <thead>
-          <tr><th>#</th><th>Category</th><th>Name</th><th>Description</th><th>Price</th><th>Available</th><th>Remove</th><th>Notes</th></tr>
+          <tr><th>#</th><th>Category</th><th>Name</th><th>Description</th><th>Category (Arabic)</th><th>Name (Arabic)</th><th>Description (Arabic)</th><th>Price</th><th>Available</th><th>Remove</th><th>Notes</th></tr>
         </thead>
         <tbody>
           {% for r in rows %}{% include "ordering/import_row.html" %}{% endfor %}

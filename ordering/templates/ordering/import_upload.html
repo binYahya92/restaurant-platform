@@ -39,6 +39,7 @@
     <div class="panel">
       <h2>1. Prepare your file</h2>
       <p>Use a spreadsheet with four columns: <strong>category, name, description, price</strong>. The first row holds these titles. You can leave a category blank to use the one above it.</p>
+      <p>Optional Arabic columns: <strong>category (arabic), name (arabic), description (arabic)</strong>. Customers who pick Arabic see these; blank cells fall back to English.</p>
       <p><a href="{% url 'import_template' subdomain=restaurant.subdomain %}">Download a template</a></p>
       <p class="muted">Sizes: put each size on its own line, for example "Pizza (Small)" and "Pizza (Large)".</p>
     </div>

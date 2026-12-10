@@ -13,7 +13,15 @@ ALIASES = {
     "name": {"name", "item", "title", "الاسم", "الصنف"},
     "description": {"description", "desc", "details", "الوصف"},
     "price": {"price", "cost", "السعر"},
+    # Optional Arabic versions. Column titles are compared after lower-casing and
+    # turning "_" and "-" into spaces, so "name_ar" and "Name (Arabic)" both work.
+    "category_ar": {"category ar", "category (arabic)", "arabic category", "القسم بالعربي", "القسم بالعربية"},
+    "name_ar": {"name ar", "name (arabic)", "arabic name", "الاسم بالعربي", "الاسم بالعربية"},
+    "description_ar": {"description ar", "description (arabic)", "arabic description", "الوصف بالعربي", "الوصف بالعربية"},
 }
+
+# The text fields of a row. Arabic ones are optional and may be missing from older drafts.
+ARABIC_FIELDS = ("category_ar", "name_ar", "description_ar")
 
 
 class ImportFileError(Exception):
@@ -86,11 +94,17 @@ def _clean(text):
     return " ".join(str(text).split())
 
 
+def _title(cell):
+    """A column title in a form we can compare: 'Name_AR ' -> 'name ar'."""
+    text = str(cell).lstrip("\ufeff").lower().replace("_", " ").replace("-", " ")
+    return _clean(text)
+
+
 def _rows_from_table(table):
     table = [r for r in table if any(str(c).strip() for c in r)]
     if not table:
         raise ImportFileError("The file is empty.")
-    header = [str(c).strip().lower().lstrip("\ufeff") for c in table[0]]
+    header = [_title(c) for c in table[0]]
     index = {}
     for field, names in ALIASES.items():
         for pos, title in enumerate(header):
@@ -119,6 +133,9 @@ def _rows_from_table(table):
             "description": cell(raw, "description"),
             "price": cell(raw, "price"),
             "available": True,
+            "category_ar": _clean(cell(raw, "category_ar")),
+            "name_ar": _clean(cell(raw, "name_ar")),
+            "description_ar": cell(raw, "description_ar"),
         })
     if not rows:
         raise ImportFileError("No menu items were found below the column titles.")
@@ -156,8 +173,12 @@ def rows_from_post(post):
             "description": post.get(f"description_{i}", "").strip(),
             "price": post.get(f"price_{i}", "").strip(),
             "available": post.get(f"available_{i}") == "on",
+            "category_ar": _clean(post.get(f"category_ar_{i}", "")),
+            "name_ar": _clean(post.get(f"name_ar_{i}", "")),
+            "description_ar": post.get(f"description_ar_{i}", "").strip(),
         }
-        if not (row["category"] or row["name"] or row["description"] or row["price"]):
+        if not (row["category"] or row["name"] or row["description"] or row["price"]
+                or row["name_ar"] or row["description_ar"]):
             continue
         rows.append(row)
     return rows
@@ -179,6 +200,11 @@ def validate_rows(rows):
             errors.append("Category is missing.")
         elif len(category) > 100:
             errors.append("Category is longer than 100 characters.")
+
+        if len(row.get("name_ar", "")) > 100:
+            errors.append("Arabic name is longer than 100 characters.")
+        if len(row.get("category_ar", "")) > 100:
+            errors.append("Arabic category is longer than 100 characters.")
 
         raw_price = str(row["price"]).strip()
         price = parse_price(raw_price)
@@ -214,28 +240,40 @@ def apply_rows(restaurant, rows, mark_missing=False):
         next_sort = max([c.sort_order for c in categories.values()], default=0) + 1
         for row in rows:
             cat_name = _clean(row["category"])
+            cat_ar = _clean(row.get("category_ar", ""))
             category = categories.get(cat_name.lower())
             if category is None:
                 category = MenuCategory.objects.create(
-                    restaurant=restaurant, name=cat_name, sort_order=next_sort
+                    restaurant=restaurant, name=cat_name, name_ar=cat_ar, sort_order=next_sort
                 )
                 next_sort += 1
                 categories[cat_name.lower()] = category
+            elif cat_ar and category.name_ar != cat_ar:
+                category.name_ar = cat_ar
+                category.save(update_fields=["name_ar"])
 
             name = _clean(row["name"])
             price = parse_price(row["price"])
             description = row["description"].strip()
+            name_ar = _clean(row.get("name_ar", ""))
+            description_ar = row.get("description_ar", "").strip()
             item = MenuItem.objects.filter(category=category, name__iexact=name).first()
             if item:
                 item.price = price
+                # A blank cell never wipes text already saved; it only fills in or replaces.
                 if description:
                     item.description = description
+                if name_ar:
+                    item.name_ar = name_ar
+                if description_ar:
+                    item.description_ar = description_ar
                 item.available = bool(row["available"])
                 item.save()
                 updated += 1
             else:
                 item = MenuItem.objects.create(
                     category=category, name=name, description=description,
+                    name_ar=name_ar, description_ar=description_ar,
                     price=price, available=bool(row["available"]),
                 )
                 added += 1
