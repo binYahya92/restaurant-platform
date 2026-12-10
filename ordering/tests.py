@@ -3626,6 +3626,80 @@ class NotedCancelTests(TestCase):
         self.assertIsNone(self.order.cancel_noted_at)
 
 
+class TextLengthLimitTests(TestCase):
+    """Free-text boxes have a maximum length, so nobody can send megabytes of text."""
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from .models import StaffProfile
+
+        # Open 24 hours, so "as soon as possible" works whatever time the tests run.
+        self.restaurant = Restaurant.objects.create(
+            name="Green Bowl", subdomain="green-bowl", opens_at=time(0, 0), closes_at=time(0, 0), arabic_enabled=True
+        )
+        self.category = MenuCategory.objects.create(restaurant=self.restaurant, name="Mains", sort_order=1)
+        self.item = MenuItem.objects.create(category=self.category, name="Soup", price=Decimal("4.00"))
+        self.owner = get_user_model().objects.create_user("owner", password="pw12345!")
+        StaffProfile.objects.create(user=self.owner, restaurant=self.restaurant, role="owner")
+
+    def checkout(self, notes):
+        self.client.post("/menu/green-bowl/add/", {"item_id": self.item.pk, "quantity": 1})
+        return self.client.post("/menu/green-bowl/checkout/", {
+            "customer_name": "Ada", "phone_number": "555-0100", "customer_notes": notes,
+        })
+
+    def test_notes_up_to_500_characters_are_accepted(self):
+        self.checkout("x" * 500)
+        self.assertEqual(Order.objects.get().customer_notes, "x" * 500)
+
+    def test_notes_longer_than_500_characters_are_refused(self):
+        r = self.checkout("x" * 501)
+        self.assertEqual(r.status_code, 200)  # the checkout page again, with an error
+        self.assertFalse(Order.objects.exists())
+        self.assertContains(r, "at most 500 characters")
+
+    def test_checkout_notes_box_stops_typing_at_500(self):
+        self.client.post("/menu/green-bowl/add/", {"item_id": self.item.pk, "quantity": 1})
+        r = self.client.get("/menu/green-bowl/checkout/")
+        self.assertContains(r, 'maxlength="500"')
+
+    def dish_data(self, **changes):
+        data = {"name": "Soup", "category": self.category.pk, "price": "4.00", "description": "",
+                "name_ar": "", "description_ar": "", "available": "on"}
+        data.update(changes)
+        return data
+
+    def test_dish_description_limit(self):
+        from django.urls import reverse
+        self.client.force_login(self.owner)
+        url = reverse("dish_edit", kwargs={"subdomain": "green-bowl", "pk": self.item.pk})
+
+        r = self.client.post(url, self.dish_data(description="d" * 1001))
+        self.assertEqual(r.status_code, 200)
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.description, "")
+
+        r = self.client.post(url, self.dish_data(description_ar="d" * 1001))
+        self.assertEqual(r.status_code, 200)
+
+        r = self.client.post(url, self.dish_data(description="d" * 1000))
+        self.assertEqual(r.status_code, 302)
+        self.item.refresh_from_db()
+        self.assertEqual(len(self.item.description), 1000)
+
+    def test_import_flags_long_descriptions(self):
+        from . import menu_import
+        rows = [
+            {"category": "A", "name": "X", "description": "d" * 1000, "price": "5", "available": True},
+            {"category": "A", "name": "Y", "description": "d" * 1001, "price": "5", "available": True},
+            {"category": "A", "name": "Z", "description": "", "description_ar": "d" * 1001,
+             "price": "5", "available": True},
+        ]
+        results = menu_import.validate_rows(rows)
+        self.assertEqual(results[0]["errors"], [])
+        self.assertIn("Description is longer than 1000 characters.", results[1]["errors"])
+        self.assertIn("Arabic description is longer than 1000 characters.", results[2]["errors"])
+
 class HeaderLinksToMenuTests(TestCase):
     """The coloured bar on customer pages: the logo and name go back to the menu."""
 

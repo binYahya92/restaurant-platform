@@ -12,6 +12,11 @@ from django.utils.translation import get_language
 
 SCHEDULE_WINDOW_MINUTES = 60
 
+# Longest text allowed in the free-text boxes. Without a limit, one form could send
+# megabytes of text that every kitchen screen then downloads every 5 seconds.
+MAX_DESCRIPTION_LENGTH = 1000  # dish descriptions (owner pages, admin, spreadsheet import)
+MAX_NOTES_LENGTH = 500  # the customer's order notes at checkout
+
 def shrink(field_file, max_side):
     """Resize a newly uploaded image so pages load fast on phones."""
     if not field_file or getattr(field_file, "_committed", True):
@@ -155,10 +160,10 @@ class MenuCategory(models.Model):
 class MenuItem(models.Model):
     category = models.ForeignKey(MenuCategory, on_delete=models.CASCADE, related_name="items")
     name = models.CharField(max_length=100)
-    description = models.TextField(blank=True)
+    description = models.TextField(blank=True, max_length=MAX_DESCRIPTION_LENGTH)
     name_ar = models.CharField("name (Arabic)", max_length=100, blank=True,
                                help_text="Optional. If blank, the English name shows.")
-    description_ar = models.TextField("description (Arabic)", blank=True,
+    description_ar = models.TextField("description (Arabic)", blank=True, max_length=MAX_DESCRIPTION_LENGTH,
                                       help_text="Optional. If blank, the English description shows.")
     price = models.DecimalField(max_digits=8, decimal_places=2)
     available = models.BooleanField(default=True)
@@ -219,7 +224,7 @@ class Order(models.Model):
     cancel_noted_at = models.DateTimeField(null=True, blank=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="pending")
     payment_status = models.CharField(max_length=20, choices=PAYMENT_STATUS_CHOICES, default="unpaid")
-    customer_notes = models.TextField(blank=True)
+    customer_notes = models.TextField(blank=True, max_length=MAX_NOTES_LENGTH)
     rejection_reason = models.CharField(max_length=200, blank=True)
     total_price = models.DecimalField(max_digits=8, decimal_places=2, default=0)
     subtotal = models.DecimalField(max_digits=8, decimal_places=2, default=0)
