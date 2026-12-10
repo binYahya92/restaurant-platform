@@ -96,6 +96,43 @@ class Restaurant(models.Model):
         super().save(*args, **kwargs)
 
 
+class DayHours(models.Model):
+    """Opening hours for one day of the week. A day with no row uses the restaurant's
+    opens_at / closes_at. Same rules: closing earlier than opening means after midnight,
+    the same time for both means open 24 hours."""
+    WEEKDAYS = [(0, "Monday"), (1, "Tuesday"), (2, "Wednesday"), (3, "Thursday"),
+                (4, "Friday"), (5, "Saturday"), (6, "Sunday")]  # Python's date.weekday() numbers
+
+    restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="day_hours")
+    weekday = models.PositiveSmallIntegerField(choices=WEEKDAYS)
+    closed = models.BooleanField(default=False)
+    opens_at = models.TimeField(null=True, blank=True)
+    closes_at = models.TimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["weekday"]
+        constraints = [models.UniqueConstraint(fields=["restaurant", "weekday"], name="one_hours_row_per_weekday")]
+        verbose_name_plural = "day hours"
+
+    def __str__(self):
+        return f"{self.restaurant}: {self.get_weekday_display()}"
+
+
+class ClosedDate(models.Model):
+    """A holiday or other one-off day the restaurant is closed. No pickup slots that day.
+    For a late-night restaurant, this closes the business day that would open on this date."""
+    restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="closed_dates")
+    date = models.DateField()
+    note = models.CharField(max_length=80, blank=True)
+
+    class Meta:
+        ordering = ["date"]
+        constraints = [models.UniqueConstraint(fields=["restaurant", "date"], name="one_closed_row_per_date")]
+
+    def __str__(self):
+        return f"{self.restaurant}: closed {self.date}"
+
+
 class MenuCategory(models.Model):
     restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="categories")
     name = models.CharField(max_length=100)

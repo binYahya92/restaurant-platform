@@ -101,6 +101,16 @@ msgstr "مفتوح 24 ساعة"
 msgid "%(opens)s to %(closes)s"
 msgstr "من %(opens)s إلى %(closes)s"
 
+msgid "closed today"
+msgstr "مغلق اليوم"
+
+msgid "open 24 hours today"
+msgstr "مفتوح 24 ساعة اليوم"
+
+#, python-format
+msgid "today %(opens)s to %(closes)s"
+msgstr "اليوم من %(opens)s إلى %(closes)s"
+
 msgid "Your order"
 msgstr "طلبك"
 
