@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="{% if arabic %}ar{% else %}en{% endif %}" dir="{% if arabic %}rtl{% else %}ltr{% endif %}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if arabic %}حدث خطأ{% else %}Something went wrong{% endif %}</title>
+  {% include "error_style.html" %}
+</head>
+<body>
+  <div class="page">
+    {% if arabic %}
+      <h1>حدث خطأ</h1>
+      <div class="panel">
+        <p>حدث خطأ من جهتنا. يُرجى المحاولة مرة أخرى بعد قليل.</p>
+        <a class="btn" href="javascript:history.back()">رجوع</a>
+      </div>
+    {% else %}
+      <h1>Something went wrong</h1>
+      <div class="panel">
+        <p>Something broke on our side. Please try again in a moment.</p>
+        <a class="btn" href="javascript:history.back()">Go back</a>
+      </div>
+    {% endif %}
+  </div>
+</body>
+</html>

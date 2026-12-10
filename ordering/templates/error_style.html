@@ -1,0 +1,15 @@
+{# Shared look for the 403, 404 and 500 pages. No web fonts, so it still works if the site is struggling. #}
+<style>
+  :root { --accent: #0e6b57; --ink: #16211c; --muted: #4f5d56; --line: #dde4df; --bg: #f6f8f6; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; }
+  .page { max-width: 480px; margin: 0 auto; padding: 48px 16px; }
+  h1 { margin: 0 0 20px; font-size: 28px; }
+  .panel { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  p { margin: 0 0 16px; color: var(--muted); line-height: 1.5; }
+  form { margin: 12px 0 0; }
+  .btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 52px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; font: inherit; font-size: 17px; font-weight: 700; text-decoration: none; cursor: pointer; }
+  .btn.secondary { background: #fff; color: var(--accent); border: 2px solid var(--accent); }
+  .btn:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  @media (hover: hover) { .btn:hover { filter: brightness(1.12); } }
+</style>

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Not allowed</title>
+  {% include "error_style.html" %}
+</head>
+<body>
+  <div class="page">
+    <h1>You can't open this page</h1>
+    <div class="panel">
+      {% if user.is_authenticated %}
+        <p>You're logged in as <strong>{{ user.get_username }}</strong>, and this account isn't allowed to see this page. It may belong to another restaurant, or be for owners only.</p>
+        <a class="btn" href="{% url 'staff_home' %}">Go to my orders</a>
+        <form method="post" action="{% url 'logout' %}">
+          {% csrf_token %}
+          <button class="btn secondary" type="submit">Log out and use another account</button>
+        </form>
+      {% else %}
+        <p>This page is for restaurant staff.</p>
+        <a class="btn" href="{% url 'login' %}">Staff login</a>
+      {% endif %}
+    </div>
+  </div>
+</body>
+</html>

@@ -2259,3 +2259,92 @@ class ArabicImportTests(TestCase):
         r = self.client.get(reverse("import_template", kwargs={"subdomain": "a"}))
         first_line = r.content.decode("utf-8-sig").splitlines()[0]
         self.assertIn("name (arabic)", first_line)
+
+
+class LogoutTests(TestCase):
+    """The Log out button lands on the login page with a note; typing /logout/ shows a page."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("cook", password="pw-12345")
+
+    def test_log_out_button_goes_to_login_with_note(self):
+        self.client.force_login(self.user)
+        r = self.client.post(reverse("logout"), follow=True)
+        self.assertRedirects(r, reverse("login"))
+        self.assertContains(r, "You&#x27;ve logged out.")
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_typing_logout_address_shows_page_and_keeps_you_logged_in(self):
+        self.client.force_login(self.user)
+        r = self.client.get(reverse("logout"))
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "Log out")
+        self.assertContains(r, "cook")
+        self.assertIn("_auth_user_id", self.client.session)
+
+    def test_logout_address_when_already_logged_out_goes_to_login(self):
+        r = self.client.get(reverse("logout"))
+        self.assertRedirects(r, reverse("login"))
+
+    def test_note_shows_only_once(self):
+        self.client.force_login(self.user)
+        self.client.post(reverse("logout"))
+        self.client.get(reverse("login"))
+        r = self.client.get(reverse("login"))
+        self.assertNotContains(r, "logged out")
+
+
+class FriendlyErrorPageTests(TestCase):
+    """Not found / not allowed pages always offer a way back (tests run with DEBUG = False)."""
+
+    def setUp(self):
+        User = get_user_model()
+        self.a = Restaurant.objects.create(name="A", subdomain="a")
+        self.b = Restaurant.objects.create(name="B", subdomain="b")
+        self.staff_a = User.objects.create_user("staff_a", password="pw12345!")
+        StaffProfile.objects.create(user=self.staff_a, restaurant=self.a)
+
+    def test_customer_404_links_back_to_menu(self):
+        r = self.client.get("/menu/a/order/not-a-real-token/")
+        self.assertEqual(r.status_code, 404)
+        self.assertContains(r, "Page not found", status_code=404)
+        self.assertContains(r, 'href="/menu/a/"', status_code=404)
+
+    def test_arabic_customer_404_is_in_arabic(self):
+        r = self.client.get("/ar/menu/a/order/not-a-real-token/")
+        self.assertContains(r, "الصفحة غير موجودة", status_code=404)
+        self.assertContains(r, 'dir="rtl"', status_code=404)
+        self.assertContains(r, "العودة إلى القائمة", status_code=404)
+
+    def test_unknown_restaurant_404_has_no_broken_link(self):
+        r = self.client.get("/menu/no-such-place/")
+        self.assertContains(r, "Page not found", status_code=404)
+        self.assertNotContains(r, "Back to the menu", status_code=404)
+
+    def test_staff_404_links_to_orders(self):
+        self.client.force_login(self.staff_a)
+        r = self.client.get("/menu/a/orders/99999/pickup-time/")
+        self.assertContains(r, "Back to orders", status_code=404)
+        self.assertContains(r, 'href="/staff/"', status_code=404)
+
+    def test_other_restaurant_403_offers_way_back_and_log_out(self):
+        self.client.force_login(self.staff_a)
+        r = self.client.get(reverse("restaurant_orders", kwargs={"subdomain": "b"}))
+        self.assertContains(r, "You can't open this page", status_code=403)
+        self.assertContains(r, "Go to my orders", status_code=403)
+        self.assertContains(r, reverse("logout"), status_code=403)
+
+    def test_500_page_renders(self):
+        from django.test import RequestFactory
+        from .errors import server_error
+        r = server_error(RequestFactory().get("/menu/a/"))
+        self.assertEqual(r.status_code, 500)
+        self.assertIn(b"Something went wrong", r.content)
+
+    def test_expired_form_shows_try_again_page(self):
+        from django.test import Client
+        client = Client(enforce_csrf_checks=True)
+        r = client.post("/ar/menu/a/cart/update/", {})
+        self.assertContains(r, "يُرجى المحاولة مرة أخرى", status_code=403)
+        r = client.post("/menu/a/cart/update/", {})
+        self.assertContains(r, "Please try again", status_code=403)
