@@ -270,6 +270,7 @@ def apply_rows(restaurant, rows, mark_missing=False):
                 if description_ar:
                     item.description_ar = description_ar
                 item.available = bool(row["available"])
+                item.hidden = False  # listed in the file, so it belongs on the menu again
                 item.save()
                 updated += 1
             else:

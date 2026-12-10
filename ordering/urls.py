@@ -31,6 +31,7 @@ urlpatterns = [
     path("menu/<slug:subdomain>/orders/availability/set/", views.set_item_availability, name="set_item_availability"),
     path("menu/<slug:subdomain>/orders/menu/add/", views.dish_add, name="dish_add"),
     path("menu/<slug:subdomain>/orders/menu/<int:pk>/edit/", views.dish_edit, name="dish_edit"),
+    path("menu/<slug:subdomain>/orders/menu/<int:pk>/hidden/", views.dish_set_hidden, name="dish_set_hidden"),
     path("menu/<slug:subdomain>/orders/menu/settings/", views.restaurant_settings, name="restaurant_settings"),
     path("menu/<slug:subdomain>/orders/menu/categories/add/", views.category_add, name="category_add"),
     path("menu/<slug:subdomain>/orders/menu/categories/<int:pk>/edit/", views.category_edit, name="category_edit"),

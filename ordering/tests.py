@@ -3010,3 +3010,104 @@ class OwnerSettingsPicturesTests(TestCase):
         self.client.force_login(boss)
         r = self.client.get(reverse("restaurant_orders", kwargs={"subdomain": "a"}))
         self.assertContains(r, 'href="/admin/"')
+
+
+# ---- Hide a dish instead of deleting it ----
+
+class HideDishTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        # Open 24 hours so the cart and checkout work at any time of day.
+        self.a = Restaurant.objects.create(name="A", subdomain="a", opens_at=time(0, 0), closes_at=time(0, 0))
+        self.b = Restaurant.objects.create(name="B", subdomain="b")
+        cat = MenuCategory.objects.create(restaurant=self.a, name="Mains")
+        self.soup = MenuItem.objects.create(category=cat, name="Lentil Soup", price="4.00")
+        self.stew = MenuItem.objects.create(category=cat, name="Lamb Stew", price="9.00")
+        self.other = MenuItem.objects.create(
+            category=MenuCategory.objects.create(restaurant=self.b, name="Mains"), name="Other", price="1.00")
+        self.owner = User.objects.create_user("owner_a", password="pw12345!", is_staff=True)
+        StaffProfile.objects.create(user=self.owner, restaurant=self.a)
+        self.kitchen = User.objects.create_user("kitchen_a", password="pw12345!")
+        StaffProfile.objects.create(user=self.kitchen, restaurant=self.a)
+
+    def hide_url(self, item, sub="a"):
+        return reverse("dish_set_hidden", kwargs={"subdomain": sub, "pk": item.pk})
+
+    def menu_page(self):
+        return reverse("menu_availability", kwargs={"subdomain": "a"})
+
+    def test_owner_hides_and_shows_again(self):
+        self.client.force_login(self.owner)
+        self.client.post(self.hide_url(self.soup), {"hidden": "1"})
+        self.soup.refresh_from_db()
+        self.assertTrue(self.soup.hidden)
+        r = self.client.get(self.menu_page())
+        self.assertContains(r, "Show again")
+        self.client.post(self.hide_url(self.soup), {"hidden": "0"})
+        self.soup.refresh_from_db()
+        self.assertFalse(self.soup.hidden)
+
+    def test_hide_from_edit_form(self):
+        self.client.force_login(self.owner)
+        self.client.post(reverse("dish_edit", kwargs={"subdomain": "a", "pk": self.soup.pk}), {
+            "name": "Lentil Soup", "category": self.soup.category_id, "price": "4.00",
+            "available": "on", "hidden": "on"})
+        self.soup.refresh_from_db()
+        self.assertTrue(self.soup.hidden)
+
+    def test_customer_menu_leaves_out_hidden_dish(self):
+        self.soup.hidden = True
+        self.soup.save()
+        r = self.client.get("/menu/a/")
+        self.assertNotContains(r, "Lentil Soup")
+        self.assertContains(r, "Lamb Stew")
+
+    def test_hidden_dish_cannot_be_added_to_cart(self):
+        self.soup.hidden = True
+        self.soup.save()
+        self.client.post("/menu/a/add/", {"item_id": self.soup.pk, "quantity": 1})
+        self.client.post("/menu/a/cart/set/", {"item_id": self.soup.pk, "quantity": 1})
+        self.assertEqual(self.client.session.get("cart", {}).get("a", {}), {})
+
+    def test_dish_already_in_cart_drops_out_when_hidden(self):
+        self.client.post("/menu/a/add/", {"item_id": self.soup.pk, "quantity": 1})
+        self.soup.hidden = True
+        self.soup.save()
+        r = self.client.get("/menu/a/cart/")
+        self.assertNotContains(r, "Lentil Soup")
+
+    def test_hidden_dish_keeps_its_old_orders(self):
+        order = Order.objects.create(restaurant=self.a, customer_name="Ada", phone_number="5550100")
+        OrderItem.objects.create(order=order, menu_item=self.soup, quantity=1, unit_price="4.00")
+        self.client.force_login(self.owner)
+        self.client.post(self.hide_url(self.soup), {"hidden": "1"})
+        self.assertEqual(order.items.get().menu_item, self.soup)
+
+    def test_kitchen_staff_do_not_see_hidden_dishes_and_cannot_hide(self):
+        self.soup.hidden = True
+        self.soup.save()
+        self.client.force_login(self.kitchen)
+        r = self.client.get(self.menu_page())
+        self.assertNotContains(r, "Lentil Soup")
+        self.assertContains(r, "Lamb Stew")
+        self.assertEqual(self.client.post(self.hide_url(self.stew), {"hidden": "1"}).status_code, 403)
+        self.stew.refresh_from_db()
+        self.assertFalse(self.stew.hidden)
+
+    def test_owner_cannot_hide_another_restaurants_dish(self):
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.post(self.hide_url(self.other), {"hidden": "1"}).status_code, 404)
+        self.other.refresh_from_db()
+        self.assertFalse(self.other.hidden)
+
+    def test_hide_needs_post(self):
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.get(self.hide_url(self.soup)).status_code, 405)
+
+    def test_import_listing_a_hidden_dish_shows_it_again(self):
+        self.soup.hidden = True
+        self.soup.save()
+        menu_import.apply_rows(self.a, [{"category": "Mains", "name": "Lentil Soup", "description": "",
+                                         "price": "4.50", "available": True}], False)
+        self.soup.refresh_from_db()
+        self.assertFalse(self.soup.hidden)
