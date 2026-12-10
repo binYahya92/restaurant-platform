@@ -2718,3 +2718,89 @@ class OwnerCategoryTests(TestCase):
         self.client.force_login(self.owner)
         self.assertEqual(self.client.get(self.url("category_delete", self.drinks.pk)).status_code, 405)
         self.assertTrue(MenuCategory.objects.filter(pk=self.drinks.pk).exists())
+
+
+# ---- Owner menu page: opening hours, tagline, language ----
+
+class OwnerSettingsTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.a = Restaurant.objects.create(name="A", subdomain="a", tagline="Old line")
+        self.b = Restaurant.objects.create(name="B", subdomain="b")
+        self.owner = User.objects.create_user("owner_a", password="pw12345!", is_staff=True)
+        StaffProfile.objects.create(user=self.owner, restaurant=self.a)
+        self.kitchen = User.objects.create_user("kitchen_a", password="pw12345!")
+        StaffProfile.objects.create(user=self.kitchen, restaurant=self.a)
+
+    def url(self, sub="a"):
+        return reverse("restaurant_settings", kwargs={"subdomain": sub})
+
+    def data(self, **changes):
+        d = {"opens_at": "10:00", "closes_at": "22:30", "tagline": "Fresh food",
+             "tagline_ar": "أكل طازج", "default_language": "ar"}
+        d.update(changes)
+        return d
+
+    def test_owner_saves_settings(self):
+        self.client.force_login(self.owner)
+        r = self.client.post(self.url(), self.data())
+        self.assertRedirects(r, reverse("menu_availability", kwargs={"subdomain": "a"}), fetch_redirect_response=False)
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.opens_at, time(10, 0))
+        self.assertEqual(self.a.closes_at, time(22, 30))
+        self.assertEqual(self.a.tagline, "Fresh food")
+        self.assertEqual(self.a.tagline_ar, "أكل طازج")
+        self.assertEqual(self.a.default_language, "ar")
+
+    def test_after_midnight_hours_are_allowed(self):
+        self.client.force_login(self.owner)
+        self.client.post(self.url(), self.data(opens_at="17:00", closes_at="02:00"))
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.closes_at, time(2, 0))
+
+    def test_bad_values_are_refused(self):
+        self.client.force_login(self.owner)
+        r = self.client.post(self.url(), self.data(opens_at="", closes_at="25:00", default_language="fr"))
+        self.assertContains(r, "Please fix the items marked in red")
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.opens_at, time(11, 0))
+        self.assertEqual(self.a.default_language, "en")
+
+    def test_other_fields_cannot_be_changed_here(self):
+        self.client.force_login(self.owner)
+        self.client.post(self.url(), self.data(name="Hacked", subdomain="x", tax_rate="50"))
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.name, "A")
+        self.assertEqual(self.a.subdomain, "a")
+        self.assertEqual(self.a.tax_rate, 0)
+
+    def test_kitchen_staff_cannot_change_settings(self):
+        self.client.force_login(self.kitchen)
+        self.assertEqual(self.client.get(self.url()).status_code, 403)
+        self.assertEqual(self.client.post(self.url(), self.data()).status_code, 403)
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.tagline, "Old line")
+
+    def test_kitchen_staff_menu_page_has_no_settings_link(self):
+        self.client.force_login(self.kitchen)
+        r = self.client.get(reverse("menu_availability", kwargs={"subdomain": "a"}))
+        self.assertNotContains(r, self.url())
+
+    def test_owner_menu_page_shows_current_settings(self):
+        self.client.force_login(self.owner)
+        r = self.client.get(reverse("menu_availability", kwargs={"subdomain": "a"}))
+        self.assertContains(r, self.url())
+        self.assertContains(r, "11:00 AM to 9:00 PM")
+        self.assertContains(r, "English first")
+
+    def test_owner_cannot_change_another_restaurant(self):
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.post(self.url("b"), self.data()).status_code, 403)
+        self.b.refresh_from_db()
+        self.assertEqual(self.b.tagline, "")
+
+    def test_new_tagline_shows_on_customer_menu(self):
+        self.client.force_login(self.owner)
+        self.client.post(self.url(), self.data(default_language="en"))
+        self.client.logout()
+        self.assertContains(self.client.get("/menu/a/"), "Fresh food")

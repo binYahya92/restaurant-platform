@@ -2,7 +2,7 @@ from django import forms
 from django.utils.translation import gettext as _, gettext_lazy
 
 from . import pickup_slots
-from .models import MenuCategory, MenuItem
+from .models import MenuCategory, MenuItem, Restaurant
 
 
 class CheckoutForm(forms.Form):
@@ -181,3 +181,37 @@ class CategoryForm(forms.ModelForm):
         if same.exists():
             raise forms.ValidationError("You already have a category with this name.")
         return name
+
+
+class RestaurantSettingsForm(forms.ModelForm):
+    """The owner's settings: opening hours, tagline and the language customers see first."""
+
+    class Meta:
+        model = Restaurant
+        fields = ["opens_at", "closes_at", "tagline", "tagline_ar", "default_language"]
+        labels = {
+            "opens_at": "Opens at",
+            "closes_at": "Closes at",
+            "tagline": "Tagline",
+            "tagline_ar": "Tagline in Arabic (optional)",
+            "default_language": "Language customers see first",
+        }
+        help_texts = {
+            "opens_at": "",
+            "closes_at": "Earlier than the opening time means after midnight, for example 5:00 PM to 2:00 AM. "
+                         "The same time for both means open 24 hours.",
+            "tagline": "One short line under your name on the menu, for example Fresh Lebanese food since 1998.",
+            "tagline_ar": "Shown on the Arabic menu. If blank, the English tagline shows.",
+            "default_language": "Customers can still switch language on the menu page.",
+        }
+        widgets = {
+            "opens_at": forms.TimeInput(attrs={"type": "time"}, format="%H:%M"),
+            "closes_at": forms.TimeInput(attrs={"type": "time"}, format="%H:%M"),
+            "tagline_ar": forms.TextInput(attrs={"dir": "rtl", "lang": "ar"}),
+            "default_language": forms.RadioSelect,
+        }
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("label_suffix", "")
+        super().__init__(*args, **kwargs)
+        self.fields["default_language"].choices = [("en", "English"), ("ar", "Arabic (العربية)")]
