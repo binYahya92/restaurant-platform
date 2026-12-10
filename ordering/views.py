@@ -14,7 +14,7 @@ from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import render, get_object_or_404, redirect
 from django.views.decorators.http import require_http_methods
 
-from .forms import CategoryForm, CheckoutForm, DishForm, FindOrderForm
+from .forms import CategoryForm, CheckoutForm, RestaurantSettingsForm, DishForm, FindOrderForm
 from . import menu_import, pickup_slots
 from .language import customer_language
 from .models import Restaurant, MenuCategory, MenuItem, Order, OrderItem, MenuImport, SCHEDULE_WINDOW_MINUTES
@@ -854,6 +854,26 @@ def menu_availability(request, subdomain):
         "sections": sections,
         "is_owner": owner,
         "has_categories": bool(categories),
+        "hours": pickup_slots.hours_label(restaurant),
+        "language_name": "Arabic" if restaurant.default_language == "ar" else "English",
+    })
+
+
+@never_cache
+@owner_required
+def restaurant_settings(request, subdomain):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    if request.method == "POST":
+        form = RestaurantSettingsForm(request.POST, instance=restaurant)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Settings saved.")
+            return redirect("menu_availability", subdomain=subdomain)
+    else:
+        form = RestaurantSettingsForm(instance=restaurant)
+    return render(request, "ordering/restaurant_settings.html", {
+        "restaurant": restaurant,
+        "form": form,
     })
 
 
