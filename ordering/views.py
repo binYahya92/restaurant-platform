@@ -118,22 +118,25 @@ def pickup_note(order):
     """
     if not order.pickup_time:
         return ""
-    return date_format(timezone.localtime(order.pickup_time), "l, F j") + " at " + clock(order.pickup_time)
+    return _("%(date)s at %(time)s") % {
+        "date": date_format(timezone.localtime(order.pickup_time), "l, F j"),
+        "time": clock(order.pickup_time),
+    }
 
 
 def order_status_payload(order):
     title, message = STATUS_MESSAGES.get(order.status, (order.get_status_display(), ""))
     reason = order.rejection_reason
     if order.cancelled_by_customer:
-        title = "Order cancelled"
-        message = "You cancelled this order. You have not been charged."
+        title = _("Order cancelled")
+        message = _("You cancelled this order. You have not been charged.")
         reason = ""
     ready_note = ""
     if order.status == "confirmed" and order.ready_at:
         if order.is_running_late:
-            ready_note = "Running a little late. It should be ready very soon."
+            ready_note = _("Running a little late. It should be ready very soon.")
         else:
-            ready_note = "Ready at about " + clock(order.ready_at)
+            ready_note = _("Ready at about %(time)s") % {"time": clock(order.ready_at)}
     return {
         "status": order.status,
         "title": str(title),
@@ -263,12 +266,12 @@ def past_orders_for_session(request, restaurant):
 def past_order_label(order):
     """A short word for the customer, plus a reason when there is one."""
     if order.status == "collected":
-        return "Collected", ""
+        return _("Collected"), ""
     if order.status == "no_show":
-        return "Not collected", ""
+        return _("Not collected"), ""
     if order.cancelled_by_customer:
-        return "You cancelled", ""
-    return "Not accepted", order.rejection_reason
+        return _("You cancelled"), ""
+    return _("Not accepted"), order.rejection_reason
 
 
 def get_cart_for_restaurant(request, subdomain):
@@ -366,6 +369,7 @@ def menu(request, subdomain):
     })
 
 @require_http_methods(["POST"])
+@customer_language
 def add_to_cart(request, subdomain):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     if not pickup_slots.can_take_orders(restaurant):
@@ -386,6 +390,7 @@ def add_to_cart(request, subdomain):
     return redirect("menu", subdomain=subdomain)
 
 
+@customer_language
 def cart(request, subdomain):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     items, subtotal = cart_items_for_restaurant(request, restaurant)
@@ -400,6 +405,7 @@ def cart(request, subdomain):
     })
 
 @require_http_methods(["POST"])
+@customer_language
 def update_cart(request, subdomain):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     item_id = request.POST.get("item_id")
@@ -419,6 +425,7 @@ def update_cart(request, subdomain):
     return redirect("cart", subdomain=subdomain)
 
 
+@customer_language
 def checkout(request, subdomain):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     # Paused, closed or after hours still allow scheduled orders (the form refuses ASAP).
@@ -643,6 +650,7 @@ def change_pickup_time(request, subdomain, order_id):
     }, status=400 if error else 200)
 
 
+@customer_language
 def order_status(request, subdomain, token):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     order = order_from_token(restaurant, token)
@@ -654,12 +662,14 @@ def order_status(request, subdomain, token):
     })
 
 
+@customer_language
 def order_status_data(request, subdomain, token):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     order = order_from_token(restaurant, token)
     return JsonResponse(order_status_payload(order))
 
 @require_POST
+@customer_language
 def cancel_order(request, subdomain, token):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     order = order_from_token(restaurant, token)
@@ -674,7 +684,7 @@ def cancel_order(request, subdomain, token):
     if not changed:
         order.refresh_from_db()
         if order.status != "cancelled":
-            messages.error(request, "Sorry, too late to cancel: the restaurant has already accepted this order. Please call them.")
+            messages.error(request, _("Sorry, too late to cancel: the restaurant has already accepted this order. Please call them."))
     return redirect("order_status", subdomain=subdomain, token=token)
 
 @staff_required
@@ -720,6 +730,7 @@ def cart_set(request, subdomain):
     })
 
 @never_cache
+@customer_language
 def past_orders(request, subdomain):
     """The customer's finished orders at this restaurant, newest first.
 
@@ -740,6 +751,7 @@ def past_orders(request, subdomain):
 
 
 @never_cache
+@customer_language
 def find_order(request, subdomain):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     form = FindOrderForm(request.POST or None)
@@ -749,7 +761,7 @@ def find_order(request, subdomain):
     if request.method == "POST" and form.is_valid():
         key = "find-order:" + client_ip(request)
         if cache.get(key, 0) >= 8:
-            error = "Too many attempts. Please wait a few minutes and try again."
+            error = _("Too many attempts. Please wait a few minutes and try again.")
         else:
             wanted = digits_tail(form.cleaned_data["phone_number"])
             since = timezone.now() - timedelta(hours=12)
@@ -773,7 +785,7 @@ def find_order(request, subdomain):
                     cache.incr(key)
                 except ValueError:
                     cache.set(key, 1, 15 * 60)
-                error = "We couldn't find an order from the last 12 hours with that number. Please check it and try again."
+                error = _("We couldn't find an order from the last 12 hours with that number. Please check it and try again.")
 
     return render(request, "ordering/find_order.html", {
         "restaurant": restaurant,

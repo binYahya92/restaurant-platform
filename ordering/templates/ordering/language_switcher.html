@@ -5,6 +5,10 @@
   The page that includes this decides where the button sits (class "lang").
 {% endcomment %}
 {% get_current_language as current_language %}
+<style>
+  .lang { margin: 0; flex: none; }
+  .lang button { min-height: 36px; padding: 6px 14px; border: 0; border-radius: 999px; background: rgba(0,0,0,.6); color: #fff; font: inherit; font-size: 14px; font-weight: 400; cursor: pointer; }
+</style>
 <form class="lang" action="{% url 'set_language' %}" method="post">
   {% csrf_token %}
   <input type="hidden" name="next" value="{{ request.get_full_path }}">

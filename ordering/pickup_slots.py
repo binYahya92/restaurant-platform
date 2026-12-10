@@ -73,9 +73,9 @@ def available_slots(restaurant, now=None):
 
 def day_label(day, today):
     if day == today:
-        return "Today"
+        return _("Today")
     if day == today + timedelta(days=1):
-        return "Tomorrow"
+        return _("Tomorrow")
     return date_format(day, "l, M j")
 
 
@@ -96,7 +96,7 @@ def slot_choices(restaurant, now=None):
     """Choices for a <select>: "As soon as possible" first, then one group per day."""
     now = now or timezone.now()
     today = timezone.localdate(now)
-    choices = [(ASAP, "As soon as possible")]
+    choices = [(ASAP, _("As soon as possible"))]
     for day, slots in available_slots(restaurant, now):
         choices.append((day_label(day, today), [(slot_value(s), slot_label(s, day)) for s in slots]))
     return choices
@@ -138,16 +138,16 @@ def parse_pickup_choice(restaurant, value, now=None):
     try:
         naive = datetime.strptime(value, SLOT_FORMAT)
     except (TypeError, ValueError):
-        raise forms.ValidationError("Please pick a pickup time from the list.")
+        raise forms.ValidationError(_("Please pick a pickup time from the list."))
     pickup = timezone.make_aware(naive)
 
     if pickup < now + timedelta(minutes=MIN_LEAD_MINUTES):
-        raise forms.ValidationError("That pickup time is too soon or has passed. Please pick a later time.")
+        raise forms.ValidationError(_("That pickup time is too soon or has passed. Please pick a later time."))
     if pickup > now + timedelta(days=DAYS_AHEAD):
-        raise forms.ValidationError(f"You can schedule a pickup up to {DAYS_AHEAD} days ahead.")
+        raise forms.ValidationError(_("You can schedule a pickup up to %(days)s days ahead.") % {"days": DAYS_AHEAD})
     allowed = {s for _day, slots in available_slots(restaurant, now) for s in slots}
     if pickup not in allowed:
-        raise forms.ValidationError("The restaurant is closed at that time. Please pick another time.")
+        raise forms.ValidationError(_("The restaurant is closed at that time. Please pick another time."))
     return pickup
 
 
@@ -223,6 +223,6 @@ def ordering_notice(restaurant, now=None):
 def hours_label(restaurant):
     """ "11:00 AM to 9:00 PM", or "Open 24 hours"."""
     if restaurant.opens_at == restaurant.closes_at:
-        return "Open 24 hours"
+        return _("Open 24 hours")
     fmt = lambda t: date_format(t, "g:i A")
-    return f"{fmt(restaurant.opens_at)} to {fmt(restaurant.closes_at)}"
+    return _("%(opens)s to %(closes)s") % {"opens": fmt(restaurant.opens_at), "closes": fmt(restaurant.closes_at)}

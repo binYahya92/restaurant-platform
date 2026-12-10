@@ -1,4 +1,5 @@
 from django import forms
+from django.utils.translation import gettext as _, gettext_lazy
 
 from . import pickup_slots
 
@@ -6,24 +7,24 @@ from . import pickup_slots
 class CheckoutForm(forms.Form):
     customer_name = forms.CharField(
         max_length=100,
-        label="Your name",
+        label=gettext_lazy("Your name"),
         widget=forms.TextInput(attrs={"autocomplete": "name"}),
     )
     phone_number = forms.CharField(
         max_length=20,
-        label="Phone number",
+        label=gettext_lazy("Phone number"),
         widget=forms.TextInput(attrs={"type": "tel", "inputmode": "tel", "autocomplete": "tel"}),
     )
     customer_notes = forms.CharField(
         required=False,
-        label="Notes (optional)",
+        label=gettext_lazy("Notes (optional)"),
         widget=forms.Textarea(attrs={"rows": 2}),
     )
     # The chosen time, like "2026-12-08T18:30". The template draws the day and time
     # buttons itself, so this widget is never rendered.
     pickup_slot = forms.CharField(
         required=False,
-        label="Pickup time",
+        label=gettext_lazy("Pickup time"),
         widget=forms.HiddenInput,
     )
 
@@ -49,12 +50,12 @@ class CheckoutForm(forms.Form):
             value = None  # the customer chose ASAP; ignore a time they tapped earlier
         elif mode == "schedule" and (not value or value == pickup_slots.ASAP):
             if self.asap_available:
-                raise forms.ValidationError("Please pick a day and a time, or choose As soon as possible.")
-            raise forms.ValidationError("Please pick a day and a time for your pickup.")
+                raise forms.ValidationError(_("Please pick a day and a time, or choose As soon as possible."))
+            raise forms.ValidationError(_("Please pick a day and a time for your pickup."))
         pickup = pickup_slots.parse_pickup_choice(self.restaurant, value)
         if pickup is None and not self.asap_available:
             raise forms.ValidationError(
-                "As soon as possible isn't available right now. Please schedule a pickup for later."
+                _("As soon as possible isn't available right now. Please schedule a pickup for later.")
             )
         return pickup
 
@@ -86,13 +87,13 @@ class CheckoutForm(forms.Form):
         value = self.cleaned_data["phone_number"]
         digits = "".join(c for c in value if c.isdigit())
         if len(digits) < 7:
-            raise forms.ValidationError("Please enter a valid phone number.")
+            raise forms.ValidationError(_("Please enter a valid phone number."))
         return value
     
 class FindOrderForm(forms.Form):
     phone_number = forms.CharField(
         max_length=20,
-        label="Phone number used for the order",
+        label=gettext_lazy("Phone number used for the order"),
         widget=forms.TextInput(attrs={"type": "tel", "inputmode": "tel", "autocomplete": "tel"}),
     )
 
@@ -100,5 +101,5 @@ class FindOrderForm(forms.Form):
         value = self.cleaned_data["phone_number"]
         digits = "".join(c for c in value if c.isdigit())
         if len(digits) < 7:
-            raise forms.ValidationError("Please enter the full phone number.")
+            raise forms.ValidationError(_("Please enter the full phone number."))
         return value
