@@ -5,13 +5,67 @@ msgid ""
 msgstr ""
 "Project-Id-Version: restaurant-platform\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-09 23:29-0500\n"
+"POT-Creation-Date: 2026-12-09 23:45-0500\n"
 "Language-Team: Arabic\n"
 "Language: ar\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5;\n"
+
+msgid "Your name"
+msgstr "اسمك"
+
+msgid "Phone number"
+msgstr "رقم الهاتف"
+
+msgid "Notes (optional)"
+msgstr "ملاحظات (اختياري)"
+
+msgid "Pickup time"
+msgstr "وقت الاستلام"
+
+msgid "Please pick a day and a time, or choose As soon as possible."
+msgstr "يرجى اختيار يوم ووقت، أو اختيار «في أقرب وقت»."
+
+msgid "Please pick a day and a time for your pickup."
+msgstr "يرجى اختيار يوم ووقت للاستلام."
+
+msgid ""
+"As soon as possible isn't available right now. Please schedule a pickup for "
+"later."
+msgstr "خيار «في أقرب وقت» غير متاح حاليًا. يرجى تحديد موعد استلام لاحق."
+
+msgid "Please enter a valid phone number."
+msgstr "يرجى إدخال رقم هاتف صحيح."
+
+msgid "Phone number used for the order"
+msgstr "رقم الهاتف الذي استخدمته في الطلب"
+
+msgid "Please enter the full phone number."
+msgstr "يرجى إدخال رقم الهاتف كاملًا."
+
+msgid "Today"
+msgstr "اليوم"
+
+msgid "Tomorrow"
+msgstr "غدًا"
+
+msgid "As soon as possible"
+msgstr "في أقرب وقت"
+
+msgid "Please pick a pickup time from the list."
+msgstr "يرجى اختيار وقت استلام من القائمة."
+
+msgid "That pickup time is too soon or has passed. Please pick a later time."
+msgstr "وقت الاستلام هذا قريب جدًا أو قد مضى. يرجى اختيار وقت لاحق."
+
+#, python-format
+msgid "You can schedule a pickup up to %(days)s days ahead."
+msgstr "يمكنك تحديد موعد الاستلام حتى %(days)s أيام مقدمًا."
+
+msgid "The restaurant is closed at that time. Please pick another time."
+msgstr "المطعم مغلق في هذا الوقت. يرجى اختيار وقت آخر."
 
 msgid "We aren't taking orders right now. Please check back later."
 msgstr "لا نستقبل الطلبات حاليًا. يرجى المحاولة لاحقًا."
@@ -40,6 +94,153 @@ msgstr ""
 "المطعم مغلق الآن. لا يزال بإمكانك تحديد موعد استلام لاحق، وسنراجع طلبك عند "
 "فتح المطعم."
 
+msgid "Open 24 hours"
+msgstr "مفتوح 24 ساعة"
+
+#, python-format
+msgid "%(opens)s to %(closes)s"
+msgstr "من %(opens)s إلى %(closes)s"
+
+msgid "Your order"
+msgstr "طلبك"
+
+msgid "← Back to menu"
+msgstr "→ العودة إلى القائمة"
+
+#, python-format
+msgid "%(price)s each"
+msgstr "%(price)s للواحد"
+
+#, python-format
+msgid "Remove one %(name)s"
+msgstr "إزالة واحد من %(name)s"
+
+#, python-format
+msgid "Add one %(name)s"
+msgstr "إضافة واحد من %(name)s"
+
+msgid "Remove"
+msgstr "حذف"
+
+msgid "Subtotal"
+msgstr "المجموع الفرعي"
+
+msgid "Tax"
+msgstr "الضريبة"
+
+msgid "Total"
+msgstr "الإجمالي"
+
+msgid "Pay at pickup."
+msgstr "الدفع عند الاستلام."
+
+msgid "Proceed to checkout"
+msgstr "متابعة الطلب"
+
+msgid "Schedule a pickup"
+msgstr "حدد موعد الاستلام"
+
+msgid "Ordering isn't available right now"
+msgstr "الطلب غير متاح حاليًا"
+
+msgid "Add more items"
+msgstr "إضافة أصناف أخرى"
+
+msgid "Your cart is empty."
+msgstr "سلتك فارغة."
+
+msgid "Back to menu"
+msgstr "العودة إلى القائمة"
+
+#, python-format
+msgid "%(name)s Checkout"
+msgstr "إتمام الطلب من %(name)s"
+
+msgid "We start once the restaurant accepts"
+msgstr "نبدأ التحضير بعد قبول المطعم للطلب"
+
+msgid "Schedule pickup"
+msgstr "حدد موعدًا"
+
+msgid "Choose a day and time"
+msgstr "اختر اليوم والوقت"
+
+msgid "Choose a day"
+msgstr "اختر اليوم"
+
+msgid "Pickup day"
+msgstr "يوم الاستلام"
+
+msgid "Choose a time"
+msgstr "اختر الوقت"
+
+#, python-format
+msgid "Pickup times for %(day)s"
+msgstr "أوقات الاستلام ليوم %(day)s"
+
+#, python-format
+msgid "%(date)s at %(time)s"
+msgstr "%(date)s الساعة %(time)s"
+
+#, python-format
+msgid ""
+"Hours: %(opening_hours)s. You can schedule up to %(days_ahead)s days ahead."
+msgstr ""
+"ساعات العمل: %(opening_hours)s. يمكنك تحديد موعد حتى %(days_ahead)s أيام "
+"مقدمًا."
+
+#, python-format
+msgid ""
+"Scheduling a later pickup isn't available right now. Hours: "
+"%(opening_hours)s."
+msgstr ""
+"تحديد موعد استلام لاحق غير متاح حاليًا. ساعات العمل: %(opening_hours)s."
+
+msgid "Place pickup order"
+msgstr "تأكيد الطلب"
+
+msgid "Back to cart"
+msgstr "العودة إلى السلة"
+
+#, python-brace-format
+msgid "Pickup: {time}"
+msgstr "الاستلام: {time}"
+
+msgid "Now choose a time."
+msgstr "اختر الوقت الآن."
+
+msgid "Please choose a pickup time, or pick As soon as possible."
+msgstr "يرجى اختيار وقت الاستلام، أو اختيار «في أقرب وقت»."
+
+msgid "Please choose a pickup time."
+msgstr "يرجى اختيار وقت الاستلام."
+
+msgid "Placing your order..."
+msgstr "جارٍ إرسال طلبك..."
+
+msgid "Find my order"
+msgstr "ابحث عن طلبي"
+
+msgid ""
+"Use the phone number you gave at checkout. We can show orders from the last "
+"12 hours."
+msgstr ""
+"استخدم رقم الهاتف الذي أدخلته عند الطلب. نعرض الطلبات من آخر 12 ساعة فقط."
+
+msgid "Your orders"
+msgstr "طلباتك"
+
+#, python-format
+msgid "Order #%(number)s"
+msgstr "طلب رقم %(number)s"
+
+#, python-format
+msgid "%(since)s ago"
+msgstr "منذ %(since)s"
+
+msgid "View →"
+msgstr "عرض ←"
+
 msgid "Orders"
 msgstr "الطلبات"
 
@@ -51,10 +252,6 @@ msgstr "الطلبات متوقفة مؤقتًا"
 
 msgid "Closed"
 msgstr "مغلق"
-
-#, python-format
-msgid "Order #%(number)s"
-msgstr "طلب رقم %(number)s"
 
 msgid "View status →"
 msgstr "عرض الحالة ←"
@@ -79,6 +276,71 @@ msgstr "إضافة واحد من {name}"
 #, python-brace-format
 msgid "Remove one {name}"
 msgstr "إزالة واحد من {name}"
+
+#, python-format
+msgid "Reason: %(reason)s"
+msgstr "السبب: %(reason)s"
+
+msgid "Scheduled pickup:"
+msgstr "موعد الاستلام:"
+
+msgid "The restaurant changed your pickup time."
+msgstr "غيّر المطعم وقت الاستلام."
+
+msgid ""
+"Changed your mind? You can cancel until the restaurant accepts your order."
+msgstr "غيّرت رأيك؟ يمكنك الإلغاء ما دام المطعم لم يقبل طلبك بعد."
+
+msgid "Cancel my order"
+msgstr "إلغاء طلبي"
+
+#, python-format
+msgid ""
+"To change or cancel this order now, please call %(name)s on <a "
+"href=\"tel:%(phone)s\" dir=\"ltr\"><strong>%(phone)s</strong></a>."
+msgstr ""
+"لتعديل هذا الطلب أو إلغائه الآن، يرجى الاتصال بـ %(name)s على الرقم <a "
+"href=\"tel:%(phone)s\" dir=\"ltr\"><strong>%(phone)s</strong></a>."
+
+#, python-format
+msgid "To change or cancel this order now, please call %(name)s."
+msgstr "لتعديل هذا الطلب أو إلغائه الآن، يرجى الاتصال بـ %(name)s."
+
+msgid ""
+"Keep this page open, because it updates by itself. You can bookmark it, or "
+"find your order later from the menu with your phone number."
+msgstr ""
+"أبقِ هذه الصفحة مفتوحة، فهي تتحدث تلقائيًا. يمكنك حفظها في المفضلة، أو "
+"العثور على طلبك لاحقًا من القائمة برقم هاتفك."
+
+#, python-brace-format
+msgid "Reason: {reason}"
+msgstr "السبب: {reason}"
+
+msgid "Cancel this order?"
+msgstr "هل تريد إلغاء هذا الطلب؟"
+
+#, python-format
+msgid ""
+"Orders still being prepared are on the <a href=\"%(menu_url)s\">menu "
+"page</a>."
+msgstr ""
+"الطلبات التي ما زالت قيد التحضير تظهر في <a href=\"%(menu_url)s\">صفحة "
+"القائمة</a>."
+
+msgid ""
+"No past orders yet. Once an order is collected or cancelled, it moves here."
+msgstr "لا توجد طلبات سابقة بعد. عند استلام الطلب أو إلغائه ينتقل إلى هنا."
+
+msgid "See the menu"
+msgstr "عرض القائمة"
+
+msgid ""
+"This list is saved on this phone or computer only. It won't show orders "
+"placed on another device, and it is cleared if you clear your browser data."
+msgstr ""
+"هذه القائمة محفوظة على هذا الهاتف أو الكمبيوتر فقط. لن تظهر فيها الطلبات من "
+"جهاز آخر، وستُحذف إذا مسحت بيانات المتصفح."
 
 msgid "Order received"
 msgstr "تم استلام الطلب"
@@ -120,6 +382,28 @@ msgstr ""
 "لم يتم استلام هذا الطلب، لذلك أغلقه المطعم. يرجى الاتصال بالمطعم إذا كان "
 "هناك خطأ."
 
+msgid "Order cancelled"
+msgstr "تم إلغاء الطلب"
+
+msgid "You cancelled this order. You have not been charged."
+msgstr "لقد ألغيت هذا الطلب. لم يتم خصم أي مبلغ منك."
+
+msgid "Running a little late. It should be ready very soon."
+msgstr "هناك تأخير بسيط. سيكون الطلب جاهزًا قريبًا جدًا."
+
+#, python-format
+msgid "Ready at about %(time)s"
+msgstr "جاهز تقريبًا الساعة %(time)s"
+
+msgid "Not collected"
+msgstr "لم يُستلم"
+
+msgid "You cancelled"
+msgstr "ألغيته أنت"
+
+msgid "Not accepted"
+msgstr "لم يُقبل"
+
 #, python-format
 msgid "%(count)s item"
 msgid_plural "%(count)s items"
@@ -129,3 +413,19 @@ msgstr[2] "صنفان"
 msgstr[3] "%(count)s أصناف"
 msgstr[4] "%(count)s صنفًا"
 msgstr[5] "%(count)s صنف"
+
+msgid ""
+"Sorry, too late to cancel: the restaurant has already accepted this order. "
+"Please call them."
+msgstr ""
+"عذرًا، فات وقت الإلغاء: قبل المطعم هذا الطلب بالفعل. يرجى الاتصال بالمطعم."
+
+msgid "Too many attempts. Please wait a few minutes and try again."
+msgstr "محاولات كثيرة. يرجى الانتظار بضع دقائق ثم المحاولة مرة أخرى."
+
+msgid ""
+"We couldn't find an order from the last 12 hours with that number. Please "
+"check it and try again."
+msgstr ""
+"لم نعثر على طلب من آخر 12 ساعة بهذا الرقم. يرجى التحقق منه والمحاولة مرة "
+"أخرى."

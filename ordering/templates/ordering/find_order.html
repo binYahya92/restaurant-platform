@@ -1,16 +1,16 @@
-<!DOCTYPE html>
-<html lang="en">
+{% load i18n %}<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}" dir="{{ LANGUAGE_BIDI|yesno:'rtl,ltr' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Find my order - {{ restaurant.name }}</title>
+  <title>{% translate "Find my order" %} - {{ restaurant.name }}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700{% if LANGUAGE_BIDI %}&family=IBM+Plex+Sans+Arabic:wght@400;500;700{% endif %}&display=swap" rel="stylesheet">
   <style>
     :root { --accent: {{ restaurant.theme_color }}; --ink: #16211c; --muted: #4f5d56; --line: #dde4df; --bg: #f6f8f6; --pad: 16px; }
     * { box-sizing: border-box; }
-    body { margin: 0; background: var(--bg); color: var(--ink); font-family: 'DM Sans', system-ui, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: 'DM Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif; }
     .page { max-width: 520px; margin: 0 auto; padding: 0 var(--pad) 32px; }
     .back { color: var(--accent); text-decoration: none; font-weight: 700; display: inline-block; min-height: 44px; line-height: 44px; margin-top: 12px; }
     h1 { margin: 4px 0 4px; font-size: 28px; }
@@ -29,12 +29,13 @@
     a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
     .hint { color: var(--muted); font-size: 14px; margin-top: 14px; }
     @media (hover: hover) { button:hover { filter: brightness(1.12); } }
+    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   </style>
 </head>
 <body>
   <div class="page">
-    <a class="back" href="{% url 'menu' subdomain=restaurant.subdomain %}">&larr; Back to menu</a>
-    <h1>Find my order</h1>
+    <div class="topbar"><a class="back" href="{% url 'menu' subdomain=restaurant.subdomain %}">{% translate "← Back to menu" %}</a>{% include "ordering/language_switcher.html" %}</div>
+    <h1>{% translate "Find my order" %}</h1>
     <div class="sub">{{ restaurant.name }}</div>
 
     <div class="panel">
@@ -46,17 +47,17 @@
           {{ form.phone_number }}
           {{ form.phone_number.errors }}
         </div>
-        <button type="submit">Find my order</button>
+        <button type="submit">{% translate "Find my order" %}</button>
       </form>
-      <p class="hint">Use the phone number you gave at checkout. We can show orders from the last 12 hours.</p>
+      <p class="hint">{% translate "Use the phone number you gave at checkout. We can show orders from the last 12 hours." %}</p>
     </div>
 
     {% if results %}
-      <h2>Your orders</h2>
+      <h2>{% translate "Your orders" %}</h2>
       {% for r in results %}
         <a class="result" href="{% url 'order_status' subdomain=restaurant.subdomain token=r.token %}">
-          <span><strong>Order #{{ r.order.id }}</strong> &middot; {{ r.title }}<br><span class="time">{{ r.order.created_at|timesince }} ago</span></span>
-          <span>View &rarr;</span>
+          <span><strong>{% blocktranslate with number=r.order.id %}Order #{{ number }}{% endblocktranslate %}</strong> &middot; {{ r.title }}<br><span class="time">{% blocktranslate with since=r.order.created_at|timesince %}{{ since }} ago{% endblocktranslate %}</span></span>
+          <span>{% translate "View →" %}</span>
         </a>
       {% endfor %}
     {% endif %}

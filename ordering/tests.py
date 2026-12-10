@@ -2013,3 +2013,88 @@ class LanguageTests(TestCase):
         self.client.get("/menu/yemen/")
         self.assertEqual(translation.get_language(), "en")
         self.assertContains(self.client.get("/login/"), 'lang="en"')
+
+
+class ArabicCustomerPagesTests(TestCase):
+    """Every customer page follows the language; the kitchen stays in English."""
+
+    def setUp(self):
+        # Arabic by default, open 24 hours so ASAP works at any time of day.
+        self.r = Restaurant.objects.create(
+            name="Bait Al Yemen", subdomain="yemen", opens_at=time(0, 0), closes_at=time(0, 0),
+            default_language="ar", phone="(313) 555-0123",
+        )
+        cat = MenuCategory.objects.create(restaurant=self.r, name="Mains", sort_order=1)
+        self.item = MenuItem.objects.create(category=cat, name="Mandi", price=Decimal("15.00"))
+        self.order = Order.objects.create(restaurant=self.r, customer_name="Sam", phone_number="3135550000")
+        self.token = order_views.make_order_token(self.order)
+
+    def add_to_cart(self):
+        self.client.post("/menu/yemen/cart/set/", {"item_id": self.item.pk, "quantity": 2})
+
+    def test_cart_page(self):
+        self.assertContains(self.client.get("/menu/yemen/cart/"), "سلتك فارغة")
+        self.add_to_cart()
+        r = self.client.get("/menu/yemen/cart/")
+        self.assertContains(r, 'dir="rtl"')
+        self.assertContains(r, "متابعة الطلب")
+        self.assertContains(r, "$15.00 للواحد")
+        # Prices keep a decimal point: Arabic number formatting would show "$30,00".
+        self.assertContains(r, "$30.00")
+        self.assertNotContains(r, "$30,00")
+
+    def test_checkout_page_and_arabic_form_errors(self):
+        self.add_to_cart()
+        r = self.client.get("/menu/yemen/checkout/")
+        self.assertContains(r, 'dir="rtl"')
+        self.assertContains(r, "في أقرب وقت")
+        self.assertContains(r, "اسمك")
+        r = self.client.post("/menu/yemen/checkout/", {"customer_name": "Sam", "phone_number": "12", "pickup_mode": "asap"})
+        self.assertContains(r, "يرجى إدخال رقم هاتف صحيح.")
+
+    def test_order_status_page_and_live_updates(self):
+        r = self.client.get(f"/menu/yemen/order/{self.token}/")
+        self.assertContains(r, 'dir="rtl"')
+        self.assertContains(r, "تم استلام الطلب")
+        data = self.client.get(f"/menu/yemen/order/{self.token}/data/").json()
+        self.assertEqual(data["title"], "تم استلام الطلب")
+        self.assertEqual(data["status"], "pending")  # the code the page checks stays English
+
+    def test_ready_time_note_in_arabic(self):
+        Order.objects.filter(pk=self.order.pk).update(status="confirmed", ready_at=timezone.now() + timedelta(minutes=30))
+        data = self.client.get(f"/menu/yemen/order/{self.token}/data/").json()
+        self.assertTrue(data["ready_note"].startswith("جاهز تقريبًا الساعة"))
+
+    def test_too_late_to_cancel_message_in_arabic(self):
+        Order.objects.filter(pk=self.order.pk).update(status="confirmed")
+        r = self.client.post(f"/menu/yemen/order/{self.token}/cancel/", follow=True)
+        self.assertContains(r, "فات وقت الإلغاء")
+
+    def test_find_order_error_in_arabic(self):
+        r = self.client.post("/menu/yemen/find-order/", {"phone_number": "3135559999"})
+        self.assertContains(r, "لم نعثر على طلب")
+
+    def test_past_orders_page(self):
+        Order.objects.filter(pk=self.order.pk).update(status="collected")
+        session = self.client.session
+        session["placed_orders"] = [self.order.pk]
+        session.save()
+        r = self.client.get("/menu/yemen/my-orders/")
+        self.assertContains(r, 'dir="rtl"')
+        self.assertContains(r, "تم الاستلام")
+
+    def test_english_choice_on_every_page(self):
+        self.client.cookies["django_language"] = "en"
+        self.assertContains(self.client.get(f"/menu/yemen/order/{self.token}/"), "Order received")
+        self.assertContains(self.client.get("/menu/yemen/cart/"), "Your cart is empty.")
+
+    def test_kitchen_screen_stays_english(self):
+        User = get_user_model()
+        cook = User.objects.create_user("cook", password="pw12345!")
+        StaffProfile.objects.create(user=cook, restaurant=self.r)
+        self.client.force_login(cook)
+        self.client.cookies["django_language"] = "ar"
+        r = self.client.get("/menu/yemen/orders/")
+        self.assertEqual(r.status_code, 200)
+        self.assertNotContains(r, 'dir="rtl"')
+        self.assertNotContains(r, "تم استلام الطلب")

@@ -1,9 +1,9 @@
-<!DOCTYPE html>
-<html lang="en" class="no-js">
+{% load i18n %}<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}" dir="{{ LANGUAGE_BIDI|yesno:'rtl,ltr' }}" class="no-js">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ restaurant.name }} Checkout</title>
+  <title>{% blocktranslate with name=restaurant.name %}{{ name }} Checkout{% endblocktranslate %}</title>
   <script>document.documentElement.className = "js";</script>
   <style>
     body { font-family: system-ui, sans-serif; margin: 0; background: #fafafa; color: #222; }
@@ -24,6 +24,9 @@
     .modes.single { grid-template-columns: 1fr; }
     button { width: 100%; background: {{ restaurant.theme_color }}; color: white; border: none; border-radius: 8px; padding: 16px; cursor: pointer; font: inherit; font-weight: 700; font-size: 1.1rem; }
     a { color: {{ restaurant.theme_color }}; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .lang button { width: auto; padding: 6px 14px; }
+    .subrow { display: flex; justify-content: space-between; }
 
     /* Pickup time: big "As soon as possible" / "Schedule pickup" buttons, then day, then time. */
     .pickup { border: 0; padding: 0; margin: 0 0 16px; min-width: 0; }
@@ -59,7 +62,7 @@
   </style>
 </head>
 <body>
-  <header><h1>{{ restaurant.name }} Checkout</h1></header>
+  <header><h1>{% blocktranslate with name=restaurant.name %}{{ name }} Checkout{% endblocktranslate %}</h1>{% include "ordering/language_switcher.html" %}</header>
   <main>
     {% if ordering_notice %}
       <div class="notice" role="status">{{ ordering_notice }}</div>
@@ -67,17 +70,17 @@
     <div class="panel">
       {% for line in items %}
         <div class="item">
-          <span>{{ line.quantity }} x {{ line.item.name }}</span>
-          <span>${{ line.line_total|floatformat:2 }}</span>
+          <span>{{ line.quantity }} &times; {{ line.item.name }}</span>
+          <span>${{ line.line_total|floatformat:"2u" }}</span>
         </div>
       {% endfor %}
             {% if tax %}
-        <div class="subrow" style="margin-top: 12px"><span>Subtotal</span><span>${{ subtotal|floatformat:2 }}</span></div>
-        <div class="subrow"><span>Tax</span><span>${{ tax|floatformat:2 }}</span></div>
+        <div class="subrow" style="margin-top: 12px"><span>{% translate "Subtotal" %}</span><span>${{ subtotal|floatformat:"2u" }}</span></div>
+        <div class="subrow"><span>{% translate "Tax" %}</span><span>${{ tax|floatformat:"2u" }}</span></div>
       {% endif %}
       <div class="total">
-        <span>Total</span>
-        <span>${{ total|floatformat:2 }}</span>
+        <span>{% translate "Total" %}</span>
+        <span>${{ total|floatformat:"2u" }}</span>
       </div>
     </div>
 
@@ -99,27 +102,27 @@
 
         {% with mode=form.chosen_mode chosen_slot=form.chosen_slot chosen_day=form.chosen_day days=form.schedule_days %}
         <fieldset class="pickup" id="pickup">
-          <legend>Pickup time</legend>
+          <legend>{% translate "Pickup time" %}</legend>
           {# When the restaurant is paused or closed, ASAP is hidden and scheduling is the only choice. #}
           <div class="modes{% if not form.asap_available %} single{% endif %}">
             {% if form.asap_available %}
             <label class="choice mode">
               <input type="radio" name="pickup_mode" value="asap"{% if mode != "schedule" or not days %} checked{% endif %}>
-              <span><strong>As soon as possible</strong><small>We start once the restaurant accepts</small></span>
+              <span><strong>{% translate "As soon as possible" %}</strong><small>{% translate "We start once the restaurant accepts" %}</small></span>
             </label>
             {% endif %}
             {% if days %}
             <label class="choice mode">
               <input type="radio" name="pickup_mode" value="schedule"{% if mode == "schedule" %} checked{% endif %}>
-              <span><strong>Schedule pickup</strong><small>Choose a day and time</small></span>
+              <span><strong>{% translate "Schedule pickup" %}</strong><small>{% translate "Choose a day and time" %}</small></span>
             </label>
             {% endif %}
           </div>
 
           {% if days %}
           <div class="schedule" id="schedule">
-            <p class="step">Choose a day</p>
-            <div class="days" role="radiogroup" aria-label="Pickup day">
+            <p class="step">{% translate "Choose a day" %}</p>
+            <div class="days" role="radiogroup" aria-label="{% translate "Pickup day" %}">
               {% for day in days %}
               <label class="choice day">
                 <input type="radio" name="pickup_day" value="{{ day.key }}"{% if day.key == chosen_day %} checked{% endif %}>
@@ -128,22 +131,22 @@
               {% endfor %}
             </div>
 
-            <p class="step">Choose a time</p>
+            <p class="step">{% translate "Choose a time" %}</p>
             {% for day in days %}
-            <div class="times{% if day.key == chosen_day %} active{% endif %}" data-day="{{ day.key }}" role="radiogroup" aria-label="Pickup times for {{ day.full }}">
+            <div class="times{% if day.key == chosen_day %} active{% endif %}" data-day="{{ day.key }}" role="radiogroup" aria-label="{% blocktranslate with day=day.full %}Pickup times for {{ day }}{% endblocktranslate %}">
               <h3>{% if day.tag %}{{ day.tag }}, {% endif %}{{ day.full }}</h3>
               {% for slot in day.slots %}
               <label class="choice time">
-                <input type="radio" name="pickup_slot" value="{{ slot.value }}" data-summary="{{ day.full }} at {{ slot.label }}"{% if slot.value == chosen_slot %} checked{% endif %}>
+                <input type="radio" name="pickup_slot" value="{{ slot.value }}" data-summary="{% blocktranslate with date=day.full time=slot.label %}{{ date }} at {{ time }}{% endblocktranslate %}"{% if slot.value == chosen_slot %} checked{% endif %}>
                 <span>{{ slot.label }}</span>
               </label>
               {% endfor %}
             </div>
             {% endfor %}
-            <p class="help">Hours: {{ opening_hours }}. You can schedule up to {{ days_ahead }} days ahead.</p>
+            <p class="help">{% blocktranslate %}Hours: {{ opening_hours }}. You can schedule up to {{ days_ahead }} days ahead.{% endblocktranslate %}</p>
           </div>
           {% else %}
-          <p class="help">Scheduling a later pickup isn't available right now. Hours: {{ opening_hours }}.</p>
+          <p class="help">{% blocktranslate %}Scheduling a later pickup isn't available right now. Hours: {{ opening_hours }}.{% endblocktranslate %}</p>
           {% endif %}
 
           {{ form.pickup_slot.errors }}
@@ -156,14 +159,27 @@
           {{ form.customer_notes }}
         </div>
 
-        <p class="note">Pay at pickup.</p>
-        <button type="submit">Place pickup order</button>
+        <p class="note">{% translate "Pay at pickup." %}</p>
+        <button type="submit">{% translate "Place pickup order" %}</button>
       </form>
     </div>
 
-    <p><a href="{% url 'cart' restaurant.subdomain %}">Back to cart</a></p>
+    <p><a href="{% url 'cart' restaurant.subdomain %}">{% translate "Back to cart" %}</a></p>
   </main>
+  {% translate "Pickup: {time}" as t_pickup %}
+  {% translate "Now choose a time." as t_choose %}
+  {% translate "Please choose a pickup time, or pick As soon as possible." as t_need_or_asap %}
+  {% translate "Please choose a pickup time." as t_need %}
+  {% translate "Placing your order..." as t_placing %}
   <script>
+  // Words for the messages below, already translated by Django.
+  var TEXT = {
+    pickup: "{{ t_pickup|escapejs }}",
+    choose: "{{ t_choose|escapejs }}",
+    needOrAsap: "{{ t_need_or_asap|escapejs }}",
+    need: "{{ t_need|escapejs }}",
+    placing: "{{ t_placing|escapejs }}"
+  };
   // Pickup time: show the day and time buttons only when "Schedule pickup" is chosen,
   // and only the times of the chosen day. Without JavaScript every day's times show.
   (function () {
@@ -184,8 +200,8 @@
       var slot = checked("pickup_slot");
       summary.classList.remove("warn");
       if (!scheduling()) summary.textContent = "";
-      else if (slot) summary.textContent = "Pickup: " + slot.dataset.summary;
-      else summary.textContent = "Now choose a time.";
+      else if (slot) summary.textContent = TEXT.pickup.replace("{time}", slot.dataset.summary);
+      else summary.textContent = TEXT.choose;
     }
 
     box.addEventListener("change", function (e) {
@@ -201,8 +217,8 @@
       if (scheduling() && !checked("pickup_slot")) {
         e.preventDefault();
         summary.textContent = box.querySelector('input[name="pickup_mode"][value="asap"]')
-          ? "Please choose a pickup time, or pick As soon as possible."
-          : "Please choose a pickup time.";
+          ? TEXT.needOrAsap
+          : TEXT.need;
         summary.classList.add("warn");
         summary.scrollIntoView({ behavior: "smooth", block: "center" });
       }
@@ -214,11 +230,12 @@
   document.addEventListener("submit", function (e) {
     if (e.defaultPrevented) return;  // the pickup check above stopped it
     var form = e.target;
+    if (form.classList.contains("lang")) return;  // the English / العربية button
     if (form.dataset.sent) { e.preventDefault(); return; }
     form.dataset.sent = "1";
     form.querySelectorAll("button[type=submit], input[type=submit]").forEach(function (b) {
-      if (b.tagName === "INPUT") { b.dataset.label = b.value; b.value = "Placing your order..."; }
-      else { b.dataset.label = b.textContent; b.textContent = "Placing your order..."; }
+      if (b.tagName === "INPUT") { b.dataset.label = b.value; b.value = TEXT.placing; }
+      else { b.dataset.label = b.textContent; b.textContent = TEXT.placing; }
       b.disabled = true;
     });
   });

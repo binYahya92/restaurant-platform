@@ -1,9 +1,9 @@
-<!DOCTYPE html>
-<html lang="en">
+{% load i18n %}<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}" dir="{{ LANGUAGE_BIDI|yesno:'rtl,ltr' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Your order - {{ restaurant.name }}</title>
+  <title>{% translate "Your order" %} - {{ restaurant.name }}</title>
   <style>
     [hidden] { display: none !important; }
     body { font-family: system-ui, sans-serif; margin: 0; background: #fafafa; color: #222; }
@@ -11,12 +11,14 @@
     h1 { margin: 0; font-size: 1.5rem; }
     main { max-width: 640px; margin: 0 auto; padding: 16px; }
     .panel { background: white; border: 1px solid #e5e5e5; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
-    .status { border-left: 8px solid #e08a00; }
-    .status.confirmed { border-left-color: #1a73e8; }
-    .status.ready { border-left-color: #1a8f3c; background: #eefaf1; }
-    .status.collected { border-left-color: #888; }
-    .status.cancelled { border-left-color: #b00020; }
-    .status.no_show { border-left-color: #8a5a00; }
+    /* "inline-start" is the left edge in English and the right edge in Arabic. */
+    .status { border-inline-start: 8px solid #e08a00; }
+    .status.confirmed { border-inline-start-color: #1a73e8; }
+    .status.ready { border-inline-start-color: #1a8f3c; background: #eefaf1; }
+    .status.collected { border-inline-start-color: #888; }
+    .status.cancelled { border-inline-start-color: #b00020; }
+    .status.no_show { border-inline-start-color: #8a5a00; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
     .title { font-size: 1.5rem; font-weight: 700; margin-bottom: 6px; }
     .pickup { background: #f5f0ff; border-color: #d9ccff; }   
     .changed { margin-top: 6px; font-weight: 700; color: #3d2a8a; }
@@ -34,7 +36,7 @@
   </style>
 </head>
 <body>
-  <header><h1>{{ restaurant.name }}</h1></header>
+  <header><h1>{{ restaurant.name }}</h1>{% include "ordering/language_switcher.html" %}</header>
   <main>
     {% for m in messages %}<div class="notice">{{ m }}</div>{% endfor %}
 
@@ -42,49 +44,56 @@
       <div class="title" id="title">{{ data.title }}</div>
       <div id="message">{{ data.message }}</div>
       <div class="ready-note" id="ready-note"{% if not data.ready_note %} hidden{% endif %}>{{ data.ready_note }}</div>
-      <div class="reason" id="reason">{% if data.reason %}Reason: {{ data.reason }}{% endif %}</div>
+      <div class="reason" id="reason">{% if data.reason %}{% blocktranslate with reason=data.reason %}Reason: {{ reason }}{% endblocktranslate %}{% endif %}</div>
     </div>
 
     {# Always on the page (hidden for ASAP orders) so it can appear if the restaurant schedules the order. #}
     <div class="panel pickup" id="pickup-box"{% if not data.pickup_note %} hidden{% endif %}>
-      <strong>Scheduled pickup:</strong> <span id="pickup-note">{{ data.pickup_note }}</span>
-      <div class="changed" id="pickup-changed" hidden>The restaurant changed your pickup time.</div>
+      <strong>{% translate "Scheduled pickup:" %}</strong> <span id="pickup-note">{{ data.pickup_note }}</span>
+      <div class="changed" id="pickup-changed" hidden>{% translate "The restaurant changed your pickup time." %}</div>
     </div>
 
     {% if data.can_cancel %}
       <div class="panel" id="cancel-box">
-        <p style="margin-top: 0">Changed your mind? You can cancel until the restaurant accepts your order.</p>
+        <p style="margin-top: 0">{% translate "Changed your mind? You can cancel until the restaurant accepts your order." %}</p>
         <form method="post" action="{% url 'cancel_order' subdomain=restaurant.subdomain token=token %}" id="cancel-form">
           {% csrf_token %}
-          <button type="submit" class="cancel-btn">Cancel my order</button>
+          <button type="submit" class="cancel-btn">{% translate "Cancel my order" %}</button>
         </form>
       </div>
     {% endif %}
 
     <div class="panel call" id="call-box"{% if data.status != "confirmed" and data.status != "ready" %} hidden{% endif %}>
-      To change or cancel this order now, please call {{ restaurant.name }}{% if restaurant.phone %} on <a href="tel:{{ restaurant.phone }}"><strong>{{ restaurant.phone }}</strong></a>{% endif %}.
+      {% if restaurant.phone %}
+        {% blocktranslate with name=restaurant.name phone=restaurant.phone %}To change or cancel this order now, please call {{ name }} on <a href="tel:{{ phone }}" dir="ltr"><strong>{{ phone }}</strong></a>.{% endblocktranslate %}
+      {% else %}
+        {% blocktranslate with name=restaurant.name %}To change or cancel this order now, please call {{ name }}.{% endblocktranslate %}
+      {% endif %}
     </div>
 
     <div class="panel">
-      <strong>Order #{{ order.id }}</strong>
+      <strong>{% blocktranslate with number=order.id %}Order #{{ number }}{% endblocktranslate %}</strong>
       {% for line in order.items.all %}
         <div class="item-row">
-          <span>{{ line.quantity }} x {{ line.menu_item.name }}</span>
-          <span>${{ line.line_total|floatformat:2 }}</span>
+          <span>{{ line.quantity }} &times; {{ line.menu_item.name }}</span>
+          <span>${{ line.line_total|floatformat:"2u" }}</span>
         </div>
       {% endfor %}
       {% if order.tax_amount %}
-        <div class="subrow" style="margin-top: 10px"><span>Subtotal</span><span>${{ order.subtotal|floatformat:2 }}</span></div>
-        <div class="subrow"><span>Tax</span><span>${{ order.tax_amount|floatformat:2 }}</span></div>
+        <div class="subrow" style="margin-top: 10px"><span>{% translate "Subtotal" %}</span><span>${{ order.subtotal|floatformat:"2u" }}</span></div>
+        <div class="subrow"><span>{% translate "Tax" %}</span><span>${{ order.tax_amount|floatformat:"2u" }}</span></div>
       {% endif %}
-      <div class="total"><span>Total</span><span>${{ order.total_price|floatformat:2 }}</span></div>
+      <div class="total"><span>{% translate "Total" %}</span><span>${{ order.total_price|floatformat:"2u" }}</span></div>
     </div>
 
-    <p class="hint">Keep this page open, because it updates by itself. You can bookmark it, or find your order later from the menu with your phone number.</p>
-    <p><a href="{% url 'menu' restaurant.subdomain %}">Back to menu</a></p>
+    <p class="hint">{% translate "Keep this page open, because it updates by itself. You can bookmark it, or find your order later from the menu with your phone number." %}</p>
+    <p><a href="{% url 'menu' restaurant.subdomain %}">{% translate "Back to menu" %}</a></p>
   </main>
 
+  {% translate "Reason: {reason}" as t_reason %}
+  {% translate "Cancel this order?" as t_confirm_cancel %}
   <script>
+    const TEXT = { reason: "{{ t_reason|escapejs }}", confirmCancel: "{{ t_confirm_cancel|escapejs }}" };
     const DATA_URL = "{% url 'order_status_data' subdomain=restaurant.subdomain token=token %}";
     const RESTAURANT = "{{ restaurant.name|escapejs }}";
     let timer = null;
@@ -96,7 +105,7 @@
         const d = await r.json();
         document.getElementById("title").textContent = d.title;
         document.getElementById("message").textContent = d.message;
-        document.getElementById("reason").textContent = d.reason ? "Reason: " + d.reason : "";
+        document.getElementById("reason").textContent = d.reason ? TEXT.reason.replace("{reason}", d.reason) : "";
         const readyNote = document.getElementById("ready-note");
         readyNote.textContent = d.ready_note;
         readyNote.hidden = !d.ready_note;
@@ -123,7 +132,7 @@
     const cancelForm = document.getElementById("cancel-form");
     if (cancelForm) {
       cancelForm.addEventListener("submit", function (e) {
-        if (!confirm("Cancel this order?")) { e.preventDefault(); return; }
+        if (!confirm(TEXT.confirmCancel)) { e.preventDefault(); return; }
         cancelForm.querySelector("button").disabled = true;
       });
     }
