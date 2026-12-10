@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Menu availability - {{ restaurant.name }}</title>
+  <title>Menu - {{ restaurant.name }}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
@@ -36,20 +36,33 @@
     .switch:focus-visible, .chip:focus-visible, input:focus-visible, header a:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
     #msg { display: none; position: fixed; left: 12px; right: 12px; bottom: 14px; max-width: 480px; margin: 0 auto; padding: 14px; border-radius: 12px; background: #b00020; color: #fff; font-weight: 700; text-align: center; z-index: 10; }
     .empty { color: var(--muted); padding: 24px 0; display: none; }
+    .row { scroll-margin-top: 90px; }
+    .row:target { background: #fff8d6; }
+    .edit { min-height: 44px; min-width: 64px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; border: 2px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); font-weight: 700; text-decoration: none; }
+    .add { min-height: 48px; padding: 0 16px; display: inline-flex; align-items: center; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 700; text-decoration: none; }
+    .add-in { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 700; }
+    .hint { color: var(--muted); margin: 14px 0 0; }
+    .ok { background: #dff1e7; color: #0b5a47; padding: 12px 16px; border-radius: 10px; font-weight: 700; margin-top: 14px; }
+    .err { background: #fdecea; color: #b00020; padding: 12px 16px; border-radius: 10px; font-weight: 700; margin-top: 14px; }
+    .edit:focus-visible, .add:focus-visible, .add-in:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+    @media (max-width: 420px) { .state { min-width: 0; } .price { font-size: .85rem; } }
     @media (min-width: 720px) { :root { --pad: 24px; } .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   </style>
 </head>
 <body>
   <header>
-    <h1>{{ restaurant.name }} &middot; Menu availability</h1>
+    <h1>{{ restaurant.name }} &middot; Menu</h1>
     <a href="{% url 'restaurant_orders' subdomain=restaurant.subdomain %}">&larr; Back to orders</a>
   </header>
   <form id="csrf" hidden>{% csrf_token %}</form>
 
   <div class="page">
+    {% for m in messages %}<div class="{% if m.level_tag == 'error' %}err{% else %}ok{% endif %}" role="status">{{ m }}</div>{% endfor %}
+    <p class="hint">{% if is_owner %}Tap a switch to mark a dish sold out. Tap Edit to change its name, price, photo or Arabic text.{% else %}Tap a switch to mark a dish sold out or available again.{% endif %}</p>
     <div class="tools">
       <input type="search" id="search" placeholder="Search items" aria-label="Search items">
       <button type="button" class="chip" id="only-sold" aria-pressed="false">Sold out only</button>
+      {% if is_owner and has_categories %}<a class="add" href="{% url 'dish_add' subdomain=restaurant.subdomain %}">+ Add dish</a>{% endif %}
     </div>
 
     {% for s in sections %}
@@ -57,7 +70,7 @@
         <h2>{{ s.category.name }}</h2>
         <div class="grid">
           {% for item in s.items %}
-            <div class="row{% if not item.available %} sold{% endif %}" data-name="{{ item.name|lower }}">
+            <div class="row{% if not item.available %} sold{% endif %}" id="item-{{ item.pk }}" data-name="{{ item.name|lower }}">
               <div class="text">
                 <div class="name">{{ item.name }}</div>
                 <div class="price">{{ item.price_display }}</div>
@@ -67,13 +80,21 @@
                 <button type="button" class="switch" role="switch" data-item="{{ item.pk }}"
                         aria-checked="{% if item.available %}true{% else %}false{% endif %}"
                         aria-label="{{ item.name }} available"></button>
+                {% if is_owner %}<a class="edit" href="{% url 'dish_edit' subdomain=restaurant.subdomain pk=item.pk %}" aria-label="Edit {{ item.name }}">Edit</a>{% endif %}
               </div>
             </div>
           {% endfor %}
         </div>
+        {% if is_owner %}<a class="add-in" href="{% url 'dish_add' subdomain=restaurant.subdomain %}?category={{ s.category.pk }}">+ Add a dish to {{ s.category.name }}</a>{% endif %}
       </section>
     {% empty %}
-      <p>No menu items yet. Add them in <a href="/admin/">Menu and settings</a>.</p>
+      {% if is_owner and has_categories %}
+        <p>No dishes yet. Tap <strong>+ Add dish</strong> to add your first one.</p>
+      {% elif is_owner %}
+        <p>No categories yet. Add one (for example Mains or Drinks) in <a href="/admin/">Menu and settings</a>, then come back here to add dishes.</p>
+      {% else %}
+        <p>No menu items yet. Ask the owner to add them.</p>
+      {% endif %}
     {% endfor %}
     <p class="empty" id="none-found">No items match.</p>
   </div>

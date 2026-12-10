@@ -2350,6 +2350,200 @@ class FriendlyErrorPageTests(TestCase):
         self.assertContains(r, "Please try again", status_code=403)
 
 
+# ---- Owner menu page: add and edit dishes ----
+
+class OwnerDishEditTests(TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        override = override_settings(MEDIA_ROOT=tmp.name)
+        override.enable()
+        self.addCleanup(override.disable)
+
+        User = get_user_model()
+        self.a = Restaurant.objects.create(name="A", subdomain="a")
+        self.b = Restaurant.objects.create(name="B", subdomain="b")
+        self.mains = MenuCategory.objects.create(restaurant=self.a, name="Mains", sort_order=1)
+        self.drinks = MenuCategory.objects.create(restaurant=self.a, name="Drinks", sort_order=2)
+        self.other_cat = MenuCategory.objects.create(restaurant=self.b, name="B mains")
+        self.item = MenuItem.objects.create(category=self.mains, name="Soup", price="4.00")
+        self.other_item = MenuItem.objects.create(category=self.other_cat, name="Stew", price="6.00")
+        self.owner = User.objects.create_user("owner_a", password="pw12345!", is_staff=True)
+        StaffProfile.objects.create(user=self.owner, restaurant=self.a)
+        self.kitchen = User.objects.create_user("kitchen_a", password="pw12345!")
+        StaffProfile.objects.create(user=self.kitchen, restaurant=self.a)
+
+    def menu_page(self):
+        return reverse("menu_availability", kwargs={"subdomain": "a"})
+
+    def edit_url(self, pk, sub="a"):
+        return reverse("dish_edit", kwargs={"subdomain": sub, "pk": pk})
+
+    def add_url(self, sub="a"):
+        return reverse("dish_add", kwargs={"subdomain": sub})
+
+    def form_data(self, **changes):
+        data = {"name": "Soup", "category": self.mains.pk, "price": "4.00", "description": "",
+                "name_ar": "", "description_ar": "", "available": "on"}
+        data.update(changes)
+        return data
+
+    # Who can do what
+
+    def test_owner_sees_edit_and_add_buttons(self):
+        self.client.force_login(self.owner)
+        r = self.client.get(self.menu_page())
+        self.assertContains(r, self.edit_url(self.item.pk))
+        self.assertContains(r, self.add_url())
+
+    def test_kitchen_staff_page_has_no_edit_buttons(self):
+        self.client.force_login(self.kitchen)
+        r = self.client.get(self.menu_page())
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "Soup")
+        self.assertNotContains(r, self.edit_url(self.item.pk))
+        self.assertNotContains(r, self.add_url())
+
+    def test_kitchen_staff_cannot_open_or_post_edit(self):
+        self.client.force_login(self.kitchen)
+        self.assertEqual(self.client.get(self.edit_url(self.item.pk)).status_code, 403)
+        r = self.client.post(self.edit_url(self.item.pk), self.form_data(price="0.01"))
+        self.assertEqual(r.status_code, 403)
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.price, Decimal("4.00"))
+
+    def test_kitchen_staff_cannot_add(self):
+        self.client.force_login(self.kitchen)
+        self.assertEqual(self.client.post(self.add_url(), self.form_data(name="New")).status_code, 403)
+        self.assertFalse(MenuItem.objects.filter(name="New").exists())
+
+    def test_anonymous_goes_to_login(self):
+        self.assertEqual(self.client.get(self.edit_url(self.item.pk)).status_code, 302)
+
+    def test_owner_cannot_edit_another_restaurants_dish(self):
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.get(self.edit_url(self.other_item.pk)).status_code, 404)
+        r = self.client.post(self.edit_url(self.other_item.pk), self.form_data(name="Hacked"))
+        self.assertEqual(r.status_code, 404)
+        self.other_item.refresh_from_db()
+        self.assertEqual(self.other_item.name, "Stew")
+
+    def test_owner_cannot_open_another_restaurants_pages(self):
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.get(self.edit_url(self.other_item.pk, "b")).status_code, 403)
+        self.assertEqual(self.client.get(self.add_url("b")).status_code, 403)
+
+    # Editing
+
+    def test_edit_saves_all_fields(self):
+        self.client.force_login(self.owner)
+        r = self.client.post(self.edit_url(self.item.pk), self.form_data(
+            name="Lentil Soup", category=self.drinks.pk, price="5.25", description="Warm",
+            name_ar="شوربة عدس", description_ar="ساخنة", available="",
+        ))
+        self.assertRedirects(r, self.menu_page() + f"#item-{self.item.pk}", fetch_redirect_response=False)
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.name, "Lentil Soup")
+        self.assertEqual(self.item.category, self.drinks)
+        self.assertEqual(self.item.price, Decimal("5.25"))
+        self.assertEqual(self.item.description, "Warm")
+        self.assertEqual(self.item.name_ar, "شوربة عدس")
+        self.assertEqual(self.item.description_ar, "ساخنة")
+        self.assertFalse(self.item.available)
+
+    def test_cannot_move_dish_into_another_restaurants_category(self):
+        self.client.force_login(self.owner)
+        r = self.client.post(self.edit_url(self.item.pk), self.form_data(category=self.other_cat.pk))
+        self.assertEqual(r.status_code, 200)  # form shown again with an error
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.category, self.mains)
+
+    def test_category_choices_are_only_this_restaurants(self):
+        self.client.force_login(self.owner)
+        r = self.client.get(self.edit_url(self.item.pk))
+        self.assertContains(r, "Drinks")
+        self.assertNotContains(r, "B mains")
+
+    def test_negative_or_missing_price_is_refused(self):
+        self.client.force_login(self.owner)
+        r = self.client.post(self.edit_url(self.item.pk), self.form_data(price="-1"))
+        self.assertContains(r, "can&#x27;t be below zero")
+        r = self.client.post(self.edit_url(self.item.pk), self.form_data(price="", name=""))
+        self.assertContains(r, "Please fix the items marked in red")
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.price, Decimal("4.00"))
+        self.assertEqual(self.item.name, "Soup")
+
+    # Photos
+
+    def test_upload_photo_then_replace_then_remove(self):
+        self.client.force_login(self.owner)
+        self.client.post(self.edit_url(self.item.pk), self.form_data(photo=png_upload("one.png")))
+        self.item.refresh_from_db()
+        first = self.item.photo.name
+        self.assertTrue(first)
+        storage = self.item.photo.storage
+
+        self.client.post(self.edit_url(self.item.pk), self.form_data(photo=png_upload("two.png")))
+        self.item.refresh_from_db()
+        self.assertTrue(self.item.photo)
+        self.assertNotEqual(self.item.photo.name, first)
+        self.assertFalse(storage.exists(first))  # old file cleaned up
+
+        second = self.item.photo.name
+        self.client.post(self.edit_url(self.item.pk), self.form_data(remove_photo="on"))
+        self.item.refresh_from_db()
+        self.assertFalse(self.item.photo)
+        self.assertFalse(storage.exists(second))
+
+    def test_saving_without_new_photo_keeps_photo(self):
+        self.client.force_login(self.owner)
+        self.client.post(self.edit_url(self.item.pk), self.form_data(photo=png_upload()))
+        self.item.refresh_from_db()
+        photo = self.item.photo.name
+        self.client.post(self.edit_url(self.item.pk), self.form_data(name="Better Soup"))
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.photo.name, photo)
+        self.assertTrue(self.item.photo.storage.exists(photo))
+
+    def test_non_image_photo_is_refused(self):
+        self.client.force_login(self.owner)
+        bad = SimpleUploadedFile("dish.png", b"not an image", content_type="image/png")
+        r = self.client.post(self.edit_url(self.item.pk), self.form_data(photo=bad, name="Changed"))
+        self.assertEqual(r.status_code, 200)
+        self.item.refresh_from_db()
+        self.assertFalse(self.item.photo)
+        self.assertEqual(self.item.name, "Soup")  # nothing saved when something is wrong
+
+    # Adding
+
+    def test_owner_adds_dish(self):
+        self.client.force_login(self.owner)
+        r = self.client.post(self.add_url(), self.form_data(name="Mint Tea", category=self.drinks.pk, price="2.50"))
+        dish = MenuItem.objects.get(name="Mint Tea")
+        self.assertRedirects(r, self.menu_page() + f"#item-{dish.pk}", fetch_redirect_response=False)
+        self.assertEqual(dish.category, self.drinks)
+        self.assertEqual(dish.price, Decimal("2.50"))
+        self.assertTrue(dish.available)
+
+    def test_add_link_preselects_category(self):
+        self.client.force_login(self.owner)
+        r = self.client.get(self.add_url() + f"?category={self.drinks.pk}")
+        self.assertEqual(r.context["form"].initial.get("category"), self.drinks.pk)
+
+    def test_add_with_no_categories_sends_owner_back(self):
+        MenuCategory.objects.filter(restaurant=self.a).delete()
+        self.client.force_login(self.owner)
+        r = self.client.get(self.add_url())
+        self.assertRedirects(r, self.menu_page(), fetch_redirect_response=False)
+
+    def test_new_dish_shows_on_customer_menu(self):
+        self.client.force_login(self.owner)
+        self.client.post(self.add_url(), self.form_data(name="Mint Tea", category=self.drinks.pk))
+        self.client.logout()
+        self.assertContains(self.client.get("/menu/a/"), "Mint Tea")
+
+
 class SuperuserLoginTests(TestCase):
     """A superuser logging in lands on orders, not the Django admin."""
 

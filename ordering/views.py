@@ -14,7 +14,7 @@ from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import render, get_object_or_404, redirect
 from django.views.decorators.http import require_http_methods
 
-from .forms import CheckoutForm, FindOrderForm
+from .forms import CheckoutForm, DishForm, FindOrderForm
 from . import menu_import, pickup_slots
 from .language import customer_language
 from .models import Restaurant, MenuItem, Order, OrderItem, MenuImport, SCHEDULE_WINDOW_MINUTES
@@ -214,13 +214,19 @@ def staff_required(view):
         return view(request, subdomain, *args, **kwargs)
     return wrapper
 
+def is_owner(user):
+    """Owners are staff accounts with "Staff status" ticked in the admin (is_staff).
+    Kitchen staff have a StaffProfile but no Staff status."""
+    return user.is_authenticated and (user.is_staff or user.is_superuser)
+
+
 def owner_required(view):
     checked = staff_required(view)
 
     @wraps(view)
     def wrapper(request, subdomain, *args, **kwargs):
         user = request.user
-        if user.is_authenticated and not (user.is_staff or user.is_superuser):
+        if user.is_authenticated and not is_owner(user):
             raise PermissionDenied
         return checked(request, subdomain, *args, **kwargs)
     return wrapper
@@ -840,7 +846,63 @@ def menu_availability(request, subdomain):
     return render(request, "ordering/menu_availability.html", {
         "restaurant": restaurant,
         "sections": sections,
+        "is_owner": is_owner(request.user),
+        "has_categories": restaurant.categories.exists(),
     })
+
+
+def save_dish_form(request, restaurant, item):
+    """Shared by "Add dish" and "Edit dish". Returns a redirect when saved, else the page."""
+    old_photo = item.photo.name if item.pk and item.photo else ""
+    # Read these before the form runs: a form with errors still copies the typed values onto item.
+    saved_name = item.name
+    saved_photo_url = item.photo.url if old_photo else ""
+    if request.method == "POST":
+        form = DishForm(request.POST, request.FILES, instance=item, restaurant=restaurant)
+        if form.is_valid():
+            dish = form.save(commit=False)
+            new_upload = "photo" in request.FILES
+            if form.cleaned_data.get("remove_photo") and not new_upload:
+                dish.photo = None
+            dish.save()
+            # Delete the old photo file only after the new one is safely saved.
+            if old_photo and (new_upload or not dish.photo):
+                dish.photo.storage.delete(old_photo)
+            messages.success(request, f"Saved {dish.name}.")
+            back = reverse("menu_availability", kwargs={"subdomain": restaurant.subdomain})
+            return redirect(f"{back}#item-{dish.pk}")
+    else:
+        form = DishForm(instance=item, restaurant=restaurant)
+    return render(request, "ordering/dish_form.html", {
+        "restaurant": restaurant,
+        "form": form,
+        "item_pk": item.pk,
+        "saved_name": saved_name,
+        "saved_photo_url": saved_photo_url,
+        "is_new": item.pk is None,
+    })
+
+
+@never_cache
+@owner_required
+def dish_add(request, subdomain):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    if not restaurant.categories.exists():
+        messages.error(request, "Add a category first (for example Mains or Drinks), then add dishes to it.")
+        return redirect("menu_availability", subdomain=subdomain)
+    item = MenuItem()
+    category_id = request.GET.get("category")
+    if category_id and category_id.isdigit():
+        item.category = restaurant.categories.filter(pk=category_id).first()
+    return save_dish_form(request, restaurant, item)
+
+
+@never_cache
+@owner_required
+def dish_edit(request, subdomain, pk):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    item = get_object_or_404(MenuItem, pk=pk, category__restaurant=restaurant)
+    return save_dish_form(request, restaurant, item)
 
 
 @staff_required
