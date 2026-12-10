@@ -236,8 +236,15 @@ class StaffProfile(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="staff_profile")
     restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="staff")
 
+    # Owners manage the menu and settings on the staff pages; kitchen staff run orders and sold out.
+    # Neither gets the Django admin: that needs "Staff status", which only the platform operator has.
+    KITCHEN = "kitchen"
+    OWNER = "owner"
+    ROLE_CHOICES = [(KITCHEN, "Kitchen staff"), (OWNER, "Owner")]
+    role = models.CharField(max_length=10, choices=ROLE_CHOICES, default=KITCHEN, help_text='Owner: edits the menu and settings. Kitchen staff: orders and sold out only. Leave "Staff status" unticked for both; it opens this admin.')
+
     def __str__(self):
-        return f"{self.user} at {self.restaurant}"
+        return f"{self.user} at {self.restaurant} ({self.get_role_display()})"
 
 class MenuImport(models.Model):
     STATUS_CHOICES = [("draft", "Draft"), ("applied", "Applied")]

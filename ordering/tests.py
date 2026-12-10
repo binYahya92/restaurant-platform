@@ -125,7 +125,7 @@ class OwnerAdminTests(TestCase):
         self.item_b = MenuItem.objects.create(category=self.cat_b, name="Dish B", price="6.00")
         self.owner = User.objects.create_user("owner_a", password="pw12345!", is_staff=True)
         self.owner.groups.add(Group.objects.get(name="Restaurant owner"))
-        StaffProfile.objects.create(user=self.owner, restaurant=self.a)
+        StaffProfile.objects.create(user=self.owner, restaurant=self.a, role="owner")
         self.client.force_login(self.owner)
 
     def test_item_list_shows_only_own_items(self):
@@ -304,12 +304,12 @@ class ImportFlowTests(TestCase):
         User = get_user_model()
         self.a = Restaurant.objects.create(name="A", subdomain="a")
         self.b = Restaurant.objects.create(name="B", subdomain="b")
-        self.owner = User.objects.create_user("owner_a", password="pw12345!", is_staff=True)
-        StaffProfile.objects.create(user=self.owner, restaurant=self.a)
+        self.owner = User.objects.create_user("owner_a", password="pw12345!")
+        StaffProfile.objects.create(user=self.owner, restaurant=self.a, role="owner")
         self.kitchen = User.objects.create_user("kitchen_a", password="pw12345!")
         StaffProfile.objects.create(user=self.kitchen, restaurant=self.a)
-        self.other_owner = User.objects.create_user("owner_b", password="pw12345!", is_staff=True)
-        StaffProfile.objects.create(user=self.other_owner, restaurant=self.b)
+        self.other_owner = User.objects.create_user("owner_b", password="pw12345!")
+        StaffProfile.objects.create(user=self.other_owner, restaurant=self.b, role="owner")
 
     def upload_url(self, sub="a"):
         return reverse("import_upload", kwargs={"subdomain": sub})
@@ -398,8 +398,8 @@ class DishPhotoTests(TestCase):
         User = get_user_model()
         self.a = Restaurant.objects.create(name="A", subdomain="a")
         self.b = Restaurant.objects.create(name="B", subdomain="b")
-        self.owner = User.objects.create_user("owner_a", password="pw12345!", is_staff=True)
-        StaffProfile.objects.create(user=self.owner, restaurant=self.a)
+        self.owner = User.objects.create_user("owner_a", password="pw12345!")
+        StaffProfile.objects.create(user=self.owner, restaurant=self.a, role="owner")
         self.kitchen = User.objects.create_user("kitchen_a", password="pw12345!")
         StaffProfile.objects.create(user=self.kitchen, restaurant=self.a)
         self.item = MenuItem.objects.create(
@@ -2198,8 +2198,8 @@ class ArabicImportTests(TestCase):
     def setUp(self):
         User = get_user_model()
         self.a = Restaurant.objects.create(arabic_enabled=True, name="A", subdomain="a")
-        self.owner = User.objects.create_user("owner_a", password="pw12345!", is_staff=True)
-        StaffProfile.objects.create(user=self.owner, restaurant=self.a)
+        self.owner = User.objects.create_user("owner_a", password="pw12345!")
+        StaffProfile.objects.create(user=self.owner, restaurant=self.a, role="owner")
         self.client.force_login(self.owner)
 
     def upload(self, text):
@@ -2368,8 +2368,8 @@ class OwnerDishEditTests(TestCase):
         self.other_cat = MenuCategory.objects.create(restaurant=self.b, name="B mains")
         self.item = MenuItem.objects.create(category=self.mains, name="Soup", price="4.00")
         self.other_item = MenuItem.objects.create(category=self.other_cat, name="Stew", price="6.00")
-        self.owner = User.objects.create_user("owner_a", password="pw12345!", is_staff=True)
-        StaffProfile.objects.create(user=self.owner, restaurant=self.a)
+        self.owner = User.objects.create_user("owner_a", password="pw12345!")
+        StaffProfile.objects.create(user=self.owner, restaurant=self.a, role="owner")
         self.kitchen = User.objects.create_user("kitchen_a", password="pw12345!")
         StaffProfile.objects.create(user=self.kitchen, restaurant=self.a)
 
@@ -2586,7 +2586,7 @@ class ArabicSwitchTests(TestCase):
         self.item = MenuItem.objects.create(category=cat, name="Soup", name_ar="شوربة", price=Decimal("4.00"))
         self.owner = User.objects.create_user("owner", password="pw12345!", is_staff=True)
         self.owner.groups.add(Group.objects.get(name="Restaurant owner"))
-        StaffProfile.objects.create(user=self.owner, restaurant=self.r)
+        StaffProfile.objects.create(user=self.owner, restaurant=self.r, role="owner")
         self.boss = User.objects.create_superuser("boss", password="pw12345!")
 
     def test_new_restaurants_start_without_arabic(self):
@@ -2707,8 +2707,8 @@ class OwnerCategoryTests(TestCase):
         self.sweets = MenuCategory.objects.create(restaurant=self.a, name="Sweets")
         self.other = MenuCategory.objects.create(restaurant=self.b, name="B mains")
         MenuItem.objects.create(category=self.mains, name="Soup", price="4.00")
-        self.owner = User.objects.create_user("owner_a", password="pw12345!", is_staff=True)
-        StaffProfile.objects.create(user=self.owner, restaurant=self.a)
+        self.owner = User.objects.create_user("owner_a", password="pw12345!")
+        StaffProfile.objects.create(user=self.owner, restaurant=self.a, role="owner")
         self.kitchen = User.objects.create_user("kitchen_a", password="pw12345!")
         StaffProfile.objects.create(user=self.kitchen, restaurant=self.a)
 
@@ -2849,8 +2849,8 @@ class OwnerSettingsTests(TestCase):
         User = get_user_model()
         self.a = Restaurant.objects.create(arabic_enabled=True, name="A", subdomain="a", tagline="Old line")
         self.b = Restaurant.objects.create(arabic_enabled=True, name="B", subdomain="b")
-        self.owner = User.objects.create_user("owner_a", password="pw12345!", is_staff=True)
-        StaffProfile.objects.create(user=self.owner, restaurant=self.a)
+        self.owner = User.objects.create_user("owner_a", password="pw12345!")
+        StaffProfile.objects.create(user=self.owner, restaurant=self.a, role="owner")
         self.kitchen = User.objects.create_user("kitchen_a", password="pw12345!")
         StaffProfile.objects.create(user=self.kitchen, restaurant=self.a)
 
@@ -2940,8 +2940,8 @@ class OwnerSettingsPicturesTests(TestCase):
         self.addCleanup(override.disable)
         User = get_user_model()
         self.a = Restaurant.objects.create(name="A", subdomain="a")
-        self.owner = User.objects.create_user("owner_a", password="pw12345!", is_staff=True)
-        StaffProfile.objects.create(user=self.owner, restaurant=self.a)
+        self.owner = User.objects.create_user("owner_a", password="pw12345!")
+        StaffProfile.objects.create(user=self.owner, restaurant=self.a, role="owner")
         self.client.force_login(self.owner)
         self.url = reverse("restaurant_settings", kwargs={"subdomain": "a"})
 
@@ -3025,8 +3025,8 @@ class HideDishTests(TestCase):
         self.stew = MenuItem.objects.create(category=cat, name="Lamb Stew", price="9.00")
         self.other = MenuItem.objects.create(
             category=MenuCategory.objects.create(restaurant=self.b, name="Mains"), name="Other", price="1.00")
-        self.owner = User.objects.create_user("owner_a", password="pw12345!", is_staff=True)
-        StaffProfile.objects.create(user=self.owner, restaurant=self.a)
+        self.owner = User.objects.create_user("owner_a", password="pw12345!")
+        StaffProfile.objects.create(user=self.owner, restaurant=self.a, role="owner")
         self.kitchen = User.objects.create_user("kitchen_a", password="pw12345!")
         StaffProfile.objects.create(user=self.kitchen, restaurant=self.a)
 
@@ -3111,3 +3111,77 @@ class HideDishTests(TestCase):
                                          "price": "4.50", "available": True}], False)
         self.soup.refresh_from_db()
         self.assertFalse(self.soup.hidden)
+
+
+# ---- Owners use the Owner role, not "Staff status", so they can't open the Django admin ----
+
+class OwnerRoleTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.a = Restaurant.objects.create(name="A", subdomain="a")
+        MenuItem.objects.create(category=MenuCategory.objects.create(restaurant=self.a, name="Mains"),
+                                name="Soup", price="4.00")
+        self.owner = User.objects.create_user("owner_a", password="pw12345!")
+        StaffProfile.objects.create(user=self.owner, restaurant=self.a, role="owner")
+        self.kitchen = User.objects.create_user("kitchen_a", password="pw12345!")
+        StaffProfile.objects.create(user=self.kitchen, restaurant=self.a)
+        self.boss = User.objects.create_superuser("boss", password="pw12345!")
+
+    def test_new_profiles_are_kitchen_staff(self):
+        self.assertEqual(self.kitchen.staff_profile.role, "kitchen")
+
+    def test_owner_cannot_open_django_admin(self):
+        self.client.force_login(self.owner)
+        r = self.client.get("/admin/")
+        self.assertEqual(r.status_code, 302)
+        self.assertIn("/admin/login/", r["Location"])
+        r = self.client.get(reverse("admin:ordering_menuitem_changelist"))
+        self.assertEqual(r.status_code, 302)
+
+    def test_owner_still_uses_owner_pages(self):
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.get(reverse("restaurant_settings", kwargs={"subdomain": "a"})).status_code, 200)
+        self.assertEqual(self.client.get(reverse("dish_add", kwargs={"subdomain": "a"})).status_code, 200)
+        self.assertEqual(self.client.get(reverse("import_upload", kwargs={"subdomain": "a"})).status_code, 200)
+        r = self.client.get(reverse("restaurant_orders", kwargs={"subdomain": "a"}))
+        self.assertContains(r, "Manage")
+        self.assertContains(r, reverse("import_upload", kwargs={"subdomain": "a"}))
+
+    def test_kitchen_staff_get_no_owner_pages(self):
+        self.client.force_login(self.kitchen)
+        self.assertEqual(self.client.get(reverse("restaurant_settings", kwargs={"subdomain": "a"})).status_code, 403)
+        r = self.client.get(reverse("restaurant_orders", kwargs={"subdomain": "a"}))
+        self.assertNotContains(r, reverse("import_upload", kwargs={"subdomain": "a"}))
+
+    def test_staff_status_alone_does_not_make_an_owner(self):
+        self.kitchen.is_staff = True
+        self.kitchen.save()
+        self.client.force_login(self.kitchen)
+        self.assertEqual(self.client.get(reverse("restaurant_settings", kwargs={"subdomain": "a"})).status_code, 403)
+
+    def test_superuser_keeps_admin_and_owner_pages(self):
+        self.client.force_login(self.boss)
+        self.assertEqual(self.client.get("/admin/").status_code, 200)
+        self.assertEqual(self.client.get(reverse("restaurant_settings", kwargs={"subdomain": "a"})).status_code, 200)
+
+    def test_migration_turns_staff_status_owners_into_owner_role(self):
+        import importlib
+        from django.apps import apps
+        migration = importlib.import_module("ordering.migrations.0018_staffprofile_role")
+        User = get_user_model()
+        old_owner = User.objects.create_user("old_owner", password="pw12345!", is_staff=True)
+        StaffProfile.objects.create(user=old_owner, restaurant=self.a)
+        self.boss.is_staff = True
+        self.boss.save()
+        StaffProfile.objects.create(user=self.boss, restaurant=self.a)
+
+        migration.owners_from_staff_status(apps, None)
+
+        old_owner.refresh_from_db()
+        self.assertFalse(old_owner.is_staff)
+        self.assertEqual(old_owner.staff_profile.role, "owner")
+        self.kitchen.refresh_from_db()
+        self.assertEqual(self.kitchen.staff_profile.role, "kitchen")
+        self.boss.refresh_from_db()
+        self.assertTrue(self.boss.is_staff)  # superusers untouched
+        self.assertEqual(self.boss.staff_profile.role, "kitchen")

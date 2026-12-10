@@ -106,7 +106,7 @@
     <nav class="nav" aria-label="Pages">
       <a class="navlink" href="{% url 'order_history' subdomain=restaurant.subdomain %}">Order history</a>
       <a class="navlink" href="{% url 'menu_availability' subdomain=restaurant.subdomain %}">Menu</a>
-      {% if user.is_staff %}
+      {% if is_owner %}
         <details class="manage" id="manage">
           <summary>Manage &#9662;</summary>
           <div class="menu">
