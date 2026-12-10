@@ -863,17 +863,33 @@ def menu_availability(request, subdomain):
 @owner_required
 def restaurant_settings(request, subdomain):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    pictures = ("logo", "cover_image")
+    # Read these before the form runs: a form with errors still copies typed values onto restaurant.
+    old_files = {f: getattr(restaurant, f).name or "" for f in pictures}
+    current_urls = {f: getattr(restaurant, f).url if old_files[f] else "" for f in pictures}
     if request.method == "POST":
-        form = RestaurantSettingsForm(request.POST, instance=restaurant)
+        form = RestaurantSettingsForm(request.POST, request.FILES, instance=restaurant)
         if form.is_valid():
-            form.save()
+            restaurant = form.save(commit=False)
+            for f in pictures:
+                if form.cleaned_data.get(f"remove_{f}") and f not in request.FILES:
+                    setattr(restaurant, f, None)
+            restaurant.save()
+            # Delete replaced or removed files only after the new ones are safely saved.
+            for f in pictures:
+                if old_files[f] and getattr(restaurant, f).name != old_files[f]:
+                    getattr(restaurant, f).storage.delete(old_files[f])
             messages.success(request, "Settings saved.")
             return redirect("menu_availability", subdomain=subdomain)
+        # A form with errors still copied the typed values onto restaurant; show the saved name and colour.
+        restaurant = Restaurant.objects.get(pk=restaurant.pk)
     else:
         form = RestaurantSettingsForm(instance=restaurant)
     return render(request, "ordering/restaurant_settings.html", {
         "restaurant": restaurant,
         "form": form,
+        "logo_url": current_urls["logo"],
+        "cover_url": current_urls["cover_image"],
     })
 
 

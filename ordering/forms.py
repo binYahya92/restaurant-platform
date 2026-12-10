@@ -1,3 +1,5 @@
+import re
+
 from django import forms
 from django.utils.translation import gettext as _, gettext_lazy
 
@@ -195,8 +197,14 @@ class RestaurantSettingsForm(forms.ModelForm):
 
     class Meta:
         model = Restaurant
-        fields = ["opens_at", "closes_at", "tagline", "tagline_ar", "default_language"]
+        fields = ["name", "phone", "theme_color", "logo", "cover_image",
+                  "opens_at", "closes_at", "tagline", "tagline_ar", "default_language"]
         labels = {
+            "name": "Restaurant name",
+            "phone": "Phone number",
+            "theme_color": "Main colour",
+            "logo": "Logo",
+            "cover_image": "Cover photo",
             "opens_at": "Opens at",
             "closes_at": "Closes at",
             "tagline": "Tagline",
@@ -204,6 +212,11 @@ class RestaurantSettingsForm(forms.ModelForm):
             "default_language": "Language customers see first",
         }
         help_texts = {
+            "name": "",
+            "phone": "Shown to customers on their order page, so they can call you.",
+            "theme_color": "Used for buttons and headers on your pages.",
+            "logo": "",
+            "cover_image": "",
             "opens_at": "",
             "closes_at": "Earlier than the opening time means after midnight, for example 5:00 PM to 2:00 AM. "
                          "The same time for both means open 24 hours.",
@@ -216,7 +229,39 @@ class RestaurantSettingsForm(forms.ModelForm):
             "closes_at": forms.TimeInput(attrs={"type": "time"}, format="%H:%M"),
             "tagline_ar": forms.TextInput(attrs={"dir": "rtl", "lang": "ar"}),
             "default_language": forms.RadioSelect,
+            "phone": forms.TextInput(attrs={"type": "tel", "inputmode": "tel", "autocomplete": "tel"}),
+            "theme_color": forms.TextInput(attrs={"type": "color"}),
+            # Plain file boxes. The page shows the current picture and a remove tick box itself.
+            "logo": forms.FileInput(attrs={"accept": "image/jpeg,image/png,image/webp"}),
+            "cover_image": forms.FileInput(attrs={"accept": "image/jpeg,image/png,image/webp"}),
         }
+
+    remove_logo = forms.BooleanField(required=False, label="Remove the logo")
+    remove_cover_image = forms.BooleanField(required=False, label="Remove the cover photo")
+
+    def clean_theme_color(self):
+        # The colour goes straight into the page's CSS, so only allow a real #rrggbb value.
+        value = (self.cleaned_data.get("theme_color") or "").strip()
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
+            raise forms.ValidationError("Please pick a colour.")
+        return value.lower()
+
+    def _clean_picture(self, field):
+        picture = self.cleaned_data.get(field)
+        if not picture or picture == self.initial.get(field):
+            return picture  # no new upload: keep the current picture
+        if picture.size > MAX_DISH_PHOTO_BYTES:
+            raise forms.ValidationError("That picture is larger than 10 MB.")
+        from .views import valid_dish_photo
+        if not valid_dish_photo(picture):
+            raise forms.ValidationError("We couldn't use that file. Please choose a JPG, PNG or WebP picture.")
+        return picture
+
+    def clean_logo(self):
+        return self._clean_picture("logo")
+
+    def clean_cover_image(self):
+        return self._clean_picture("cover_image")
 
     def __init__(self, *args, **kwargs):
         kwargs.setdefault("label_suffix", "")
