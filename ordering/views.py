@@ -820,7 +820,12 @@ def staff_home(request):
     if profile:
         return redirect("restaurant_orders", subdomain=profile.restaurant.subdomain)
     if request.user.is_superuser:
-        return redirect("/admin/")
+        # A superuser isn't tied to one restaurant. With one restaurant, go straight
+        # to its orders; with several, let them pick (the admin is linked from there).
+        restaurants = list(Restaurant.objects.order_by("name"))
+        if len(restaurants) == 1:
+            return redirect("restaurant_orders", subdomain=restaurants[0].subdomain)
+        return render(request, "ordering/pick_restaurant.html", {"restaurants": restaurants})
     raise PermissionDenied
 
 @never_cache
