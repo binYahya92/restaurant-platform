@@ -1,0 +1,131 @@
+# Arabic translations for the customer pages.
+# Regenerate with: python manage.py makemessages -l ar --no-location
+# Compile with:    python manage.py compilemessages
+msgid ""
+msgstr ""
+"Project-Id-Version: restaurant-platform\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-09 23:29-0500\n"
+"Language-Team: Arabic\n"
+"Language: ar\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5;\n"
+
+msgid "We aren't taking orders right now. Please check back later."
+msgstr "لا نستقبل الطلبات حاليًا. يرجى المحاولة لاحقًا."
+
+msgid ""
+"Online orders are paused for a little while. You can still schedule a pickup"
+" for later. The restaurant will review your order when they're back."
+msgstr ""
+"تم إيقاف الطلبات عبر الإنترنت مؤقتًا. لا يزال بإمكانك تحديد موعد استلام "
+"لاحق، وسيراجع المطعم طلبك عند استئناف العمل."
+
+#, python-format
+msgid ""
+"We've stopped taking orders for right now (last orders are %(minutes)s "
+"minutes before closing). You can still schedule a pickup for later. We'll "
+"review your order when we open."
+msgstr ""
+"توقفنا عن استقبال الطلبات حاليًا (آخر موعد للطلبات قبل الإغلاق بـ "
+"%(minutes)s دقيقة). لا يزال بإمكانك تحديد موعد استلام لاحق، وسنراجع طلبك عند"
+" فتح المطعم."
+
+msgid ""
+"We're closed right now. You can still schedule a pickup for later. We'll "
+"review your order when we open."
+msgstr ""
+"المطعم مغلق الآن. لا يزال بإمكانك تحديد موعد استلام لاحق، وسنراجع طلبك عند "
+"فتح المطعم."
+
+msgid "Orders"
+msgstr "الطلبات"
+
+msgid "Open now"
+msgstr "مفتوح الآن"
+
+msgid "Orders paused"
+msgstr "الطلبات متوقفة مؤقتًا"
+
+msgid "Closed"
+msgstr "مغلق"
+
+#, python-format
+msgid "Order #%(number)s"
+msgstr "طلب رقم %(number)s"
+
+msgid "View status →"
+msgstr "عرض الحالة ←"
+
+msgid "Already ordered? Find my order"
+msgstr "طلبت من قبل؟ ابحث عن طلبي"
+
+msgid "My past orders"
+msgstr "طلباتي السابقة"
+
+msgid "View cart"
+msgstr "عرض السلة"
+
+#, python-brace-format
+msgid "Add {name}"
+msgstr "إضافة {name}"
+
+#, python-brace-format
+msgid "Add one {name}"
+msgstr "إضافة واحد من {name}"
+
+#, python-brace-format
+msgid "Remove one {name}"
+msgstr "إزالة واحد من {name}"
+
+msgid "Order received"
+msgstr "تم استلام الطلب"
+
+msgid "Waiting for the restaurant to accept your order."
+msgstr "بانتظار قبول المطعم لطلبك."
+
+msgid "Accepted"
+msgstr "تم القبول"
+
+msgid "The restaurant is preparing your order."
+msgstr "المطعم يحضّر طلبك الآن."
+
+msgid "Ready for pickup!"
+msgstr "جاهز للاستلام!"
+
+msgid "Pay at the counter when you collect it."
+msgstr "ادفع عند المحاسب عند الاستلام."
+
+msgid "Collected"
+msgstr "تم الاستلام"
+
+msgid "Thanks! Enjoy your meal."
+msgstr "شكرًا لك! بالهناء والشفاء."
+
+msgid "Sorry, the restaurant couldn't accept this order"
+msgstr "عذرًا، لم يتمكن المطعم من قبول هذا الطلب"
+
+msgid "You have not been charged."
+msgstr "لم يتم خصم أي مبلغ منك."
+
+msgid "Order not collected"
+msgstr "لم يتم استلام الطلب"
+
+msgid ""
+"This order was not picked up, so the restaurant closed it. Please call them "
+"if this is a mistake."
+msgstr ""
+"لم يتم استلام هذا الطلب، لذلك أغلقه المطعم. يرجى الاتصال بالمطعم إذا كان "
+"هناك خطأ."
+
+#, python-format
+msgid "%(count)s item"
+msgid_plural "%(count)s items"
+msgstr[0] "%(count)s صنف"
+msgstr[1] "صنف واحد"
+msgstr[2] "صنفان"
+msgstr[3] "%(count)s أصناف"
+msgstr[4] "%(count)s صنفًا"
+msgstr[5] "%(count)s صنف"

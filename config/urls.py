@@ -24,6 +24,8 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("login/", auth_views.LoginView.as_view(template_name="ordering/login.html"), name="login"),
     path("logout/", auth_views.LogoutView.as_view(next_page="login"), name="logout"),
+    # Django's built-in language switch: the English / العربية button posts here.
+    path("i18n/", include("django.conf.urls.i18n")),
     path("", include("ordering.urls")),
 ]
 

@@ -15,6 +15,7 @@ from django.views.decorators.http import require_http_methods
 
 from .forms import CheckoutForm, FindOrderForm
 from . import menu_import, pickup_slots
+from .language import customer_language
 from .models import Restaurant, MenuItem, Order, OrderItem, MenuImport, SCHEDULE_WINDOW_MINUTES
 
 from datetime import date, datetime, time, timedelta
@@ -23,6 +24,7 @@ from django.core.cache import cache
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from functools import wraps
+from django.utils.translation import gettext as _, gettext_lazy, ngettext
 
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied
@@ -47,13 +49,15 @@ def add_tax(restaurant, subtotal):
 
 ORDER_TOKEN_SALT = "order-status"
 
+# gettext_lazy waits until the text is shown, then translates it into
+# the language of that page. Plain gettext would translate once, at server start.
 STATUS_MESSAGES = {
-    "pending": ("Order received", "Waiting for the restaurant to accept your order."),
-    "confirmed": ("Accepted", "The restaurant is preparing your order."),
-    "ready": ("Ready for pickup!", "Pay at the counter when you collect it."),
-    "collected": ("Collected", "Thanks! Enjoy your meal."),
-    "cancelled": ("Sorry, the restaurant couldn't accept this order", "You have not been charged."),
-    "no_show": ("Order not collected", "This order was not picked up, so the restaurant closed it. Please call them if this is a mistake."),
+    "pending": (gettext_lazy("Order received"), gettext_lazy("Waiting for the restaurant to accept your order.")),
+    "confirmed": (gettext_lazy("Accepted"), gettext_lazy("The restaurant is preparing your order.")),
+    "ready": (gettext_lazy("Ready for pickup!"), gettext_lazy("Pay at the counter when you collect it.")),
+    "collected": (gettext_lazy("Collected"), gettext_lazy("Thanks! Enjoy your meal.")),
+    "cancelled": (gettext_lazy("Sorry, the restaurant couldn't accept this order"), gettext_lazy("You have not been charged.")),
+    "no_show": (gettext_lazy("Order not collected"), gettext_lazy("This order was not picked up, so the restaurant closed it. Please call them if this is a mistake.")),
 }
 
 FINISHED_STATUSES = ("collected", "cancelled", "no_show")
@@ -132,8 +136,8 @@ def order_status_payload(order):
             ready_note = "Ready at about " + clock(order.ready_at)
     return {
         "status": order.status,
-        "title": title,
-        "message": message,
+        "title": str(title),
+        "message": str(message),
         "reason": reason,
         "can_cancel": order.status == "pending",
         "ready_note": ready_note,
@@ -326,7 +330,16 @@ def ordering_context(restaurant):
         "ordering_notice": pickup_slots.ordering_notice(restaurant, now),
     }
 
+def cart_summary(count, total):
+    """ "3 items · $12.50" in the customer's language (Arabic has six plural forms)."""
+    items = ngettext("%(count)s item", "%(count)s items", count) % {"count": count}
+    # The price is wrapped in invisible "left-to-right" marks (LRI ... PDI). Without them,
+    # an Arabic browser shows "$18.50" as "18.50$" after Arabic words.
+    return f"{items} · \u2066${total:.2f}\u2069"
+
+
 @never_cache
+@customer_language
 def menu(request, subdomain):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     lines, total = cart_items_for_restaurant(request, restaurant)
@@ -345,6 +358,7 @@ def menu(request, subdomain):
         "sections": sections,
         "cart_count": sum(qty.values()),
         "cart_total": total,
+        "cart_summary": cart_summary(sum(qty.values()), total),
         "my_orders": active_orders_for_session(request, restaurant),
         "has_past_orders": past_orders_for_session(request, restaurant).exists(),
         "show_staff_link": user_can_manage(request.user, restaurant),
@@ -674,6 +688,7 @@ def set_ordering_status(request, subdomain):
     return JsonResponse({"ordering_status": restaurant.ordering_status})
 
 @require_http_methods(["POST"])
+@customer_language
 def cart_set(request, subdomain):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     if not pickup_slots.can_take_orders(restaurant):
@@ -696,10 +711,12 @@ def cart_set(request, subdomain):
     save_cart_for_restaurant(request, subdomain, cart)
 
     lines, total = cart_items_for_restaurant(request, restaurant)
+    count = sum(line["quantity"] for line in lines)
     return JsonResponse({
         "quantity": quantity,
-        "count": sum(line["quantity"] for line in lines),
+        "count": count,
         "total": f"{total:.2f}",
+        "summary": cart_summary(count, total),
     })
 
 @never_cache

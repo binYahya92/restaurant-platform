@@ -46,6 +46,15 @@ class Restaurant(models.Model):
     ]
     ordering_status = models.CharField(max_length=10, choices=ORDERING_CHOICES, default="open")
 
+    # The language a customer sees on their first visit. They can switch with the
+    # English / العربية button, and their choice is remembered in a cookie.
+    default_language = models.CharField(
+        max_length=5,
+        choices=settings.LANGUAGES,
+        default="en",
+        help_text="The language customers see first. They can switch on the menu page.",
+    )
+
     # Opening hours, used for the pickup times customers can pick at checkout.
     # If closes_at is earlier than opens_at, the restaurant closes after midnight
     # (for example 5:00 PM to 2:00 AM). The same time for both means open 24 hours.

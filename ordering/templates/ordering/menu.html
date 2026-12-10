@@ -1,16 +1,16 @@
-<!DOCTYPE html>
-<html lang="en">
+{% load i18n %}<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}" dir="{{ LANGUAGE_BIDI|yesno:'rtl,ltr' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ restaurant.name }}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700{% if LANGUAGE_BIDI %}&family=IBM+Plex+Sans+Arabic:wght@400;500;700{% endif %}&display=swap" rel="stylesheet">
   <style>
     :root { --accent: {{ restaurant.theme_color }}; --ink: #16211c; --muted: #4f5d56; --line: #dde4df; --bg: #f6f8f6; }
     * { box-sizing: border-box; }
-    body { margin: 0; background: var(--bg); color: var(--ink); font-family: 'DM Sans', system-ui, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: 'DM Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif; }
     .page { max-width: 560px; margin: 0 auto; min-height: 100vh; padding-bottom: 100px; }
     .cover { position: relative; height: 170px; background: var(--accent); }
     .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -36,7 +36,7 @@
     .tabs a.active { color: var(--accent); font-weight: 700; border-bottom-color: var(--accent); }
       :root { --accent: {{ restaurant.theme_color }}; --ink: #16211c; --muted: #4f5d56; --line: #dde4df; --bg: #f6f8f6; --pad: 16px; --ph: 96px; }
     * { box-sizing: border-box; }
-    body { margin: 0; background: var(--bg); color: var(--ink); font-family: 'DM Sans', system-ui, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: 'DM Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif; }
     .page { max-width: 1200px; margin: 0 auto; padding-bottom: 100px; }
     .cover { position: relative; height: 170px; background: var(--accent); }
     .cover img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: inherit; }
@@ -72,6 +72,9 @@
     .qty { min-width: 22px; text-align: center; font-weight: 700; }
     .bar { position: fixed; bottom: 14px; left: 0; right: 0; margin: 0 auto; width: calc(100% - 24px); max-width: 480px; height: 56px; padding: 0 18px; border-radius: 14px; background: var(--accent); color: #fff; text-decoration: none; display: none; align-items: center; justify-content: space-between; font-weight: 700; font-size: 16px; z-index: 10; }
     .bar.show { display: flex; }
+    /* English / العربية button, on the cover opposite the staff "Orders" link */
+    .cover .lang { position: absolute; top: 12px; inset-inline-start: 12px; margin: 0; }
+    .lang button { min-height: 36px; padding: 6px 14px; border: 0; border-radius: 999px; background: rgba(0,0,0,.6); color: #fff; font: inherit; font-size: 14px; cursor: pointer; }
     a:focus-visible, button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
     @media (hover: hover) {
       .circle:hover { filter: brightness(1.12); }
@@ -100,8 +103,9 @@
   <div class="page">
     <div class="cover">
       {% if restaurant.cover_image %}<img src="{{ restaurant.cover_image.url }}" alt="">{% endif %}
+      {% include "ordering/language_switcher.html" %}
       {% if show_staff_link %}
-        <a class="staff" href="{% url 'restaurant_orders' subdomain=restaurant.subdomain %}">Orders</a>
+        <a class="staff" href="{% url 'restaurant_orders' subdomain=restaurant.subdomain %}">{% translate "Orders" %}</a>
       {% endif %}
     </div>
 
@@ -114,11 +118,11 @@
         {% if restaurant.tagline %}<div class="tagline">{{ restaurant.tagline }}</div>{% endif %}
         <div class="chips">
           {% if ordering_mode == "open" %}
-            <span class="chip">Open now</span>
+            <span class="chip">{% translate "Open now" %}</span>
           {% elif ordering_mode == "paused" %}
-            <span class="chip warn">Orders paused</span>
+            <span class="chip warn">{% translate "Orders paused" %}</span>
           {% else %}
-            <span class="chip warn">Closed</span>
+            <span class="chip warn">{% translate "Closed" %}</span>
           {% endif %}
         </div>
       </div>
@@ -130,13 +134,13 @@
     
     {% for o in my_orders %}
       <a class="myorder" href="{% url 'order_status' subdomain=restaurant.subdomain token=o.token %}">
-        <span><strong>Order #{{ o.order.id }}</strong> &middot; {{ o.title }}</span>
-        <span>View status &rarr;</span>
+        <span><strong>{% blocktranslate with number=o.order.id %}Order #{{ number }}{% endblocktranslate %}</strong> &middot; {{ o.title }}</span>
+        <span>{% translate "View status →" %}</span>
       </a>
     {% endfor %}
     <div class="links">
-      <a class="findlink" href="{% url 'find_order' subdomain=restaurant.subdomain %}">Already ordered? Find my order</a>
-      {% if has_past_orders %}<a class="findlink" href="{% url 'past_orders' subdomain=restaurant.subdomain %}">My past orders</a>{% endif %}
+      <a class="findlink" href="{% url 'find_order' subdomain=restaurant.subdomain %}">{% translate "Already ordered? Find my order" %}</a>
+      {% if has_past_orders %}<a class="findlink" href="{% url 'past_orders' subdomain=restaurant.subdomain %}">{% translate "My past orders" %}</a>{% endif %}
     </div>
     
     <nav class="tabs" id="tabs">
@@ -172,11 +176,21 @@
   </div>
 
   <a class="bar{% if cart_count and can_order %} show{% endif %}" id="bar" href="{% url 'cart' subdomain=restaurant.subdomain %}">
-    <span id="bar-summary">{{ cart_count }} item{{ cart_count|pluralize }} &middot; ${{ cart_total|floatformat:2 }}</span>
-    <span>View cart</span>
+    <span id="bar-summary">{{ cart_summary }}</span>
+    <span>{% translate "View cart" %}</span>
   </a>
 
+  {% translate "Add {name}" as t_add %}
+  {% translate "Add one {name}" as t_add_one %}
+  {% translate "Remove one {name}" as t_remove_one %}
   <script>
+    /* Button labels for screen readers, already translated by Django. {name} is the dish. */
+    const TEXT = {
+      add: "{{ t_add|escapejs }}",
+      addOne: "{{ t_add_one|escapejs }}",
+      removeOne: "{{ t_remove_one|escapejs }}",
+    };
+    const label = (text, name) => text.replace("{name}", name);
     const SET_URL = "{% url 'cart_set' subdomain=restaurant.subdomain %}";
     const CSRF = document.querySelector("#csrf [name=csrfmiddlewaretoken]").value;
     const bar = document.getElementById("bar");
@@ -203,15 +217,15 @@
         const n = document.createElement("span");
         n.className = "qty";
         n.textContent = q;
-        ctl.append(makeBtn("circle minus", "\u2212", "-1", "Remove one " + name), n, makeBtn("circle", "+", "1", "Add one " + name));
+        ctl.append(makeBtn("circle minus", "\u2212", "-1", label(TEXT.removeOne, name)), n, makeBtn("circle", "+", "1", label(TEXT.addOne, name)));
       } else {
         ctl.className = "ctl";
-        ctl.append(makeBtn("circle", "+", "1", "Add " + name));
+        ctl.append(makeBtn("circle", "+", "1", label(TEXT.add, name)));
       }
     }
 
-    function updateBar(count, total) {
-      barSummary.textContent = count + " item" + (count === 1 ? "" : "s") + " \u00b7 $" + total;
+    function updateBar(count, summary) {
+      barSummary.textContent = summary;
       bar.classList.toggle("show", count > 0);
     }
 
@@ -230,7 +244,7 @@
         const d = await r.json();
         el.dataset.qty = d.quantity;
         render(el);
-        updateBar(d.count, d.total);
+        updateBar(d.count, d.summary);
       } catch (e) {
         el.dataset.qty = prev;
         render(el);
