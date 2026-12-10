@@ -101,7 +101,7 @@ class MenuItemInline(admin.TabularInline):
     model = MenuItem
     form = MenuItemAdminForm
     extra = 2
-    fields = ("name", "name_ar", "description", "description_ar", "price", "photo", "available")
+    fields = ("name", "name_ar", "description", "description_ar", "price", "photo", "available", "taxable")
 
     def get_fields(self, request, obj=None):
         return without_arabic(request, self.fields)
@@ -128,10 +128,10 @@ class MenuCategoryAdmin(OwnerScopedMixin, admin.ModelAdmin):
 class MenuItemAdmin(OwnerScopedMixin, admin.ModelAdmin):
     owner_lookup = "category__restaurant"
     form = MenuItemAdminForm
-    list_display = ("name", "name_ar", "category", "price", "available")
-    fields = ("category", "name", "name_ar", "description", "description_ar", "price", "photo", "available")
+    list_display = ("name", "name_ar", "category", "price", "available", "taxable")
+    fields = ("category", "name", "name_ar", "description", "description_ar", "price", "photo", "available", "taxable")
     list_display_links = ("name",)
-    list_editable = ("available",)
+    list_editable = ("available", "taxable")
     search_fields = ("name", "name_ar")
 
     def get_fields(self, request, obj=None):

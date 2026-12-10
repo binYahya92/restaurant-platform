@@ -134,7 +134,7 @@
             <div class="row{% if not item.available %} sold{% endif %}" id="item-{{ item.pk }}" data-name="{{ item.name|lower }}">
               <div class="text">
                 <div class="name">{{ item.name }}</div>
-                <div class="price">{{ item.price_display }}</div>
+                <div class="price">{{ item.price_display }}{% if is_owner and not item.taxable %} <span class="tag">No tax</span>{% endif %}</div>
               </div>
               <div class="ctl">
                 <span class="state">{% if item.available %}Available{% else %}Sold out{% endif %}</span>
