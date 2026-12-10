@@ -2656,7 +2656,8 @@ class ArabicSwitchTests(TestCase):
         page = self.client.get(url)
         self.assertNotContains(page, 'name="tagline_ar"')
         self.assertNotContains(page, 'name="default_language"')
-        self.client.post(url, {"opens_at": "09:00", "closes_at": "17:00", "tagline": "Fresh",
+        self.client.post(url, {"name": self.r.name, "theme_color": "#0e6b57",
+                               "opens_at": "09:00", "closes_at": "17:00", "tagline": "Fresh",
                                "tagline_ar": "hacked", "default_language": "en"})
         self.r.refresh_from_db()
         self.assertEqual(self.r.tagline, "Fresh")
@@ -2857,7 +2858,8 @@ class OwnerSettingsTests(TestCase):
         return reverse("restaurant_settings", kwargs={"subdomain": sub})
 
     def data(self, **changes):
-        d = {"opens_at": "10:00", "closes_at": "22:30", "tagline": "Fresh food",
+        d = {"name": "A", "phone": "", "theme_color": "#0e6b57",
+             "opens_at": "10:00", "closes_at": "22:30", "tagline": "Fresh food",
              "tagline_ar": "أكل طازج", "default_language": "ar"}
         d.update(changes)
         return d
@@ -2889,10 +2891,10 @@ class OwnerSettingsTests(TestCase):
 
     def test_other_fields_cannot_be_changed_here(self):
         self.client.force_login(self.owner)
-        self.client.post(self.url(), self.data(name="Hacked", subdomain="x", tax_rate="50"))
+        self.client.post(self.url(), self.data(subdomain="x", tax_rate="50", arabic_enabled=""))
         self.a.refresh_from_db()
-        self.assertEqual(self.a.name, "A")
         self.assertEqual(self.a.subdomain, "a")
+        self.assertTrue(self.a.arabic_enabled)
         self.assertEqual(self.a.tax_rate, 0)
 
     def test_kitchen_staff_cannot_change_settings(self):
@@ -2925,3 +2927,86 @@ class OwnerSettingsTests(TestCase):
         self.client.post(self.url(), self.data(default_language="en"))
         self.client.logout()
         self.assertContains(self.client.get("/menu/a/"), "Fresh food")
+
+
+# ---- Settings page: name, phone, colour, logo, cover photo (replaces the admin link) ----
+
+class OwnerSettingsPicturesTests(TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        override = override_settings(MEDIA_ROOT=tmp.name)
+        override.enable()
+        self.addCleanup(override.disable)
+        User = get_user_model()
+        self.a = Restaurant.objects.create(name="A", subdomain="a")
+        self.owner = User.objects.create_user("owner_a", password="pw12345!", is_staff=True)
+        StaffProfile.objects.create(user=self.owner, restaurant=self.a)
+        self.client.force_login(self.owner)
+        self.url = reverse("restaurant_settings", kwargs={"subdomain": "a"})
+
+    def data(self, **changes):
+        d = {"name": "A", "phone": "", "theme_color": "#0e6b57", "opens_at": "11:00", "closes_at": "21:00",
+             "tagline": ""}
+        d.update(changes)
+        return d
+
+    def test_name_phone_and_colour_are_saved(self):
+        self.client.post(self.url, self.data(name="Green Bowl", phone="(313) 555-0123", theme_color="#AA3300"))
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.name, "Green Bowl")
+        self.assertEqual(self.a.phone, "(313) 555-0123")
+        self.assertEqual(self.a.theme_color, "#aa3300")
+
+    def test_colour_must_be_a_real_colour(self):
+        # It goes into the page's CSS, so anything else is refused.
+        r = self.client.post(self.url, self.data(theme_color="red;}"))
+        self.assertContains(r, "Please pick a colour")
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.theme_color, "#0e6b57")
+
+    def test_blank_name_is_refused(self):
+        self.client.post(self.url, self.data(name=""))
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.name, "A")
+
+    def test_logo_and_cover_upload_replace_remove(self):
+        self.client.post(self.url, self.data(logo=png_upload("l1.png"), cover_image=png_upload("c1.png")))
+        self.a.refresh_from_db()
+        first_logo = self.a.logo.name
+        self.assertTrue(first_logo)
+        self.assertTrue(self.a.cover_image)
+        storage = self.a.logo.storage
+
+        self.client.post(self.url, self.data(logo=png_upload("l2.png")))
+        self.a.refresh_from_db()
+        self.assertNotEqual(self.a.logo.name, first_logo)
+        self.assertFalse(storage.exists(first_logo))
+        self.assertTrue(self.a.cover_image)  # untouched
+
+        cover = self.a.cover_image.name
+        self.client.post(self.url, self.data(remove_cover_image="on"))
+        self.a.refresh_from_db()
+        self.assertFalse(self.a.cover_image)
+        self.assertFalse(storage.exists(cover))
+        self.assertTrue(self.a.logo)
+
+    def test_non_image_is_refused(self):
+        bad = SimpleUploadedFile("logo.png", b"not an image", content_type="image/png")
+        r = self.client.post(self.url, self.data(logo=bad, name="Changed"))
+        self.assertContains(r, "Upload a valid image")
+        self.assertContains(r, "<title>Settings - A</title>")
+        self.a.refresh_from_db()
+        self.assertFalse(self.a.logo)
+        self.assertEqual(self.a.name, "A")
+
+    def test_orders_page_has_no_admin_link_for_owners(self):
+        r = self.client.get(reverse("restaurant_orders", kwargs={"subdomain": "a"}))
+        self.assertNotContains(r, 'href="/admin/"')
+        self.assertNotContains(r, "Menu and settings")
+
+    def test_superuser_still_has_admin_link(self):
+        boss = get_user_model().objects.create_superuser("boss", password="pw12345!")
+        self.client.force_login(boss)
+        r = self.client.get(reverse("restaurant_orders", kwargs={"subdomain": "a"}))
+        self.assertContains(r, 'href="/admin/"')

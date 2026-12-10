@@ -52,6 +52,10 @@
     .radios input { width: 22px; height: 22px; accent-color: var(--accent); margin: 0; }
     fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
     legend { font-weight: 700; margin-bottom: 6px; padding: 0; }
+    input[type=tel] { width: 100%; min-height: 48px; padding: 10px 12px; font: inherit; font-size: 1rem; border: 1px solid #b9c6bf; border-radius: 10px; background: #fff; color: var(--ink); }
+    input[type=color] { width: 88px; height: 48px; padding: 4px; border: 1px solid #b9c6bf; border-radius: 10px; background: #fff; cursor: pointer; }
+    .photo .cover { width: 200px; height: 112px; }
+    @media (max-width: 400px) { .photo .cover { width: 100%; } }
   </style>
 </head>
 <body>
@@ -61,10 +65,39 @@
     <a href="{{ menu_url }}">&larr; Back to menu</a>
   </header>
 
-  <form method="post" class="page" novalidate>
+  <form method="post" class="page" enctype="multipart/form-data" novalidate>
     {% csrf_token %}
     {% if form.errors %}<div class="alert" role="alert">Please fix the items marked in red.</div>{% endif %}
     {{ form.non_field_errors }}
+
+    <div class="card">
+      <h2>Your restaurant</h2>
+      <div class="field">{{ form.name.label_tag }}{{ form.name }}{{ form.name.errors }}</div>
+      <div class="field">{{ form.phone.label_tag }}{{ form.phone }}{{ form.phone.errors }}<p class="help">{{ form.phone.help_text }}</p></div>
+      <div class="field">{{ form.theme_color.label_tag }}{{ form.theme_color }}{{ form.theme_color.errors }}<p class="help">{{ form.theme_color.help_text }}</p></div>
+    </div>
+
+    <div class="card">
+      <h2>Pictures</h2>
+      <p class="sub">JPG, PNG or WebP, up to 10 MB. They are made smaller automatically.</p>
+      <div class="photo">
+        {% if logo_url %}<img src="{{ logo_url }}" alt="Current logo" class="logo">{% else %}<div class="ph logo">No logo</div>{% endif %}
+        <div class="pick">
+          <label for="{{ form.logo.id_for_label }}">{% if logo_url %}Replace logo{% else %}Add a logo{% endif %}</label>
+          {{ form.logo }}{{ form.logo.errors }}
+          {% if logo_url %}<div class="check">{{ form.remove_logo }}{{ form.remove_logo.label_tag }}</div>{% endif %}
+        </div>
+      </div>
+      <div class="photo">
+        {% if cover_url %}<img src="{{ cover_url }}" alt="Current cover photo" class="cover">{% else %}<div class="ph cover">No cover photo</div>{% endif %}
+        <div class="pick">
+          <label for="{{ form.cover_image.id_for_label }}">{% if cover_url %}Replace cover photo{% else %}Add a cover photo{% endif %}</label>
+          {{ form.cover_image }}{{ form.cover_image.errors }}
+          <p class="help">The wide photo at the top of your menu.</p>
+          {% if cover_url %}<div class="check">{{ form.remove_cover_image }}{{ form.remove_cover_image.label_tag }}</div>{% endif %}
+        </div>
+      </div>
+    </div>
 
     <div class="card">
       <h2>Opening hours</h2>
