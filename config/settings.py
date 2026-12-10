@@ -60,6 +60,7 @@ TEMPLATES = [
         'OPTIONS': {
             'context_processors': [
                 'django.template.context_processors.request',
+                'django.template.context_processors.i18n',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
             ],
@@ -103,7 +104,21 @@ AUTH_PASSWORD_VALIDATORS = [
 # Internationalization
 # https://docs.djangoproject.com/en/6.1/topics/i18n/
 
-LANGUAGE_CODE = 'en-us'
+LANGUAGE_CODE = 'en'
+
+# The languages customers can pick on the menu pages. Each restaurant chooses
+# which one new visitors see first (Restaurant.default_language).
+LANGUAGES = [
+    ('en', 'English'),
+    ('ar', 'العربية'),
+]
+
+# Where our own translation files live (locale/ar/LC_MESSAGES/django.po).
+LOCALE_PATHS = [BASE_DIR / 'locale']
+
+# Remember a customer's language choice for a year (Django's default forgets it
+# when the browser closes).
+LANGUAGE_COOKIE_AGE = 60 * 60 * 24 * 365
 
 TIME_ZONE = 'America/Detroit'
 

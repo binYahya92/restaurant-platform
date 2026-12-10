@@ -17,6 +17,7 @@ from datetime import UTC, datetime, timedelta
 from django import forms
 from django.utils import timezone
 from django.utils.formats import date_format
+from django.utils.translation import gettext as _
 
 ASAP = "asap"
 SLOT_MINUTES = 30
@@ -144,7 +145,7 @@ def parse_pickup_choice(restaurant, value, now=None):
         raise forms.ValidationError("That pickup time is too soon or has passed. Please pick a later time.")
     if pickup > now + timedelta(days=DAYS_AHEAD):
         raise forms.ValidationError(f"You can schedule a pickup up to {DAYS_AHEAD} days ahead.")
-    allowed = {s for _, slots in available_slots(restaurant, now) for s in slots}
+    allowed = {s for _day, slots in available_slots(restaurant, now) for s in slots}
     if pickup not in allowed:
         raise forms.ValidationError("The restaurant is closed at that time. Please pick another time.")
     return pickup
@@ -208,14 +209,15 @@ def ordering_notice(restaurant, now=None):
     if mode == OPEN:
         return ""
     if not available_slots(restaurant, now):
-        return "We aren't taking orders right now. Please check back later."
-    later = "You can still schedule a pickup for later."
+        return _("We aren't taking orders right now. Please check back later.")
     if mode == PAUSED:
-        return f"Online orders are paused for a little while. {later} The restaurant will review your order when they're back."
+        return _("Online orders are paused for a little while. You can still schedule a pickup for later. "
+                 "The restaurant will review your order when they're back.")
     if mode == LAST_ORDERS:
-        return (f"We've stopped taking orders for right now (last orders are {LAST_ORDER_MINUTES} minutes "
-                f"before closing). {later} We'll review your order when we open.")
-    return f"We're closed right now. {later} We'll review your order when we open."
+        return _("We've stopped taking orders for right now (last orders are %(minutes)s minutes before closing). "
+                 "You can still schedule a pickup for later. We'll review your order when we open.") % {
+            "minutes": LAST_ORDER_MINUTES}
+    return _("We're closed right now. You can still schedule a pickup for later. We'll review your order when we open.")
 
 
 def hours_label(restaurant):
