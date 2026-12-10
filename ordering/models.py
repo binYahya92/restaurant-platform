@@ -125,6 +125,9 @@ class MenuItem(models.Model):
                                       help_text="Optional. If blank, the English description shows.")
     price = models.DecimalField(max_digits=8, decimal_places=2)
     available = models.BooleanField(default=True)
+    # Hidden by the owner: off the customer menu for good (until shown again), but kept so
+    # old orders still point to it. "available" is the kitchen's day-to-day sold out switch.
+    hidden = models.BooleanField(default=False)
     photo = models.ImageField(upload_to="items/", blank=True)
 
 

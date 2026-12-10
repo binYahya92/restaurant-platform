@@ -305,6 +305,7 @@ def cart_items_for_restaurant(request, restaurant):
                 pk=item_id,
                 category__restaurant=restaurant,
                 available=True,
+                hidden=False,
             )
         except MenuItem.DoesNotExist:
             continue
@@ -357,7 +358,7 @@ def menu(request, subdomain):
 
     sections = []
     for category in restaurant.categories.prefetch_related("items"):
-        items = [i for i in category.items.all() if i.available]
+        items = [i for i in category.items.all() if i.available and not i.hidden]
         for i in items:
             i.cart_qty = qty.get(i.pk, 0)
         if items:
@@ -387,7 +388,7 @@ def add_to_cart(request, subdomain):
     if quantity <= 0:
         return redirect("menu", subdomain=subdomain)
 
-    menu_item = get_object_or_404(MenuItem, pk=item_id, available=True)
+    menu_item = get_object_or_404(MenuItem, pk=item_id, available=True, hidden=False)
     if menu_item.category.restaurant != restaurant:
         return redirect("menu", subdomain=subdomain)
 
@@ -716,7 +717,7 @@ def cart_set(request, subdomain):
         return JsonResponse({"error": "bad item"}, status=400)
 
     menu_item = get_object_or_404(
-        MenuItem, pk=item_id, available=True, category__restaurant=restaurant
+        MenuItem, pk=item_id, available=True, hidden=False, category__restaurant=restaurant
     )
     quantity = max(0, min(parse_quantity(request.POST.get("quantity"), 0), 99))
 
@@ -842,7 +843,8 @@ def menu_availability(request, subdomain):
     categories = list(restaurant.categories.order_by("sort_order", "pk").prefetch_related("items"))
     sections = []
     for i, category in enumerate(categories):
-        items = list(category.items.all())
+        # Hidden dishes are the owner's business: kitchen staff don't see them at all.
+        items = [item for item in category.items.all() if owner or not item.hidden]
         # Kitchen staff only need categories with dishes; owners also see empty ones, to fill or delete them.
         if items or owner:
             sections.append({
@@ -1003,6 +1005,22 @@ def save_dish_form(request, restaurant, item):
         "saved_photo_url": saved_photo_url,
         "is_new": item.pk is None,
     })
+
+
+@require_POST
+@owner_required
+def dish_set_hidden(request, subdomain, pk):
+    """The Hide / Show again buttons. Hidden dishes stay in the database so old orders still work."""
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    item = get_object_or_404(MenuItem, pk=pk, category__restaurant=restaurant)
+    item.hidden = request.POST.get("hidden") == "1"
+    item.save(update_fields=["hidden"])
+    if item.hidden:
+        messages.success(request, f"{item.name} is hidden. Customers won't see it until you show it again.")
+    else:
+        messages.success(request, f"{item.name} is back on the menu.")
+    url = reverse("menu_availability", kwargs={"subdomain": subdomain})
+    return redirect(f"{url}#item-{item.pk}")
 
 
 @never_cache
