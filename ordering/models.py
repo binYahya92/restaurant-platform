@@ -8,6 +8,7 @@ from django.conf import settings
 from datetime import time, timedelta
 
 from django.utils import timezone
+from django.utils.translation import get_language
 
 SCHEDULE_WINDOW_MINUTES = 60
 
@@ -29,12 +30,21 @@ def shrink(field_file, max_side):
     base = os.path.splitext(os.path.basename(field_file.name))[0]
     field_file.save(base + (".png" if is_png else ".jpg"), ContentFile(buf.getvalue()), save=False)
 
+def in_customer_language(english, arabic):
+    """The Arabic text when the page is in Arabic and the restaurant filled it in; otherwise the English text."""
+    if arabic and get_language() == "ar":
+        return arabic
+    return english
+
+
 class Restaurant(models.Model):
     name = models.CharField(max_length=100)
     subdomain = models.SlugField(unique=True)
     theme_color = models.CharField(max_length=7, default="#0e6b57")
     tax_rate = models.DecimalField(max_digits=6, decimal_places=3, default=0, help_text="Sales tax in percent, for example 6 for 6%")
     tagline = models.CharField(max_length=140, blank=True)
+    tagline_ar = models.CharField("tagline (Arabic)", max_length=140, blank=True,
+                                  help_text="Optional. Shown on the Arabic menu; if blank, the English tagline shows.")
     logo = models.ImageField(upload_to="logos/", blank=True)
     cover_image = models.ImageField(upload_to="covers/", blank=True)
     phone = models.CharField(max_length=30, blank=True, help_text="Shown to customers on the order status page, for example (313) 555-0123")
@@ -67,6 +77,11 @@ class Restaurant(models.Model):
 
     def __str__(self):
         return self.name
+
+    @property
+    def display_tagline(self):
+        return in_customer_language(self.tagline, self.tagline_ar)
+
     def save(self, *args, **kwargs):
         shrink(self.logo, 400)
         shrink(self.cover_image, 1600)
@@ -76,6 +91,8 @@ class Restaurant(models.Model):
 class MenuCategory(models.Model):
     restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="categories")
     name = models.CharField(max_length=100)
+    name_ar = models.CharField("name (Arabic)", max_length=100, blank=True,
+                               help_text="Optional. If blank, the English name shows.")
     sort_order = models.PositiveIntegerField(default=0)
 
     class Meta:
@@ -85,11 +102,19 @@ class MenuCategory(models.Model):
     def __str__(self):
         return f"{self.restaurant.name}: {self.name}"
 
+    @property
+    def display_name(self):
+        return in_customer_language(self.name, self.name_ar)
+
 
 class MenuItem(models.Model):
     category = models.ForeignKey(MenuCategory, on_delete=models.CASCADE, related_name="items")
     name = models.CharField(max_length=100)
     description = models.TextField(blank=True)
+    name_ar = models.CharField("name (Arabic)", max_length=100, blank=True,
+                               help_text="Optional. If blank, the English name shows.")
+    description_ar = models.TextField("description (Arabic)", blank=True,
+                                      help_text="Optional. If blank, the English description shows.")
     price = models.DecimalField(max_digits=8, decimal_places=2)
     available = models.BooleanField(default=True)
     photo = models.ImageField(upload_to="items/", blank=True)
@@ -97,6 +122,15 @@ class MenuItem(models.Model):
 
     def __str__(self):
         return self.name
+
+    # Customer pages use these. The kitchen screen keeps using .name, so staff always see one name.
+    @property
+    def display_name(self):
+        return in_customer_language(self.name, self.name_ar)
+
+    @property
+    def display_description(self):
+        return in_customer_language(self.description, self.description_ar)
 
     @property
     def price_display(self):

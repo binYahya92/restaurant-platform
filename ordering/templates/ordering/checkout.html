@@ -70,7 +70,7 @@
     <div class="panel">
       {% for line in items %}
         <div class="item">
-          <span>{{ line.quantity }} &times; {{ line.item.name }}</span>
+          <span>{{ line.quantity }} &times; {{ line.item.display_name }}</span>
           <span>${{ line.line_total|floatformat:"2u" }}</span>
         </div>
       {% endfor %}

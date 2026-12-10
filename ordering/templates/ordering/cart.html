@@ -78,21 +78,21 @@
                 <img class="thumb" src="{{ line.item.photo.url }}" alt="" width="64" height="64">
               {% endif %}
               <div class="info">
-                <div class="name">{{ line.item.name }}</div>
+                <div class="name">{{ line.item.display_name }}</div>
                 <div class="unit">{% blocktranslate with price=line.item.price_display %}{{ price }} each{% endblocktranslate %}</div>
                 <div class="controls">
                   <form method="post" action="{% url 'update_cart' subdomain=restaurant.subdomain %}">
                     {% csrf_token %}
                     <input type="hidden" name="item_id" value="{{ line.item.pk }}">
                     <input type="hidden" name="quantity" value="{{ line.quantity|add:'-1' }}">
-                    <button class="circle minus" type="submit" aria-label="{% blocktranslate with name=line.item.name %}Remove one {{ name }}{% endblocktranslate %}">&minus;</button>
+                    <button class="circle minus" type="submit" aria-label="{% blocktranslate with name=line.item.display_name %}Remove one {{ name }}{% endblocktranslate %}">&minus;</button>
                   </form>
                   <span class="qty">{{ line.quantity }}</span>
                   <form method="post" action="{% url 'update_cart' subdomain=restaurant.subdomain %}">
                     {% csrf_token %}
                     <input type="hidden" name="item_id" value="{{ line.item.pk }}">
                     <input type="hidden" name="quantity" value="{{ line.quantity|add:'1' }}">
-                    <button class="circle" type="submit" aria-label="{% blocktranslate with name=line.item.name %}Add one {{ name }}{% endblocktranslate %}">+</button>
+                    <button class="circle" type="submit" aria-label="{% blocktranslate with name=line.item.display_name %}Add one {{ name }}{% endblocktranslate %}">+</button>
                   </form>
                   <form method="post" action="{% url 'update_cart' subdomain=restaurant.subdomain %}">
                     {% csrf_token %}

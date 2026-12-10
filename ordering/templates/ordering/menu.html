@@ -114,7 +114,7 @@
       </div>
       <div class="head-text">
         <h1>{{ restaurant.name }}</h1>
-        {% if restaurant.tagline %}<div class="tagline">{{ restaurant.tagline }}</div>{% endif %}
+        {% if restaurant.display_tagline %}<div class="tagline">{{ restaurant.display_tagline }}</div>{% endif %}
         <div class="chips">
           {% if ordering_mode == "open" %}
             <span class="chip">{% translate "Open now" %}</span>
@@ -144,19 +144,19 @@
     
     <nav class="tabs" id="tabs">
       {% for s in sections %}
-        <a href="#cat-{{ s.category.pk }}" data-target="cat-{{ s.category.pk }}">{{ s.category.name }}</a>
+        <a href="#cat-{{ s.category.pk }}" data-target="cat-{{ s.category.pk }}">{{ s.category.display_name }}</a>
       {% endfor %}
     </nav>
 
         {% for s in sections %}
       <section id="cat-{{ s.category.pk }}">
-        <h2>{{ s.category.name }}</h2>
+        <h2>{{ s.category.display_name }}</h2>
         <div class="grid">
           {% for item in s.items %}
             <div class="item" data-item="{{ item.pk }}" data-qty="{{ item.cart_qty }}">
               <div class="info">
-                <div class="name">{{ item.name }}</div>
-                {% if item.description %}<div class="desc">{{ item.description }}</div>{% endif %}
+                <div class="name">{{ item.display_name }}</div>
+                {% if item.display_description %}<div class="desc">{{ item.display_description }}</div>{% endif %}
                 <div class="price">{{ item.price_display }}</div>
               </div>
               {% if item.photo %}

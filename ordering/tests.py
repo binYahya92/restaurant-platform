@@ -2098,3 +2098,62 @@ class ArabicCustomerPagesTests(TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertNotContains(r, 'dir="rtl"')
         self.assertNotContains(r, "تم استلام الطلب")
+
+
+class ArabicMenuTextTests(TestCase):
+    """Optional Arabic dish names, descriptions, category names and tagline."""
+
+    def setUp(self):
+        self.r = Restaurant.objects.create(
+            name="Bait Al Yemen", subdomain="yemen", opens_at=time(0, 0), closes_at=time(0, 0),
+            default_language="ar", tagline="Yemeni food", tagline_ar="أكل يمني أصيل",
+        )
+        cat = MenuCategory.objects.create(restaurant=self.r, name="Mains", name_ar="الأطباق الرئيسية", sort_order=1)
+        self.mandi = MenuItem.objects.create(
+            category=cat, name="Lamb Mandi", name_ar="مندي لحم",
+            description="Slow-cooked lamb", description_ar="لحم مطهو على نار هادئة", price=Decimal("18.50"),
+        )
+        # No Arabic filled in: falls back to English.
+        self.tea = MenuItem.objects.create(category=cat, name="Adeni Tea", description="Milk tea", price=Decimal("3.00"))
+
+    def test_arabic_menu_shows_arabic_text_and_falls_back_to_english(self):
+        r = self.client.get("/menu/yemen/")
+        for text in ["أكل يمني أصيل", "الأطباق الرئيسية", "مندي لحم", "لحم مطهو على نار هادئة", "Adeni Tea", "Milk tea"]:
+            self.assertContains(r, text)
+        self.assertNotContains(r, "Lamb Mandi")
+
+    def test_english_menu_ignores_arabic_text(self):
+        self.client.cookies["django_language"] = "en"
+        r = self.client.get("/menu/yemen/")
+        for text in ["Yemeni food", "Mains", "Lamb Mandi", "Slow-cooked lamb"]:
+            self.assertContains(r, text)
+        self.assertNotContains(r, "مندي لحم")
+
+    def test_cart_checkout_and_status_use_arabic_names(self):
+        self.client.post("/menu/yemen/cart/set/", {"item_id": self.mandi.pk, "quantity": 1})
+        self.assertContains(self.client.get("/menu/yemen/cart/"), "مندي لحم")
+        self.assertContains(self.client.get("/menu/yemen/checkout/"), "مندي لحم")
+        order = Order.objects.create(restaurant=self.r, customer_name="Sam", phone_number="3135550000")
+        OrderItem.objects.create(order=order, menu_item=self.mandi, quantity=1, unit_price=self.mandi.price)
+        token = order_views.make_order_token(order)
+        self.assertContains(self.client.get(f"/menu/yemen/order/{token}/"), "مندي لحم")
+
+    def test_kitchen_keeps_the_english_name(self):
+        User = get_user_model()
+        cook = User.objects.create_user("cook", password="pw12345!")
+        StaffProfile.objects.create(user=cook, restaurant=self.r)
+        order = Order.objects.create(restaurant=self.r, customer_name="Sam", phone_number="3135550000")
+        OrderItem.objects.create(order=order, menu_item=self.mandi, quantity=1, unit_price=self.mandi.price)
+        self.client.force_login(cook)
+        self.client.cookies["django_language"] = "ar"
+        r = self.client.get("/menu/yemen/orders/")
+        self.assertContains(r, "Lamb Mandi")
+        self.assertNotContains(r, "مندي لحم")
+
+    def test_admin_shows_arabic_boxes_right_to_left(self):
+        User = get_user_model()
+        boss = User.objects.create_superuser("boss", password="pw12345!")
+        self.client.force_login(boss)
+        r = self.client.get(f"/admin/ordering/menuitem/{self.mandi.pk}/change/")
+        self.assertContains(r, 'name="name_ar"')
+        self.assertContains(r, 'dir="rtl"')
