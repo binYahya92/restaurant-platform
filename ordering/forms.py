@@ -4,7 +4,7 @@ from django import forms
 from django.utils.translation import gettext as _, gettext_lazy
 
 from . import pickup_slots
-from .models import ClosedDate, DayHours, MenuCategory, MenuItem, Restaurant
+from .models import MAX_NOTES_LENGTH, ClosedDate, DayHours, MenuCategory, MenuItem, Restaurant
 
 
 class CheckoutForm(forms.Form):
@@ -20,6 +20,7 @@ class CheckoutForm(forms.Form):
     )
     customer_notes = forms.CharField(
         required=False,
+        max_length=MAX_NOTES_LENGTH,  # the browser also stops typing at this length
         label=gettext_lazy("Notes (optional)"),
         widget=forms.Textarea(attrs={"rows": 2}),
     )

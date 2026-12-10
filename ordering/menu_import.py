@@ -5,6 +5,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 MAX_ROWS = 500
 MAX_BYTES = 2 * 1024 * 1024
+MAX_DESCRIPTION_LENGTH = 1000  # same as MenuItem.description (models.py)
 
 DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 
@@ -205,6 +206,10 @@ def validate_rows(rows):
             errors.append("Arabic name is longer than 100 characters.")
         if len(row.get("category_ar", "")) > 100:
             errors.append("Arabic category is longer than 100 characters.")
+        if len(row.get("description", "")) > MAX_DESCRIPTION_LENGTH:
+            errors.append(f"Description is longer than {MAX_DESCRIPTION_LENGTH} characters.")
+        if len(row.get("description_ar", "")) > MAX_DESCRIPTION_LENGTH:
+            errors.append(f"Arabic description is longer than {MAX_DESCRIPTION_LENGTH} characters.")
 
         raw_price = str(row["price"]).strip()
         price = parse_price(raw_price)
