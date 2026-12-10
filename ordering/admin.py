@@ -152,6 +152,14 @@ class StaffProfileInline(admin.StackedInline):
     model = StaffProfile
     max_num = 1
     can_delete = True
+    verbose_name = "restaurant and role"
+    verbose_name_plural = "Restaurant and role (needed to log in to the staff pages)"
+
+    def get_min_num(self, request, obj=None, **kwargs):
+        # A new user made here is always restaurant staff, so the restaurant must be filled in.
+        # Without it they can log in but have no orders to see. (Existing users may have none,
+        # for example a superuser.)
+        return 1 if obj is None else 0
 
 
 User = get_user_model()

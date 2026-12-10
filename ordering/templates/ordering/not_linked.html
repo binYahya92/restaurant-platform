@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Account not linked to a restaurant</title>
+  {% include "error_style.html" %}
+</head>
+<body>
+  <div class="page">
+    <h1>Your account isn't linked to a restaurant yet</h1>
+    <div class="panel">
+      <p>You're logged in as <strong>{{ user.get_username }}</strong>, but this account has no restaurant, so there are no orders to show.</p>
+      <p>Ask the person who set up your account to open it in the admin's <strong>Users</strong> page, choose your <strong>restaurant</strong> and <strong>role</strong> in the <strong>Restaurant and role</strong> box at the bottom, and save.</p>
+      <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button class="btn secondary" type="submit">Log out</button>
+      </form>
+    </div>
+  </div>
+</body>
+</html>

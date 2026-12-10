@@ -840,7 +840,8 @@ def staff_home(request):
         if len(restaurants) == 1:
             return redirect("restaurant_orders", subdomain=restaurants[0].subdomain)
         return render(request, "ordering/pick_restaurant.html", {"restaurants": restaurants})
-    raise PermissionDenied
+    # Logged in, but nobody linked this account to a restaurant (no staff profile in the admin).
+    return render(request, "ordering/not_linked.html", status=403)
 
 @never_cache
 @staff_required

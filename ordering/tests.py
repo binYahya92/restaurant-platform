@@ -3368,3 +3368,49 @@ class OwnerHoursPageTests(TestCase):
         keys = [d["key"] for d in pickup_slots.schedule_days(self.a)]
         self.assertNotIn(day.isoformat(), keys)
         self.assertIn((self.today + timedelta(days=3)).isoformat(), keys)
+
+
+# ---- Creating an owner in the admin, then logging in on the staff login page ----
+
+class CreateOwnerInAdminTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.a = Restaurant.objects.create(name="A", subdomain="a")
+        self.boss = User.objects.create_superuser("boss", password="pw12345!")
+        self.client.force_login(self.boss)
+
+    def add_user(self, profile=None):
+        data = {
+            "username": "newowner", "password1": "Sup3r-secret-pw", "password2": "Sup3r-secret-pw",
+            "usable_password": "true",
+            "staff_profile-TOTAL_FORMS": "1", "staff_profile-INITIAL_FORMS": "0",
+            "staff_profile-MIN_NUM_FORMS": "1", "staff_profile-MAX_NUM_FORMS": "1",
+            "staff_profile-0-restaurant": "", "staff_profile-0-role": "kitchen",
+            "_save": "Save",
+        }
+        if profile:
+            data.update({"staff_profile-0-restaurant": str(profile[0].pk), "staff_profile-0-role": profile[1]})
+        return self.client.post(reverse("admin:auth_user_add"), data)
+
+    def test_new_user_needs_a_restaurant(self):
+        r = self.add_user()
+        self.assertEqual(r.status_code, 200)  # form shown again with an error
+        self.assertFalse(get_user_model().objects.filter(username="newowner").exists())
+
+    def test_new_owner_logs_in_and_reaches_orders_and_settings(self):
+        r = self.add_user((self.a, "owner"))
+        self.assertEqual(r.status_code, 302)
+        user = get_user_model().objects.get(username="newowner")
+        self.assertEqual(user.staff_profile.role, "owner")
+        self.assertFalse(user.is_staff)
+        self.client.logout()
+        r = self.client.post(reverse("login"), {"username": "newowner", "password": "Sup3r-secret-pw"}, follow=True)
+        self.assertEqual(r.redirect_chain[-1][0], reverse("restaurant_orders", kwargs={"subdomain": "a"}))
+        self.assertEqual(self.client.get(reverse("restaurant_settings", kwargs={"subdomain": "a"})).status_code, 200)
+
+    def test_account_without_restaurant_gets_a_clear_page(self):
+        get_user_model().objects.create_user("lonely", password="pw12345!")
+        self.client.logout()
+        r = self.client.post(reverse("login"), {"username": "lonely", "password": "pw12345!"}, follow=True)
+        self.assertEqual(r.status_code, 403)
+        self.assertContains(r, "isn't linked to a restaurant", status_code=403)
