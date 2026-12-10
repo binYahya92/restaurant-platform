@@ -43,24 +43,31 @@ class UrlLanguageMiddleware:
         return response
 
 
-def wanted_language(request, subdomain):
+def restaurant_languages(subdomain):
+    """(arabic_enabled, default_language) for this restaurant, or (False, English) if it doesn't exist."""
+    row = (
+        Restaurant.objects.filter(subdomain=subdomain)
+        .values_list("arabic_enabled", "default_language")
+        .first()
+    )
+    return row or (False, settings.LANGUAGE_CODE)
+
+
+def wanted_language(request, restaurant_default):
     """The customer's own choice (the English / العربية button, kept in a cookie), else the restaurant's default."""
     chosen = request.COOKIES.get(settings.LANGUAGE_COOKIE_NAME)
     if chosen in SUPPORTED:
         return chosen
-    default = (
-        Restaurant.objects.filter(subdomain=subdomain)
-        .values_list("default_language", flat=True)
-        .first()
-    )
-    return default if default in SUPPORTED else settings.LANGUAGE_CODE
+    return restaurant_default if restaurant_default in SUPPORTED else settings.LANGUAGE_CODE
 
 
 def customer_language(view):
     """Decorator for customer views.
 
-    On an English address, a customer who should see Arabic is redirected to the
-    /ar/ address (only for plain page visits; form posts are left alone).
+    - Arabic switched off for this restaurant: always English. An /ar/ address
+      sends page visits to the English address, and there is no language button.
+    - Arabic on: an English address sends a customer who should see Arabic to the
+      /ar/ address (only for plain page visits; form posts are left alone).
     It also works out the address of this page in the other language, for the
     English / العربية button and for the search-engine links on the menu page.
     """
@@ -68,8 +75,21 @@ def customer_language(view):
     def wrapper(request, subdomain, *args, **kwargs):
         current = translation.get_language()
         path = request.get_full_path()
-        if request.method in ("GET", "HEAD") and current == settings.LANGUAGE_CODE:
-            wanted = wanted_language(request, subdomain)
+        is_visit = request.method in ("GET", "HEAD")
+        arabic_enabled, default = restaurant_languages(subdomain)
+
+        if not arabic_enabled:
+            request.page_in = {}
+            request.other_language = None  # hides the language button
+            if current != settings.LANGUAGE_CODE:
+                if is_visit:
+                    return HttpResponseRedirect(translate_url(path, settings.LANGUAGE_CODE))
+                with translation.override(settings.LANGUAGE_CODE):
+                    return view(request, subdomain, *args, **kwargs)
+            return view(request, subdomain, *args, **kwargs)
+
+        if is_visit and current == settings.LANGUAGE_CODE:
+            wanted = wanted_language(request, default)
             if wanted != current:
                 return HttpResponseRedirect(translate_url(path, wanted))
         request.page_in = {code: translate_url(path, code) for code in SUPPORTED}

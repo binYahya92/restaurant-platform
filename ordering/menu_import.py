@@ -240,7 +240,9 @@ def apply_rows(restaurant, rows, mark_missing=False):
         next_sort = max([c.sort_order for c in categories.values()], default=0) + 1
         for row in rows:
             cat_name = _clean(row["category"])
-            cat_ar = _clean(row.get("category_ar", ""))
+            # Arabic columns are ignored when Arabic is off for this restaurant.
+            arabic = restaurant.arabic_enabled
+            cat_ar = _clean(row.get("category_ar", "")) if arabic else ""
             category = categories.get(cat_name.lower())
             if category is None:
                 category = MenuCategory.objects.create(
@@ -255,8 +257,8 @@ def apply_rows(restaurant, rows, mark_missing=False):
             name = _clean(row["name"])
             price = parse_price(row["price"])
             description = row["description"].strip()
-            name_ar = _clean(row.get("name_ar", ""))
-            description_ar = row.get("description_ar", "").strip()
+            name_ar = _clean(row.get("name_ar", "")) if arabic else ""
+            description_ar = row.get("description_ar", "").strip() if arabic else ""
             item = MenuItem.objects.filter(category=category, name__iexact=name).first()
             if item:
                 item.price = price

@@ -58,11 +58,19 @@ class Restaurant(models.Model):
 
     # The language a customer sees on their first visit. They can switch with the
     # English / العربية button, and their choice is remembered in a cookie.
+    # Arabic is an add-on that only the site owner (a superuser) switches on, in the admin.
+    # Off: customer pages are English only, with no language button, and owners don't
+    # see the Arabic boxes. Arabic text already typed in is kept, just not shown.
+    arabic_enabled = models.BooleanField(
+        "Arabic enabled",
+        default=False,
+        help_text="Lets customers switch this restaurant's pages to Arabic. Only superusers can change this.",
+    )
     default_language = models.CharField(
         max_length=5,
         choices=settings.LANGUAGES,
         default="en",
-        help_text="The language customers see first. They can switch on the menu page.",
+        help_text="The language customers see first. Only used when Arabic is enabled.",
     )
 
     # Opening hours, used for the pickup times customers can pick at checkout.

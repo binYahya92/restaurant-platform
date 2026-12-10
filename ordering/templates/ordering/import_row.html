@@ -3,9 +3,11 @@
   <td><input type="text" name="category_{{ r.i }}" value="{{ r.category }}" list="cats" aria-label="Category"></td>
   <td><input type="text" name="name_{{ r.i }}" value="{{ r.name }}" aria-label="Name"></td>
   <td><input type="text" name="description_{{ r.i }}" value="{{ r.description }}" aria-label="Description"></td>
+  {% if restaurant.arabic_enabled %}
   <td><input type="text" name="category_ar_{{ r.i }}" value="{{ r.category_ar|default:'' }}" dir="rtl" lang="ar" aria-label="Category (Arabic)"></td>
   <td><input type="text" name="name_ar_{{ r.i }}" value="{{ r.name_ar|default:'' }}" dir="rtl" lang="ar" aria-label="Name (Arabic)"></td>
   <td><input type="text" name="description_ar_{{ r.i }}" value="{{ r.description_ar|default:'' }}" dir="rtl" lang="ar" aria-label="Description (Arabic)"></td>
+  {% endif %}
   <td><input type="text" class="price" name="price_{{ r.i }}" value="{{ r.price }}" inputmode="decimal" aria-label="Price"></td>
   <td class="c"><input type="checkbox" name="available_{{ r.i }}" {% if r.available %}checked{% endif %} aria-label="Available"></td>
   <td class="c"><input type="checkbox" name="remove_{{ r.i }}" aria-label="Remove this row"></td>

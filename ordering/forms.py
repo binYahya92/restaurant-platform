@@ -139,6 +139,11 @@ class DishForm(forms.ModelForm):
         self.fields["category"].queryset = restaurant.categories.order_by("sort_order", "name")
         self.fields["category"].empty_label = None
         self.fields["price"].widget.attrs.update({"inputmode": "decimal", "min": "0", "step": "0.01"})
+        if not restaurant.arabic_enabled:
+            # No Arabic boxes. Arabic text saved earlier is kept, because a field
+            # that isn't on the form is never changed when the form is saved.
+            del self.fields["name_ar"]
+            del self.fields["description_ar"]
 
     def clean_price(self):
         price = self.cleaned_data["price"]

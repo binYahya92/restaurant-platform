@@ -1949,9 +1949,9 @@ class LanguageTests(TestCase):
 
     def setUp(self):
         # Open 24 hours, so the "Open now" chip shows whatever time the tests run.
-        self.en = Restaurant.objects.create(name="Green Bowl", subdomain="green", opens_at=time(0, 0), closes_at=time(0, 0))
+        self.en = Restaurant.objects.create(arabic_enabled=True, name="Green Bowl", subdomain="green", opens_at=time(0, 0), closes_at=time(0, 0))
         self.ar = Restaurant.objects.create(
-            name="Bait Al Yemen", subdomain="yemen", opens_at=time(0, 0), closes_at=time(0, 0), default_language="ar"
+            arabic_enabled=True, name="Bait Al Yemen", subdomain="yemen", opens_at=time(0, 0), closes_at=time(0, 0), default_language="ar"
         )
         cat = MenuCategory.objects.create(restaurant=self.ar, name="Mains", sort_order=1)
         self.item = MenuItem.objects.create(category=cat, name="Mandi", price=Decimal("15.00"))
@@ -2054,7 +2054,7 @@ class ArabicCustomerPagesTests(TestCase):
     def setUp(self):
         # Arabic by default, open 24 hours so ASAP works at any time of day.
         self.r = Restaurant.objects.create(
-            name="Bait Al Yemen", subdomain="yemen", opens_at=time(0, 0), closes_at=time(0, 0),
+            arabic_enabled=True, name="Bait Al Yemen", subdomain="yemen", opens_at=time(0, 0), closes_at=time(0, 0),
             default_language="ar", phone="(313) 555-0123",
         )
         cat = MenuCategory.objects.create(restaurant=self.r, name="Mains", sort_order=1)
@@ -2138,7 +2138,7 @@ class ArabicMenuTextTests(TestCase):
 
     def setUp(self):
         self.r = Restaurant.objects.create(
-            name="Bait Al Yemen", subdomain="yemen", opens_at=time(0, 0), closes_at=time(0, 0),
+            arabic_enabled=True, name="Bait Al Yemen", subdomain="yemen", opens_at=time(0, 0), closes_at=time(0, 0),
             default_language="ar", tagline="Yemeni food", tagline_ar="أكل يمني أصيل",
         )
         cat = MenuCategory.objects.create(restaurant=self.r, name="Mains", name_ar="الأطباق الرئيسية", sort_order=1)
@@ -2197,7 +2197,7 @@ class ArabicImportTests(TestCase):
 
     def setUp(self):
         User = get_user_model()
-        self.a = Restaurant.objects.create(name="A", subdomain="a")
+        self.a = Restaurant.objects.create(arabic_enabled=True, name="A", subdomain="a")
         self.owner = User.objects.create_user("owner_a", password="pw12345!", is_staff=True)
         StaffProfile.objects.create(user=self.owner, restaurant=self.a)
         self.client.force_login(self.owner)
@@ -2299,8 +2299,8 @@ class FriendlyErrorPageTests(TestCase):
 
     def setUp(self):
         User = get_user_model()
-        self.a = Restaurant.objects.create(name="A", subdomain="a")
-        self.b = Restaurant.objects.create(name="B", subdomain="b")
+        self.a = Restaurant.objects.create(arabic_enabled=True, name="A", subdomain="a")
+        self.b = Restaurant.objects.create(arabic_enabled=True, name="B", subdomain="b")
         self.staff_a = User.objects.create_user("staff_a", password="pw12345!")
         StaffProfile.objects.create(user=self.staff_a, restaurant=self.a)
 
@@ -2361,8 +2361,8 @@ class OwnerDishEditTests(TestCase):
         self.addCleanup(override.disable)
 
         User = get_user_model()
-        self.a = Restaurant.objects.create(name="A", subdomain="a")
-        self.b = Restaurant.objects.create(name="B", subdomain="b")
+        self.a = Restaurant.objects.create(arabic_enabled=True, name="A", subdomain="a")
+        self.b = Restaurant.objects.create(arabic_enabled=True, name="B", subdomain="b")
         self.mains = MenuCategory.objects.create(restaurant=self.a, name="Mains", sort_order=1)
         self.drinks = MenuCategory.objects.create(restaurant=self.a, name="Drinks", sort_order=2)
         self.other_cat = MenuCategory.objects.create(restaurant=self.b, name="B mains")
@@ -2570,3 +2570,103 @@ class SuperuserLoginTests(TestCase):
         Restaurant.objects.create(name="A", subdomain="a")
         r = self.client.post(reverse("login"), {"username": "boss", "password": "pw12345!"}, follow=True)
         self.assertEqual(r.redirect_chain[-1][0], reverse("restaurant_orders", kwargs={"subdomain": "a"}))
+
+
+class ArabicSwitchTests(TestCase):
+    """Arabic is an add-on: only a superuser turns it on, per restaurant."""
+
+    def setUp(self):
+        call_command("setup_owner_group")
+        User = get_user_model()
+        # Arabic off (the default), even though Arabic text and an Arabic default exist.
+        self.r = Restaurant.objects.create(
+            name="Green Bowl", subdomain="green", opens_at=time(0, 0), closes_at=time(0, 0), default_language="ar",
+        )
+        cat = MenuCategory.objects.create(restaurant=self.r, name="Mains", name_ar="رئيسية", sort_order=1)
+        self.item = MenuItem.objects.create(category=cat, name="Soup", name_ar="شوربة", price=Decimal("4.00"))
+        self.owner = User.objects.create_user("owner", password="pw12345!", is_staff=True)
+        self.owner.groups.add(Group.objects.get(name="Restaurant owner"))
+        StaffProfile.objects.create(user=self.owner, restaurant=self.r)
+        self.boss = User.objects.create_superuser("boss", password="pw12345!")
+
+    def test_new_restaurants_start_without_arabic(self):
+        self.assertFalse(Restaurant.objects.create(name="New", subdomain="new").arabic_enabled)
+
+    def test_menu_is_english_only_with_no_language_button(self):
+        r = self.client.get("/menu/green/")  # no redirect, despite the Arabic default
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, 'dir="ltr"')
+        self.assertContains(r, "Soup")
+        self.assertNotContains(r, "شوربة")
+        self.assertNotContains(r, 'name="language"')  # no English / العربية button
+        self.assertNotContains(r, "hreflang")
+
+    def test_arabic_address_goes_to_english(self):
+        self.assertRedirects(self.client.get("/ar/menu/green/cart/"), "/menu/green/cart/")
+
+    def test_arabic_cookie_is_ignored(self):
+        self.client.cookies["django_language"] = "ar"
+        r = self.client.get("/menu/green/")
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "Open now")
+
+    def test_form_post_to_arabic_address_answers_in_english(self):
+        data = self.client.post("/ar/menu/green/cart/set/", {"item_id": self.item.pk, "quantity": 2}).json()
+        self.assertEqual(data["summary"], "2 items · ⁦$8.00⁩")
+
+    def test_turning_arabic_on_brings_it_back(self):
+        self.r.arabic_enabled = True
+        self.r.save()
+        self.assertRedirects(self.client.get("/menu/green/"), "/ar/menu/green/")
+        self.assertContains(self.client.get("/ar/menu/green/"), "شوربة")
+
+    def test_owner_dish_form_has_no_arabic_boxes_and_keeps_saved_arabic(self):
+        self.client.force_login(self.owner)
+        url = reverse("dish_edit", kwargs={"subdomain": "green", "pk": self.item.pk})
+        self.assertNotContains(self.client.get(url), 'name="name_ar"')
+        self.client.post(url, {"name": "Lentil Soup", "category": self.item.category_id, "price": "4.50",
+                               "description": "", "available": "on", "name_ar": "hacked"})
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.name, "Lentil Soup")
+        self.assertEqual(self.item.name_ar, "شوربة")
+
+    def test_owner_cannot_switch_arabic_on_in_the_admin(self):
+        self.client.force_login(self.owner)
+        url = reverse("admin:ordering_restaurant_change", args=[self.r.pk])
+        page = self.client.get(url)
+        self.assertEqual(page.status_code, 200)
+        self.assertNotContains(page, 'name="arabic_enabled"')  # shown, but not as a box they can tick
+        self.assertNotContains(page, 'name="tagline_ar"')
+        self.client.post(url, {"name": "Green Bowl", "theme_color": "#0e6b57", "ordering_status": "open",
+                               "opens_at": "00:00", "closes_at": "00:00", "arabic_enabled": "on", "default_language": "ar"})
+        self.r.refresh_from_db()
+        self.assertFalse(self.r.arabic_enabled)
+
+    def test_owner_admin_item_page_has_no_arabic_boxes(self):
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("admin:ordering_menuitem_change", args=[self.item.pk]))
+        self.assertNotContains(page, 'name="name_ar"')
+        page = self.client.get(reverse("admin:ordering_menucategory_change", args=[self.item.category_id]))
+        self.assertNotContains(page, 'name="name_ar"')
+
+    def test_superuser_can_switch_arabic_on(self):
+        self.client.force_login(self.boss)
+        url = reverse("admin:ordering_restaurant_change", args=[self.r.pk])
+        page = self.client.get(url)
+        self.assertContains(page, 'name="arabic_enabled"')
+        form = page.context["adminform"].form
+        data = {k: v for k, v in form.initial.items() if v is not None and k not in ("logo", "cover_image")}
+        data.update({"arabic_enabled": "on", "opens_at": "00:00", "closes_at": "00:00"})
+        r = self.client.post(url, data)
+        self.assertEqual(r.status_code, 302, r.context["adminform"].form.errors if r.context else "")
+        self.r.refresh_from_db()
+        self.assertTrue(self.r.arabic_enabled)
+
+    def test_import_ignores_arabic_columns_when_off(self):
+        from . import menu_import
+        menu_import.apply_rows(self.r, [{"category": "Mains", "name": "Tea", "description": "", "price": "2",
+                                         "available": True, "category_ar": "x", "name_ar": "شاي", "description_ar": ""}])
+        self.assertEqual(MenuItem.objects.get(name="Tea").name_ar, "")
+        self.client.force_login(self.owner)
+        r = self.client.get(reverse("import_template", kwargs={"subdomain": "green"}))
+        self.assertNotIn("arabic", r.content.decode("utf-8-sig"))
