@@ -14,10 +14,10 @@ from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import render, get_object_or_404, redirect
 from django.views.decorators.http import require_http_methods
 
-from .forms import CheckoutForm, DishForm, FindOrderForm
+from .forms import CategoryForm, CheckoutForm, DishForm, FindOrderForm
 from . import menu_import, pickup_slots
 from .language import customer_language
-from .models import Restaurant, MenuItem, Order, OrderItem, MenuImport, SCHEDULE_WINDOW_MINUTES
+from .models import Restaurant, MenuCategory, MenuItem, Order, OrderItem, MenuImport, SCHEDULE_WINDOW_MINUTES
 
 from datetime import date, datetime, time, timedelta
 from django.utils.formats import date_format
@@ -838,17 +838,103 @@ def staff_home(request):
 @staff_required
 def menu_availability(request, subdomain):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    owner = is_owner(request.user)
+    categories = list(restaurant.categories.order_by("sort_order", "pk").prefetch_related("items"))
     sections = []
-    for category in restaurant.categories.prefetch_related("items"):
+    for i, category in enumerate(categories):
         items = list(category.items.all())
-        if items:
-            sections.append({"category": category, "items": items})
+        # Kitchen staff only need categories with dishes; owners also see empty ones, to fill or delete them.
+        if items or owner:
+            sections.append({
+                "category": category, "items": items,
+                "first": i == 0, "last": i == len(categories) - 1,
+            })
     return render(request, "ordering/menu_availability.html", {
         "restaurant": restaurant,
         "sections": sections,
-        "is_owner": is_owner(request.user),
-        "has_categories": restaurant.categories.exists(),
+        "is_owner": owner,
+        "has_categories": bool(categories),
     })
+
+
+def back_to_category(subdomain, category):
+    url = reverse("menu_availability", kwargs={"subdomain": subdomain})
+    return redirect(f"{url}#cat-{category.pk}" if category else url)
+
+
+def category_page(request, restaurant, category):
+    """Shared by "Add category" and "Rename category"."""
+    saved_name = category.name
+    if request.method == "POST":
+        form = CategoryForm(request.POST, instance=category, restaurant=restaurant)
+        if form.is_valid():
+            category = form.save(commit=False)
+            if category.pk is None:
+                category.restaurant = restaurant
+                last = restaurant.categories.order_by("-sort_order").first()
+                category.sort_order = (last.sort_order + 1) if last else 1
+            category.save()
+            messages.success(request, f"Saved {category.name}.")
+            return back_to_category(restaurant.subdomain, category)
+    else:
+        form = CategoryForm(instance=category, restaurant=restaurant)
+    return render(request, "ordering/category_form.html", {
+        "restaurant": restaurant,
+        "form": form,
+        "category_pk": category.pk,
+        "saved_name": saved_name,
+        "is_new": category.pk is None,
+        "dish_count": category.items.count() if category.pk else 0,
+    })
+
+
+@never_cache
+@owner_required
+def category_add(request, subdomain):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    return category_page(request, restaurant, MenuCategory())
+
+
+@never_cache
+@owner_required
+def category_edit(request, subdomain, pk):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    category = get_object_or_404(MenuCategory, pk=pk, restaurant=restaurant)
+    return category_page(request, restaurant, category)
+
+
+@require_POST
+@owner_required
+def category_move(request, subdomain, pk):
+    """Move a category one place up or down. Customers see categories in this order."""
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    category = get_object_or_404(MenuCategory, pk=pk, restaurant=restaurant)
+    with transaction.atomic():
+        ordered = list(restaurant.categories.select_for_update().order_by("sort_order", "pk"))
+        i = next(n for n, c in enumerate(ordered) if c.pk == category.pk)
+        j = i - 1 if request.POST.get("direction") == "up" else i + 1
+        if 0 <= j < len(ordered):
+            ordered[i], ordered[j] = ordered[j], ordered[i]
+        # Number them 1, 2, 3... so old categories that all had 0 get a clear order too.
+        for n, c in enumerate(ordered, start=1):
+            if c.sort_order != n:
+                c.sort_order = n
+                c.save(update_fields=["sort_order"])
+    return back_to_category(subdomain, category)
+
+
+@require_POST
+@owner_required
+def category_delete(request, subdomain, pk):
+    """Only empty categories can be deleted: deleting a category would delete its dishes too."""
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    category = get_object_or_404(MenuCategory, pk=pk, restaurant=restaurant)
+    if category.items.exists():
+        messages.error(request, f"{category.name} still has dishes. Move them to another category first.")
+        return back_to_category(subdomain, category)
+    category.delete()
+    messages.success(request, f"Deleted {category.name}.")
+    return back_to_category(subdomain, None)
 
 
 def save_dish_form(request, restaurant, item):
@@ -889,7 +975,7 @@ def dish_add(request, subdomain):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     if not restaurant.categories.exists():
         messages.error(request, "Add a category first (for example Mains or Drinks), then add dishes to it.")
-        return redirect("menu_availability", subdomain=subdomain)
+        return redirect("category_add", subdomain=subdomain)
     item = MenuItem()
     category_id = request.GET.get("category")
     if category_id and category_id.isdigit():

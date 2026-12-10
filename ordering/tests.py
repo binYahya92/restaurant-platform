@@ -2535,7 +2535,7 @@ class OwnerDishEditTests(TestCase):
         MenuCategory.objects.filter(restaurant=self.a).delete()
         self.client.force_login(self.owner)
         r = self.client.get(self.add_url())
-        self.assertRedirects(r, self.menu_page(), fetch_redirect_response=False)
+        self.assertRedirects(r, reverse("category_add", kwargs={"subdomain": "a"}), fetch_redirect_response=False)
 
     def test_new_dish_shows_on_customer_menu(self):
         self.client.force_login(self.owner)
@@ -2642,6 +2642,14 @@ class ArabicSwitchTests(TestCase):
         self.r.refresh_from_db()
         self.assertFalse(self.r.arabic_enabled)
 
+    def test_owner_category_form_has_no_arabic_box(self):
+        self.client.force_login(self.owner)
+        url = reverse("category_edit", kwargs={"subdomain": "green", "pk": self.item.category_id})
+        self.assertNotContains(self.client.get(url), 'name="name_ar"')
+        self.client.post(url, {"name": "Main dishes", "name_ar": "hacked"})
+        cat = MenuCategory.objects.get(pk=self.item.category_id)
+        self.assertEqual((cat.name, cat.name_ar), ("Main dishes", "رئيسية"))
+
     def test_owner_admin_item_page_has_no_arabic_boxes(self):
         self.client.force_login(self.owner)
         page = self.client.get(reverse("admin:ordering_menuitem_change", args=[self.item.pk]))
@@ -2670,3 +2678,151 @@ class ArabicSwitchTests(TestCase):
         self.client.force_login(self.owner)
         r = self.client.get(reverse("import_template", kwargs={"subdomain": "green"}))
         self.assertNotIn("arabic", r.content.decode("utf-8-sig"))
+
+
+# ---- Owner menu page: categories ----
+
+class OwnerCategoryTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.a = Restaurant.objects.create(arabic_enabled=True, name="A", subdomain="a")
+        self.b = Restaurant.objects.create(arabic_enabled=True, name="B", subdomain="b")
+        # Old categories often all have sort order 0.
+        self.mains = MenuCategory.objects.create(restaurant=self.a, name="Mains")
+        self.drinks = MenuCategory.objects.create(restaurant=self.a, name="Drinks")
+        self.sweets = MenuCategory.objects.create(restaurant=self.a, name="Sweets")
+        self.other = MenuCategory.objects.create(restaurant=self.b, name="B mains")
+        MenuItem.objects.create(category=self.mains, name="Soup", price="4.00")
+        self.owner = User.objects.create_user("owner_a", password="pw12345!", is_staff=True)
+        StaffProfile.objects.create(user=self.owner, restaurant=self.a)
+        self.kitchen = User.objects.create_user("kitchen_a", password="pw12345!")
+        StaffProfile.objects.create(user=self.kitchen, restaurant=self.a)
+
+    def url(self, name, pk=None, sub="a"):
+        kwargs = {"subdomain": sub}
+        if pk:
+            kwargs["pk"] = pk
+        return reverse(name, kwargs=kwargs)
+
+    def order(self):
+        return list(self.a.categories.order_by("sort_order", "pk").values_list("name", flat=True))
+
+    # Who can do what
+
+    def test_kitchen_staff_cannot_use_category_pages(self):
+        self.client.force_login(self.kitchen)
+        self.assertEqual(self.client.get(self.url("category_add")).status_code, 403)
+        self.assertEqual(self.client.post(self.url("category_add"), {"name": "X"}).status_code, 403)
+        self.assertEqual(self.client.post(self.url("category_edit", self.mains.pk), {"name": "X"}).status_code, 403)
+        self.assertEqual(self.client.post(self.url("category_move", self.drinks.pk), {"direction": "up"}).status_code, 403)
+        self.assertEqual(self.client.post(self.url("category_delete", self.drinks.pk)).status_code, 403)
+        self.assertTrue(MenuCategory.objects.filter(pk=self.drinks.pk).exists())
+        self.assertFalse(MenuCategory.objects.filter(name="X").exists())
+
+    def test_kitchen_staff_page_hides_empty_categories_and_tools(self):
+        self.client.force_login(self.kitchen)
+        r = self.client.get(self.url("menu_availability"))
+        self.assertContains(r, "Mains")
+        self.assertNotContains(r, "Drinks")
+        self.assertNotContains(r, "+ Add category")
+
+    def test_owner_sees_empty_categories_and_tools(self):
+        self.client.force_login(self.owner)
+        r = self.client.get(self.url("menu_availability"))
+        self.assertContains(r, "Drinks")
+        self.assertContains(r, "+ Add category")
+        self.assertContains(r, self.url("category_edit", self.mains.pk))
+        # Delete only shows for empty categories
+        self.assertContains(r, self.url("category_delete", self.drinks.pk))
+        self.assertNotContains(r, self.url("category_delete", self.mains.pk))
+
+    def test_owner_cannot_touch_another_restaurants_category(self):
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.post(self.url("category_edit", self.other.pk), {"name": "X"}).status_code, 404)
+        self.assertEqual(self.client.post(self.url("category_delete", self.other.pk)).status_code, 404)
+        self.assertEqual(self.client.post(self.url("category_move", self.other.pk), {"direction": "up"}).status_code, 404)
+        self.assertEqual(self.client.get(self.url("category_add", sub="b")).status_code, 403)
+        self.other.refresh_from_db()
+        self.assertEqual(self.other.name, "B mains")
+
+    # Add and rename
+
+    def test_add_category_goes_last_in_this_restaurant(self):
+        self.client.force_login(self.owner)
+        r = self.client.post(self.url("category_add"), {"name": "  Salads ", "name_ar": "سلطات"})
+        salads = MenuCategory.objects.get(name="Salads")
+        self.assertRedirects(r, self.url("menu_availability") + f"#cat-{salads.pk}", fetch_redirect_response=False)
+        self.assertEqual(salads.restaurant, self.a)
+        self.assertEqual(salads.name_ar, "سلطات")
+        self.assertEqual(self.order()[-1], "Salads")
+
+    def test_restaurant_field_in_post_is_ignored(self):
+        self.client.force_login(self.owner)
+        self.client.post(self.url("category_add"), {"name": "Salads", "restaurant": self.b.pk})
+        self.assertEqual(MenuCategory.objects.get(name="Salads").restaurant, self.a)
+
+    def test_rename_category(self):
+        self.client.force_login(self.owner)
+        self.client.post(self.url("category_edit", self.mains.pk), {"name": "Main dishes", "name_ar": "أطباق رئيسية"})
+        self.mains.refresh_from_db()
+        self.assertEqual(self.mains.name, "Main dishes")
+        self.assertEqual(self.mains.name_ar, "أطباق رئيسية")
+
+    def test_duplicate_or_blank_name_is_refused(self):
+        self.client.force_login(self.owner)
+        r = self.client.post(self.url("category_add"), {"name": "drinks"})
+        self.assertContains(r, "already have a category with this name")
+        r = self.client.post(self.url("category_edit", self.mains.pk), {"name": ""})
+        self.assertContains(r, "Please fix the items marked in red")
+        self.assertEqual(self.a.categories.count(), 3)
+        # Another restaurant may use the same name
+        r = self.client.post(self.url("category_add"), {"name": "B mains"})
+        self.assertEqual(r.status_code, 302)
+
+    def test_keeping_the_same_name_is_fine(self):
+        self.client.force_login(self.owner)
+        r = self.client.post(self.url("category_edit", self.mains.pk), {"name": "Mains", "name_ar": "رئيسية"})
+        self.assertEqual(r.status_code, 302)
+
+    # Order
+
+    def test_move_up_and_down(self):
+        self.client.force_login(self.owner)
+        self.assertEqual(self.order(), ["Mains", "Drinks", "Sweets"])
+        self.client.post(self.url("category_move", self.sweets.pk), {"direction": "up"})
+        self.assertEqual(self.order(), ["Mains", "Sweets", "Drinks"])
+        self.client.post(self.url("category_move", self.mains.pk), {"direction": "down"})
+        self.assertEqual(self.order(), ["Sweets", "Mains", "Drinks"])
+
+    def test_moving_first_up_changes_nothing(self):
+        self.client.force_login(self.owner)
+        self.client.post(self.url("category_move", self.mains.pk), {"direction": "up"})
+        self.assertEqual(self.order(), ["Mains", "Drinks", "Sweets"])
+
+    def test_customer_menu_follows_new_order(self):
+        MenuItem.objects.create(category=self.sweets, name="Baklava", price="3.00")
+        self.client.force_login(self.owner)
+        self.client.post(self.url("category_move", self.sweets.pk), {"direction": "up"})
+        self.client.post(self.url("category_move", self.sweets.pk), {"direction": "up"})
+        self.client.logout()
+        html = self.client.get("/menu/a/").content.decode()
+        self.assertLess(html.index("Baklava"), html.index("Soup"))
+
+    # Delete
+
+    def test_delete_empty_category(self):
+        self.client.force_login(self.owner)
+        self.client.post(self.url("category_delete", self.drinks.pk))
+        self.assertFalse(MenuCategory.objects.filter(pk=self.drinks.pk).exists())
+
+    def test_category_with_dishes_is_not_deleted(self):
+        self.client.force_login(self.owner)
+        r = self.client.post(self.url("category_delete", self.mains.pk), follow=True)
+        self.assertContains(r, "still has dishes")
+        self.assertTrue(MenuCategory.objects.filter(pk=self.mains.pk).exists())
+        self.assertTrue(MenuItem.objects.filter(name="Soup").exists())
+
+    def test_delete_needs_post(self):
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.get(self.url("category_delete", self.drinks.pk)).status_code, 405)
+        self.assertTrue(MenuCategory.objects.filter(pk=self.drinks.pk).exists())
