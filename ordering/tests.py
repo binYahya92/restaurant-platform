@@ -3487,3 +3487,79 @@ class KitchenCardTaxTests(TestCase):
         self.r.save()
         r = self.client.get(reverse("menu_availability", kwargs={"subdomain": "t"}))
         self.assertContains(r, "none (0%)")
+
+
+# ---- Dishes without sales tax ----
+
+class TaxableDishTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.r = Restaurant.objects.create(name="T", subdomain="t", tax_rate=Decimal("6"),
+                                           opens_at=time(0, 0), closes_at=time(0, 0))
+        cat = MenuCategory.objects.create(restaurant=self.r, name="Mains")
+        self.meal = MenuItem.objects.create(category=cat, name="Meal", price=Decimal("10.00"))
+        self.water = MenuItem.objects.create(category=cat, name="Water", price=Decimal("2.00"), taxable=False)
+        self.owner = User.objects.create_user("owner_t", password="pw12345!")
+        StaffProfile.objects.create(user=self.owner, restaurant=self.r, role="owner")
+        self.kitchen = User.objects.create_user("kitchen_t", password="pw12345!")
+        StaffProfile.objects.create(user=self.kitchen, restaurant=self.r)
+
+    def add(self, item, qty=1):
+        self.client.post(reverse("cart_set", kwargs={"subdomain": "t"}), {"item_id": item.pk, "quantity": qty})
+
+    def test_new_dishes_are_taxable(self):
+        self.assertTrue(self.meal.taxable)
+
+    def test_tax_only_on_taxable_dishes(self):
+        self.add(self.meal)
+        self.add(self.water, 2)
+        self.client.post(reverse("checkout", kwargs={"subdomain": "t"}), {
+            "customer_name": "Ada", "phone_number": "555-0100", "pickup_mode": "asap"})
+        order = Order.objects.get(restaurant=self.r)
+        self.assertEqual(order.subtotal, Decimal("14.00"))
+        self.assertEqual(order.tax_amount, Decimal("0.60"))  # 6% of the $10 meal only
+        self.assertEqual(order.total_price, Decimal("14.60"))
+
+    def test_cart_page_shows_the_same_tax(self):
+        self.add(self.meal)
+        self.add(self.water)
+        r = self.client.get(reverse("cart", kwargs={"subdomain": "t"}))
+        self.assertEqual(r.context["tax"], Decimal("0.60"))
+        self.assertEqual(r.context["total"], Decimal("12.60"))
+
+    def test_only_untaxed_dishes_means_no_tax(self):
+        self.add(self.water)
+        r = self.client.get(reverse("cart", kwargs={"subdomain": "t"}))
+        self.assertEqual(r.context["tax"], Decimal("0.00"))
+
+    def dish_data(self, **changes):
+        d = {"name": "Meal", "category": self.meal.category_id, "price": "10.00", "available": "on"}
+        d.update(changes)
+        return d
+
+    def test_owner_unticks_taxable(self):
+        self.client.force_login(self.owner)
+        self.client.post(reverse("dish_edit", kwargs={"subdomain": "t", "pk": self.meal.pk}), self.dish_data())
+        self.meal.refresh_from_db()
+        self.assertFalse(self.meal.taxable)
+        self.client.post(reverse("dish_edit", kwargs={"subdomain": "t", "pk": self.meal.pk}),
+                         self.dish_data(taxable="on"))
+        self.meal.refresh_from_db()
+        self.assertTrue(self.meal.taxable)
+        r = self.client.get(reverse("menu_availability", kwargs={"subdomain": "t"}))
+        self.assertContains(r, "No tax")  # the water
+
+    def test_kitchen_staff_cannot_change_taxable(self):
+        self.client.force_login(self.kitchen)
+        r = self.client.post(reverse("dish_edit", kwargs={"subdomain": "t", "pk": self.meal.pk}), self.dish_data())
+        self.assertEqual(r.status_code, 403)
+        self.meal.refresh_from_db()
+        self.assertTrue(self.meal.taxable)
+        r = self.client.get(reverse("menu_availability", kwargs={"subdomain": "t"}))
+        self.assertNotContains(r, "No tax")
+
+    def test_superuser_changes_it_in_the_admin_list(self):
+        boss = get_user_model().objects.create_superuser("boss", password="pw12345!")
+        self.client.force_login(boss)
+        r = self.client.get(reverse("admin:ordering_menuitem_change", args=[self.meal.pk]))
+        self.assertContains(r, 'name="taxable"')

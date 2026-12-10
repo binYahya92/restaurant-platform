@@ -120,8 +120,10 @@ class DishForm(forms.ModelForm):
 
     class Meta:
         model = MenuItem
-        fields = ["name", "category", "price", "description", "name_ar", "description_ar", "available", "hidden", "photo"]
+        fields = ["name", "category", "price", "description", "name_ar", "description_ar", "available", "hidden",
+                  "taxable", "photo"]
         labels = {
+            "taxable": "Charge sales tax on this dish",
             "hidden": "Hide this dish from the menu",
             "available": "Available to order (untick to show it as sold out)",
             "name_ar": "Name in Arabic (optional)",

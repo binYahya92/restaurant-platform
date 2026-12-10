@@ -165,6 +165,8 @@ class MenuItem(models.Model):
     # Hidden by the owner: off the customer menu for good (until shown again), but kept so
     # old orders still point to it. "available" is the kitchen's day-to-day sold out switch.
     hidden = models.BooleanField(default=False)
+    taxable = models.BooleanField(
+        default=True, help_text="Untick for dishes that have no sales tax. Only owners and the platform operator can change it.")
     photo = models.ImageField(upload_to="items/", blank=True)
 
 

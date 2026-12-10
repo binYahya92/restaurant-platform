@@ -42,11 +42,19 @@ def parse_quantity(value, default):
         return default
     return min(quantity, 99)
 
-def add_tax(restaurant, subtotal):
-    tax = (subtotal * restaurant.tax_rate / Decimal("100")).quantize(
+def add_tax(restaurant, subtotal, taxable_subtotal=None):
+    """Tax is charged only on taxable dishes (taxable_subtotal); the total is the full subtotal plus that tax."""
+    if taxable_subtotal is None:
+        taxable_subtotal = subtotal
+    tax = (taxable_subtotal * restaurant.tax_rate / Decimal("100")).quantize(
         Decimal("0.01"), rounding=ROUND_HALF_UP
     )
     return tax, subtotal + tax
+
+
+def cart_tax(restaurant, items, subtotal):
+    taxable = sum((line["line_total"] for line in items if line["item"].taxable), Decimal("0.00"))
+    return add_tax(restaurant, subtotal, taxable)
 
 ORDER_TOKEN_SALT = "order-status"
 
@@ -407,7 +415,7 @@ def add_to_cart(request, subdomain):
 def cart(request, subdomain):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     items, subtotal = cart_items_for_restaurant(request, restaurant)
-    tax, total = add_tax(restaurant, subtotal)
+    tax, total = cart_tax(restaurant, items, subtotal)
     return render(request, "ordering/cart.html", {
         "restaurant": restaurant,
         "items": items,
@@ -448,7 +456,7 @@ def checkout(request, subdomain):
     items, subtotal = cart_items_for_restaurant(request, restaurant)
     if not items:
         return redirect("menu", subdomain=subdomain)
-    tax, total = add_tax(restaurant, subtotal)
+    tax, total = cart_tax(restaurant, items, subtotal)
 
     form = CheckoutForm(request.POST or None, initial=request.session.get("customer", {}), restaurant=restaurant)
     if request.method == "POST" and form.is_valid():
