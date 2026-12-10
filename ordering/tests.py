@@ -2542,3 +2542,31 @@ class OwnerDishEditTests(TestCase):
         self.client.post(self.add_url(), self.form_data(name="Mint Tea", category=self.drinks.pk))
         self.client.logout()
         self.assertContains(self.client.get("/menu/a/"), "Mint Tea")
+
+
+class SuperuserLoginTests(TestCase):
+    """A superuser logging in lands on orders, not the Django admin."""
+
+    def setUp(self):
+        self.boss = get_user_model().objects.create_superuser("boss", password="pw12345!")
+
+    def test_one_restaurant_goes_straight_to_its_orders(self):
+        Restaurant.objects.create(name="A", subdomain="a")
+        self.client.force_login(self.boss)
+        r = self.client.get(reverse("staff_home"))
+        self.assertRedirects(r, reverse("restaurant_orders", kwargs={"subdomain": "a"}))
+
+    def test_several_restaurants_shows_picker(self):
+        Restaurant.objects.create(name="A", subdomain="a")
+        Restaurant.objects.create(name="B", subdomain="b")
+        self.client.force_login(self.boss)
+        r = self.client.get(reverse("staff_home"))
+        self.assertContains(r, "Pick a restaurant")
+        self.assertContains(r, reverse("restaurant_orders", kwargs={"subdomain": "a"}))
+        self.assertContains(r, reverse("restaurant_orders", kwargs={"subdomain": "b"}))
+        self.assertContains(r, "/admin/")
+
+    def test_login_form_lands_on_orders(self):
+        Restaurant.objects.create(name="A", subdomain="a")
+        r = self.client.post(reverse("login"), {"username": "boss", "password": "pw12345!"}, follow=True)
+        self.assertEqual(r.redirect_chain[-1][0], reverse("restaurant_orders", kwargs={"subdomain": "a"}))
