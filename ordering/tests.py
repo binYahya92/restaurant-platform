@@ -2650,6 +2650,19 @@ class ArabicSwitchTests(TestCase):
         cat = MenuCategory.objects.get(pk=self.item.category_id)
         self.assertEqual((cat.name, cat.name_ar), ("Main dishes", "رئيسية"))
 
+    def test_owner_settings_page_has_no_arabic_choices(self):
+        self.client.force_login(self.owner)
+        url = reverse("restaurant_settings", kwargs={"subdomain": "green"})
+        page = self.client.get(url)
+        self.assertNotContains(page, 'name="tagline_ar"')
+        self.assertNotContains(page, 'name="default_language"')
+        self.client.post(url, {"opens_at": "09:00", "closes_at": "17:00", "tagline": "Fresh",
+                               "tagline_ar": "hacked", "default_language": "en"})
+        self.r.refresh_from_db()
+        self.assertEqual(self.r.tagline, "Fresh")
+        self.assertEqual(self.r.default_language, "ar")  # unchanged
+        self.assertEqual(self.r.tagline_ar, "")
+
     def test_owner_admin_item_page_has_no_arabic_boxes(self):
         self.client.force_login(self.owner)
         page = self.client.get(reverse("admin:ordering_menuitem_change", args=[self.item.pk]))
@@ -2833,8 +2846,8 @@ class OwnerCategoryTests(TestCase):
 class OwnerSettingsTests(TestCase):
     def setUp(self):
         User = get_user_model()
-        self.a = Restaurant.objects.create(name="A", subdomain="a", tagline="Old line")
-        self.b = Restaurant.objects.create(name="B", subdomain="b")
+        self.a = Restaurant.objects.create(arabic_enabled=True, name="A", subdomain="a", tagline="Old line")
+        self.b = Restaurant.objects.create(arabic_enabled=True, name="B", subdomain="b")
         self.owner = User.objects.create_user("owner_a", password="pw12345!", is_staff=True)
         StaffProfile.objects.create(user=self.owner, restaurant=self.a)
         self.kitchen = User.objects.create_user("kitchen_a", password="pw12345!")

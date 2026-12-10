@@ -222,3 +222,8 @@ class RestaurantSettingsForm(forms.ModelForm):
         kwargs.setdefault("label_suffix", "")
         super().__init__(*args, **kwargs)
         self.fields["default_language"].choices = [("en", "English"), ("ar", "Arabic (العربية)")]
+        if not self.instance.arabic_enabled:
+            # English-only restaurant: no Arabic tagline and no language choice.
+            # Their saved values are kept, because fields left off a form are never changed.
+            del self.fields["tagline_ar"]
+            del self.fields["default_language"]

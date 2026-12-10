@@ -11,7 +11,7 @@ def staff_restaurant_id(user):
     return profile.restaurant_id if profile else None
 
 
-ARABIC_FIELDS = ("name_ar", "description_ar", "tagline_ar")
+ARABIC_FIELDS = ("name_ar", "description_ar", "tagline_ar", "default_language")
 
 
 def sees_arabic(request):
@@ -83,7 +83,8 @@ class RestaurantAdmin(OwnerScopedMixin, admin.ModelAdmin):
 
     def get_readonly_fields(self, request, obj=None):
         # Owners can see these but only a superuser can change them.
-        return () if request.user.is_superuser else ("subdomain", "tax_rate", "arabic_enabled", "default_language")
+        # (Owners choose the first language themselves, but only once Arabic is on.)
+        return () if request.user.is_superuser else ("subdomain", "tax_rate", "arabic_enabled")
 
     def get_prepopulated_fields(self, request, obj=None):
         return {"subdomain": ("name",)} if request.user.is_superuser else {}
