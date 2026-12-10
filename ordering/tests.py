@@ -10,6 +10,15 @@ from django.utils.formats import date_format
 from .models import MenuCategory, MenuItem, Order, OrderItem, Restaurant
 
 
+def week_data(opens="11:00", closes="21:00"):
+    """The seven opening-hours rows the Settings page sends, all with the same hours."""
+    data = {}
+    for d in range(7):
+        data[f"day{d}-opens_at"] = opens
+        data[f"day{d}-closes_at"] = closes
+    return data
+
+
 class RestaurantOrderingFlowTests(TestCase):
     def setUp(self):
         # Open 24 hours, so "as soon as possible" works whatever time the tests run.
@@ -2657,7 +2666,7 @@ class ArabicSwitchTests(TestCase):
         self.assertNotContains(page, 'name="tagline_ar"')
         self.assertNotContains(page, 'name="default_language"')
         self.client.post(url, {"name": self.r.name, "theme_color": "#0e6b57",
-                               "opens_at": "09:00", "closes_at": "17:00", "tagline": "Fresh",
+                               **week_data("09:00", "17:00"), "tagline": "Fresh",
                                "tagline_ar": "hacked", "default_language": "en"})
         self.r.refresh_from_db()
         self.assertEqual(self.r.tagline, "Fresh")
@@ -2859,7 +2868,7 @@ class OwnerSettingsTests(TestCase):
 
     def data(self, **changes):
         d = {"name": "A", "phone": "", "theme_color": "#0e6b57",
-             "opens_at": "10:00", "closes_at": "22:30", "tagline": "Fresh food",
+             **week_data("10:00", "22:30"), "tagline": "Fresh food",
              "tagline_ar": "أكل طازج", "default_language": "ar"}
         d.update(changes)
         return d
@@ -2869,24 +2878,26 @@ class OwnerSettingsTests(TestCase):
         r = self.client.post(self.url(), self.data())
         self.assertRedirects(r, reverse("menu_availability", kwargs={"subdomain": "a"}), fetch_redirect_response=False)
         self.a.refresh_from_db()
-        self.assertEqual(self.a.opens_at, time(10, 0))
-        self.assertEqual(self.a.closes_at, time(22, 30))
+        hours = pickup_slots.Hours(self.a, None, None)
+        self.assertEqual(hours.for_weekday(0), (time(10, 0), time(22, 30)))
+        self.assertEqual(hours.for_weekday(6), (time(10, 0), time(22, 30)))
         self.assertEqual(self.a.tagline, "Fresh food")
         self.assertEqual(self.a.tagline_ar, "أكل طازج")
         self.assertEqual(self.a.default_language, "ar")
 
     def test_after_midnight_hours_are_allowed(self):
         self.client.force_login(self.owner)
-        self.client.post(self.url(), self.data(opens_at="17:00", closes_at="02:00"))
-        self.a.refresh_from_db()
-        self.assertEqual(self.a.closes_at, time(2, 0))
+        self.client.post(self.url(), self.data(**week_data("17:00", "02:00")))
+        self.assertEqual(pickup_slots.Hours(self.a, None, None).for_weekday(3), (time(17, 0), time(2, 0)))
 
     def test_bad_values_are_refused(self):
         self.client.force_login(self.owner)
-        r = self.client.post(self.url(), self.data(opens_at="", closes_at="25:00", default_language="fr"))
+        r = self.client.post(self.url(), self.data(**{"day0-opens_at": "", "day1-closes_at": "25:00"},
+                                                   default_language="fr"))
         self.assertContains(r, "Please fix the items marked in red")
+        self.assertContains(r, "Enter the opening and closing time, or tick Closed")
         self.a.refresh_from_db()
-        self.assertEqual(self.a.opens_at, time(11, 0))
+        self.assertFalse(self.a.day_hours.exists())
         self.assertEqual(self.a.default_language, "en")
 
     def test_other_fields_cannot_be_changed_here(self):
@@ -2946,7 +2957,7 @@ class OwnerSettingsPicturesTests(TestCase):
         self.url = reverse("restaurant_settings", kwargs={"subdomain": "a"})
 
     def data(self, **changes):
-        d = {"name": "A", "phone": "", "theme_color": "#0e6b57", "opens_at": "11:00", "closes_at": "21:00",
+        d = {"name": "A", "phone": "", "theme_color": "#0e6b57", **week_data(),
              "tagline": ""}
         d.update(changes)
         return d
@@ -3185,3 +3196,175 @@ class OwnerRoleTests(TestCase):
         self.boss.refresh_from_db()
         self.assertTrue(self.boss.is_staff)  # superusers untouched
         self.assertEqual(self.boss.staff_profile.role, "kitchen")
+
+
+# ---- Per-day opening hours and closed days (holidays) ----
+
+from .models import ClosedDate, DayHours
+
+
+class PerDayHoursRulesTests(TestCase):
+    """The slot and open/closed rules with different hours per day. Fixed clock: Mon Dec 7 2026."""
+
+    def setUp(self):
+        self.r = Restaurant.objects.create(
+            name="Week", subdomain="week", opens_at=clock_time(11, 0), closes_at=clock_time(21, 0)
+        )
+        self.now = local(2026, 12, 7, 10, 0)  # Monday, before opening
+
+    def set_day(self, weekday, opens=None, closes=None, closed=False):
+        DayHours.objects.update_or_create(restaurant=self.r, weekday=weekday, defaults={
+            "closed": closed, "opens_at": opens, "closes_at": closes})
+
+    def days(self):
+        return {day: slots for day, slots in pickup_slots.available_slots(self.r, self.now)}
+
+    def test_closed_weekday_has_no_slots(self):
+        self.set_day(1, closed=True)  # Tuesday
+        days = self.days()
+        self.assertNotIn(local(2026, 12, 8, 0).date(), days)
+        self.assertIn(local(2026, 12, 9, 0).date(), days)
+
+    def test_one_day_with_its_own_hours(self):
+        self.set_day(4, clock_time(12, 0), clock_time(23, 0))  # Friday
+        friday = self.days()[local(2026, 12, 11, 0).date()]
+        self.assertEqual(friday[0], local(2026, 12, 11, 12, 0))
+        self.assertEqual(friday[-1], local(2026, 12, 11, 22, 30))
+        monday = self.days()[local(2026, 12, 7, 0).date()]
+        self.assertEqual(monday[0], local(2026, 12, 7, 11, 0))  # other days keep the usual hours
+
+    def test_closed_date_has_no_slots_and_is_refused(self):
+        ClosedDate.objects.create(restaurant=self.r, date=local(2026, 12, 9, 0).date(), note="Holiday")
+        self.assertNotIn(local(2026, 12, 9, 0).date(), self.days())
+        with self.assertRaises(django_forms.ValidationError):
+            pickup_slots.parse_pickup_choice(self.r, "2026-12-09T12:00", self.now)
+
+    def test_closed_today_means_after_hours(self):
+        ClosedDate.objects.create(restaurant=self.r, date=local(2026, 12, 7, 0).date())
+        self.assertEqual(pickup_slots.ordering_mode(self.r, local(2026, 12, 7, 13, 0)), pickup_slots.AFTER_HOURS)
+        self.assertEqual(pickup_slots.hours_label(self.r, local(2026, 12, 7, 13, 0)), "closed today")
+
+    def test_late_night_from_yesterday_still_open_today(self):
+        self.set_day(4, clock_time(17, 0), clock_time(2, 0))  # Friday night to Saturday 2 AM
+        self.set_day(5, closed=True)  # Saturday closed
+        self.assertEqual(pickup_slots.ordering_mode(self.r, local(2026, 12, 12, 1, 0)), pickup_slots.OPEN)
+        self.assertEqual(pickup_slots.ordering_mode(self.r, local(2026, 12, 12, 12, 0)), pickup_slots.AFTER_HOURS)
+
+    def test_24_hours_every_day_has_no_last_orders(self):
+        self.r.opens_at = self.r.closes_at = clock_time(0, 0)
+        self.r.save()
+        self.assertEqual(pickup_slots.ordering_mode(self.r, local(2026, 12, 7, 23, 55)), pickup_slots.OPEN)
+
+    def test_24_hour_day_before_a_closed_day_has_last_orders(self):
+        self.r.opens_at = self.r.closes_at = clock_time(0, 0)
+        self.r.save()
+        self.set_day(1, closed=True)  # Tuesday
+        self.assertEqual(pickup_slots.ordering_mode(self.r, local(2026, 12, 7, 23, 50)), pickup_slots.LAST_ORDERS)
+
+    def test_overlapping_days_give_no_duplicate_slots(self):
+        self.set_day(0, clock_time(11, 0), clock_time(3, 0))  # Monday until 3 AM Tuesday
+        self.set_day(1, clock_time(1, 0), clock_time(9, 0))   # Tuesday from 1 AM
+        all_slots = [s for _, slots in pickup_slots.available_slots(self.r, self.now) for s in slots]
+        self.assertEqual(len(all_slots), len(set(all_slots)))
+
+    def test_label_shows_today_when_days_differ(self):
+        self.set_day(4, clock_time(12, 0), clock_time(23, 0))
+        self.assertEqual(pickup_slots.hours_label(self.r, self.now), "today 11:00 AM to 9:00 PM")
+        self.assertEqual(pickup_slots.hours_label(self.r, local(2026, 12, 11, 9, 0)), "today 12:00 PM to 11:00 PM")
+
+    def test_label_unchanged_when_every_day_is_the_same(self):
+        for d in range(7):
+            self.set_day(d, clock_time(11, 0), clock_time(21, 0))
+        self.assertEqual(pickup_slots.hours_label(self.r, self.now), "11:00 AM to 9:00 PM")
+
+    def test_week_summary_joins_same_days(self):
+        self.set_day(5, closed=True)
+        self.set_day(6, clock_time(12, 0), clock_time(20, 0))
+        self.assertEqual(pickup_slots.week_summary(self.r), [
+            ("Mon to Fri", "11:00 AM to 9:00 PM"), ("Sat", "Closed"), ("Sun", "12:00 PM to 8:00 PM")])
+
+
+class OwnerHoursPageTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.a = Restaurant.objects.create(name="A", subdomain="a")
+        self.b = Restaurant.objects.create(name="B", subdomain="b")
+        self.owner = User.objects.create_user("owner_a", password="pw12345!")
+        StaffProfile.objects.create(user=self.owner, restaurant=self.a, role="owner")
+        self.kitchen = User.objects.create_user("kitchen_a", password="pw12345!")
+        StaffProfile.objects.create(user=self.kitchen, restaurant=self.a)
+        self.url = reverse("restaurant_settings", kwargs={"subdomain": "a"})
+        self.today = timezone.localdate()
+
+    def data(self, **changes):
+        d = {"name": "A", "phone": "", "theme_color": "#0e6b57", "tagline": "", **week_data()}
+        d.update(changes)
+        return d
+
+    def test_page_shows_seven_days_with_current_hours(self):
+        self.client.force_login(self.owner)
+        r = self.client.get(self.url)
+        for name in ("Monday", "Wednesday", "Sunday"):
+            self.assertContains(r, name)
+        self.assertContains(r, 'name="day6-opens_at" value="11:00"')
+
+    def test_save_closed_day_and_own_hours(self):
+        self.client.force_login(self.owner)
+        data = self.data(**{"day6-closed": "on", "day6-opens_at": "", "day6-closes_at": "",
+                            "day4-opens_at": "12:00", "day4-closes_at": "23:30"})
+        r = self.client.post(self.url, data)
+        self.assertEqual(r.status_code, 302)
+        hours = pickup_slots.Hours(self.a, None, None)
+        self.assertIsNone(hours.for_weekday(6))
+        self.assertEqual(hours.for_weekday(4), (clock_time(12, 0), clock_time(23, 30)))
+        self.assertEqual(hours.for_weekday(0), (clock_time(11, 0), clock_time(21, 0)))
+        # Saving again updates the same seven rows instead of adding more.
+        self.client.post(self.url, self.data())
+        self.assertEqual(self.a.day_hours.count(), 7)
+        self.assertIsNotNone(pickup_slots.Hours(self.a, None, None).for_weekday(6))
+
+    def test_menu_page_shows_week_and_closed_days(self):
+        self.client.force_login(self.owner)
+        self.client.post(self.url, self.data(**{"day6-closed": "on"}))
+        ClosedDate.objects.create(restaurant=self.a, date=self.today + timedelta(days=3))
+        r = self.client.get(reverse("menu_availability", kwargs={"subdomain": "a"}))
+        self.assertContains(r, "Mon to Sat: 11:00 AM to 9:00 PM")
+        self.assertContains(r, "Sun: Closed")
+        self.assertContains(r, "Closed on:")
+
+    def test_add_and_remove_closed_day(self):
+        self.client.force_login(self.owner)
+        day = self.today + timedelta(days=5)
+        add = reverse("closed_date_add", kwargs={"subdomain": "a"})
+        self.client.post(add, {"date": day.isoformat(), "note": "Eid"})
+        closed = ClosedDate.objects.get(restaurant=self.a)
+        self.assertEqual((closed.date, closed.note), (day, "Eid"))
+        self.assertContains(self.client.get(self.url), "Eid")
+        r = self.client.post(add, {"date": day.isoformat()})
+        self.assertContains(r, "already in the list")
+        self.client.post(reverse("closed_date_remove", kwargs={"subdomain": "a", "pk": closed.pk}))
+        self.assertFalse(ClosedDate.objects.exists())
+
+    def test_past_date_is_refused(self):
+        self.client.force_login(self.owner)
+        r = self.client.post(reverse("closed_date_add", kwargs={"subdomain": "a"}),
+                             {"date": (self.today - timedelta(days=1)).isoformat()})
+        self.assertContains(r, "already passed")
+        self.assertFalse(ClosedDate.objects.exists())
+
+    def test_kitchen_staff_and_other_restaurants_cannot_change_closed_days(self):
+        other = ClosedDate.objects.create(restaurant=self.b, date=self.today + timedelta(days=2))
+        self.client.force_login(self.kitchen)
+        r = self.client.post(reverse("closed_date_add", kwargs={"subdomain": "a"}), {"date": self.today.isoformat()})
+        self.assertEqual(r.status_code, 403)
+        self.client.force_login(self.owner)
+        r = self.client.post(reverse("closed_date_remove", kwargs={"subdomain": "a", "pk": other.pk}))
+        self.assertEqual(r.status_code, 404)
+        self.assertTrue(ClosedDate.objects.filter(pk=other.pk).exists())
+
+    def test_checkout_offers_no_times_on_a_closed_day(self):
+        day = self.today + timedelta(days=2)
+        ClosedDate.objects.create(restaurant=self.a, date=day)
+        keys = [d["key"] for d in pickup_slots.schedule_days(self.a)]
+        self.assertNotIn(day.isoformat(), keys)
+        self.assertIn((self.today + timedelta(days=3)).isoformat(), keys)

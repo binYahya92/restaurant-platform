@@ -14,10 +14,10 @@ from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import render, get_object_or_404, redirect
 from django.views.decorators.http import require_http_methods
 
-from .forms import CategoryForm, CheckoutForm, RestaurantSettingsForm, DishForm, FindOrderForm
+from .forms import CategoryForm, CheckoutForm, ClosedDateForm, DayHoursForm, RestaurantSettingsForm, DishForm, FindOrderForm
 from . import menu_import, pickup_slots
 from .language import customer_language
-from .models import Restaurant, MenuCategory, MenuItem, StaffProfile, Order, OrderItem, MenuImport, SCHEDULE_WINDOW_MINUTES
+from .models import Restaurant, ClosedDate, DayHours, MenuCategory, MenuItem, StaffProfile, Order, OrderItem, MenuImport, SCHEDULE_WINDOW_MINUTES
 
 from datetime import date, datetime, time, timedelta
 from django.utils.formats import date_format
@@ -863,9 +863,37 @@ def menu_availability(request, subdomain):
         "sections": sections,
         "is_owner": owner,
         "has_categories": bool(categories),
-        "hours": pickup_slots.hours_label(restaurant),
+        "week": pickup_slots.week_summary(restaurant),
+        "next_closed": restaurant.closed_dates.filter(date__gte=timezone.localdate())[:3],
         "language_name": "Arabic" if restaurant.default_language == "ar" else "English",
     })
+
+
+def day_hours_forms(restaurant, data=None):
+    """Seven DayHoursForm rows, Monday first, filled in with the hours that apply now."""
+    hours = pickup_slots.Hours(restaurant, None, None)
+    forms_ = []
+    for weekday, _name in DayHours.WEEKDAYS:
+        current = hours.for_weekday(weekday)
+        initial = {"closed": True} if current is None else {"opens_at": current[0], "closes_at": current[1]}
+        forms_.append(DayHoursForm(data, weekday=weekday, initial=initial))
+    return forms_
+
+
+def settings_page(request, restaurant, form, week, closed_form, current_urls):
+    return render(request, "ordering/restaurant_settings.html", {
+        "restaurant": restaurant,
+        "form": form,
+        "week": week,
+        "closed_form": closed_form,
+        "closed_dates": restaurant.closed_dates.filter(date__gte=timezone.localdate()),
+        "logo_url": current_urls["logo"],
+        "cover_url": current_urls["cover_image"],
+    })
+
+
+def picture_urls(restaurant):
+    return {f: getattr(restaurant, f).url if getattr(restaurant, f) else "" for f in ("logo", "cover_image")}
 
 
 @never_cache
@@ -875,15 +903,27 @@ def restaurant_settings(request, subdomain):
     pictures = ("logo", "cover_image")
     # Read these before the form runs: a form with errors still copies typed values onto restaurant.
     old_files = {f: getattr(restaurant, f).name or "" for f in pictures}
-    current_urls = {f: getattr(restaurant, f).url if old_files[f] else "" for f in pictures}
+    current_urls = picture_urls(restaurant)
     if request.method == "POST":
         form = RestaurantSettingsForm(request.POST, request.FILES, instance=restaurant)
-        if form.is_valid():
-            restaurant = form.save(commit=False)
-            for f in pictures:
-                if form.cleaned_data.get(f"remove_{f}") and f not in request.FILES:
-                    setattr(restaurant, f, None)
-            restaurant.save()
+        week = day_hours_forms(restaurant, request.POST)
+        if form.is_valid() and all(day.is_valid() for day in week):
+            with transaction.atomic():
+                restaurant = form.save(commit=False)
+                for f in pictures:
+                    if form.cleaned_data.get(f"remove_{f}") and f not in request.FILES:
+                        setattr(restaurant, f, None)
+                restaurant.save()
+                for day in week:
+                    closed = day.cleaned_data["closed"]
+                    DayHours.objects.update_or_create(
+                        restaurant=restaurant, weekday=day.weekday,
+                        defaults={
+                            "closed": closed,
+                            "opens_at": None if closed else day.cleaned_data["opens_at"],
+                            "closes_at": None if closed else day.cleaned_data["closes_at"],
+                        },
+                    )
             # Delete replaced or removed files only after the new ones are safely saved.
             for f in pictures:
                 if old_files[f] and getattr(restaurant, f).name != old_files[f]:
@@ -894,12 +934,35 @@ def restaurant_settings(request, subdomain):
         restaurant = Restaurant.objects.get(pk=restaurant.pk)
     else:
         form = RestaurantSettingsForm(instance=restaurant)
-    return render(request, "ordering/restaurant_settings.html", {
-        "restaurant": restaurant,
-        "form": form,
-        "logo_url": current_urls["logo"],
-        "cover_url": current_urls["cover_image"],
-    })
+        week = day_hours_forms(restaurant)
+    return settings_page(request, restaurant, form, week, ClosedDateForm(restaurant=restaurant), current_urls)
+
+
+@require_POST
+@owner_required
+def closed_date_add(request, subdomain):
+    """Saved straight away, separately from the rest of the Settings page."""
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    closed_form = ClosedDateForm(request.POST, restaurant=restaurant)
+    if closed_form.is_valid():
+        closed = closed_form.save(commit=False)
+        closed.restaurant = restaurant
+        closed.save()
+        messages.success(request, f"Closed on {date_format(closed.date, 'l, F j')}. Customers can't pick pickup times that day.",
+                         extra_tags="closed-days")
+        return redirect(reverse("restaurant_settings", kwargs={"subdomain": subdomain}) + "#closed-days")
+    return settings_page(request, restaurant, RestaurantSettingsForm(instance=restaurant),
+                         day_hours_forms(restaurant), closed_form, picture_urls(restaurant))
+
+
+@require_POST
+@owner_required
+def closed_date_remove(request, subdomain, pk):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    closed = get_object_or_404(ClosedDate, pk=pk, restaurant=restaurant)
+    closed.delete()
+    messages.success(request, f"{date_format(closed.date, 'l, F j')} is a normal day again.", extra_tags="closed-days")
+    return redirect(reverse("restaurant_settings", kwargs={"subdomain": subdomain}) + "#closed-days")
 
 
 def back_to_category(subdomain, category):

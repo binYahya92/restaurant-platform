@@ -4,7 +4,7 @@ from django import forms
 from django.utils.translation import gettext as _, gettext_lazy
 
 from . import pickup_slots
-from .models import MenuCategory, MenuItem, Restaurant
+from .models import ClosedDate, DayHours, MenuCategory, MenuItem, Restaurant
 
 
 class CheckoutForm(forms.Form):
@@ -199,15 +199,13 @@ class RestaurantSettingsForm(forms.ModelForm):
     class Meta:
         model = Restaurant
         fields = ["name", "phone", "theme_color", "logo", "cover_image",
-                  "opens_at", "closes_at", "tagline", "tagline_ar", "default_language"]
+                  "tagline", "tagline_ar", "default_language"]
         labels = {
             "name": "Restaurant name",
             "phone": "Phone number",
             "theme_color": "Main colour",
             "logo": "Logo",
             "cover_image": "Cover photo",
-            "opens_at": "Opens at",
-            "closes_at": "Closes at",
             "tagline": "Tagline",
             "tagline_ar": "Tagline in Arabic (optional)",
             "default_language": "Language customers see first",
@@ -218,16 +216,11 @@ class RestaurantSettingsForm(forms.ModelForm):
             "theme_color": "Used for buttons and headers on your pages.",
             "logo": "",
             "cover_image": "",
-            "opens_at": "",
-            "closes_at": "Earlier than the opening time means after midnight, for example 5:00 PM to 2:00 AM. "
-                         "The same time for both means open 24 hours.",
             "tagline": "One short line under your name on the menu, for example Fresh Lebanese food since 1998.",
             "tagline_ar": "Shown on the Arabic menu. If blank, the English tagline shows.",
             "default_language": "Customers can still switch language on the menu page.",
         }
         widgets = {
-            "opens_at": forms.TimeInput(attrs={"type": "time"}, format="%H:%M"),
-            "closes_at": forms.TimeInput(attrs={"type": "time"}, format="%H:%M"),
             "tagline_ar": forms.TextInput(attrs={"dir": "rtl", "lang": "ar"}),
             "default_language": forms.RadioSelect,
             "phone": forms.TextInput(attrs={"type": "tel", "inputmode": "tel", "autocomplete": "tel"}),
@@ -273,3 +266,47 @@ class RestaurantSettingsForm(forms.ModelForm):
             # Their saved values are kept, because fields left off a form are never changed.
             del self.fields["tagline_ar"]
             del self.fields["default_language"]
+
+
+class DayHoursForm(forms.Form):
+    """One row of the weekly hours table on the Settings page (one per day of the week)."""
+    closed = forms.BooleanField(required=False, label="Closed")
+    opens_at = forms.TimeField(required=False, label="Opens",
+                               widget=forms.TimeInput(attrs={"type": "time"}, format="%H:%M"))
+    closes_at = forms.TimeField(required=False, label="Closes",
+                                widget=forms.TimeInput(attrs={"type": "time"}, format="%H:%M"))
+
+    def __init__(self, *args, weekday, **kwargs):
+        kwargs.setdefault("label_suffix", "")
+        super().__init__(*args, prefix=f"day{weekday}", **kwargs)
+        self.weekday = weekday
+        self.day_name = dict(DayHours.WEEKDAYS)[weekday]
+
+    def clean(self):
+        data = super().clean()
+        if not data.get("closed"):
+            if not data.get("opens_at") or not data.get("closes_at"):
+                raise forms.ValidationError("Enter the opening and closing time, or tick Closed.")
+        return data
+
+
+class ClosedDateForm(forms.ModelForm):
+    class Meta:
+        model = ClosedDate
+        fields = ["date", "note"]
+        labels = {"date": "Date", "note": "Reason (optional, only you see it)"}
+        widgets = {"date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")}
+
+    def __init__(self, *args, restaurant, **kwargs):
+        kwargs.setdefault("label_suffix", "")
+        super().__init__(*args, **kwargs)
+        self.restaurant = restaurant
+
+    def clean_date(self):
+        from django.utils import timezone
+        day = self.cleaned_data["date"]
+        if day < timezone.localdate():
+            raise forms.ValidationError("That date has already passed.")
+        if self.restaurant.closed_dates.filter(date=day).exists():
+            raise forms.ValidationError("That day is already in the list.")
+        return day

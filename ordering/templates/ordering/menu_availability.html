@@ -77,7 +77,9 @@
     <p class="hint">{% if is_owner %}Tap a switch to mark a dish sold out. Tap Edit to change its name, price, photo or Arabic text. Use the arrows to change the order of categories. To stop selling a dish for good, tap Edit and tick Hide.{% else %}Tap a switch to mark a dish sold out or available again.{% endif %}</p>
     {% if is_owner %}
       <div class="settings">
-        <div><strong>Hours:</strong> {{ hours }}<br><strong>Customers see:</strong> {{ language_name }} first{% if restaurant.tagline %}<br><strong>Tagline:</strong> {{ restaurant.tagline }}{% endif %}</div>
+        <div><strong>Hours:</strong>{% for label, text in week %}{% if week|length > 1 %}<br>{{ label }}: {{ text }}{% else %} {{ text }}{% endif %}{% endfor %}
+          {% if next_closed %}<br><strong>Closed on:</strong> {% for c in next_closed %}{{ c.date|date:"D, M j" }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}
+          <br><strong>Customers see:</strong> {{ language_name }} first{% if restaurant.tagline %}<br><strong>Tagline:</strong> {{ restaurant.tagline }}{% endif %}</div>
         <a class="small" href="{% url 'restaurant_settings' subdomain=restaurant.subdomain %}">Change settings</a>
       </div>
     {% endif %}

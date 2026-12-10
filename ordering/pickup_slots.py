@@ -1,7 +1,10 @@
 """Pickup times a customer can choose at checkout.
 
 How it works, in plain words:
-- A "business day" starts at the restaurant's opening time. If the closing time is
+- Each day of the week can have its own hours, or be closed (DayHours). A day
+  without its own hours uses the restaurant's usual opens_at / closes_at.
+  One-off closed days, like holidays, are ClosedDate rows.
+- A "business day" starts at that day's opening time. If the closing time is
   earlier than the opening time (for example 17:00 to 02:00), that day ends after
   midnight, on the next calendar day. The same time for both means open 24 hours.
 - Slots are every 30 minutes, starting at opening time. The last slot starts
@@ -33,11 +36,57 @@ def closes_after_midnight(restaurant):
     return restaurant.closes_at <= restaurant.opens_at
 
 
-def slots_for_business_day(restaurant, day):
-    """Every slot (as an aware datetime) for the business day that opens on `day`."""
-    start = datetime.combine(day, restaurant.opens_at)
-    close_day = day + timedelta(days=1) if closes_after_midnight(restaurant) else day
-    end = datetime.combine(close_day, restaurant.closes_at)
+class Hours:
+    """The opening hours of each business day from first_day to last_day, read from the database once.
+
+    on(day) gives (opens_at, closes_at) for the business day that opens on `day`, or None if closed.
+    """
+
+    def __init__(self, restaurant, first_day, last_day):
+        self.usual = (restaurant.opens_at, restaurant.closes_at)
+        self.weekly = {}
+        self.closed_dates = set()
+        if restaurant.pk:
+            for row in restaurant.day_hours.all():
+                self.weekly[row.weekday] = None if row.closed else (row.opens_at, row.closes_at)
+            if first_day is not None:  # None: only the weekly hours are needed
+                self.closed_dates = set(
+                    restaurant.closed_dates.filter(date__range=(first_day, last_day)).values_list("date", flat=True)
+                )
+
+    def for_weekday(self, weekday):
+        return self.weekly.get(weekday, self.usual)
+
+    def on(self, day):
+        if day in self.closed_dates:
+            return None
+        return self.for_weekday(day.weekday())
+
+    def same_every_day(self):
+        return all(self.for_weekday(d) == self.usual for d in range(7))
+
+
+def business_window(day, hours):
+    """(start, end) as aware datetimes for a business day that opens on `day` with these hours."""
+    opens, closes = hours
+    start = timezone.make_aware(datetime.combine(day, opens))
+    close_day = day + timedelta(days=1) if closes <= opens else day
+    return start, timezone.make_aware(datetime.combine(close_day, closes))
+
+
+def slots_for_business_day(restaurant, day, hours=None):
+    """Every slot (as an aware datetime) for the business day that opens on `day`.
+
+    hours: (opens_at, closes_at) for that day; looked up when not given. None = closed, no slots.
+    """
+    if hours is None:
+        hours = Hours(restaurant, day, day).on(day)
+        if hours is None:
+            return []
+    opens, closes = hours
+    start = datetime.combine(day, opens)
+    close_day = day + timedelta(days=1) if closes <= opens else day
+    end = datetime.combine(close_day, closes)
     slots = []
     t = start
     while t + STEP <= end:
@@ -61,14 +110,20 @@ def available_slots(restaurant, now=None):
     latest = now + timedelta(days=DAYS_AHEAD)
     today = timezone.localdate(now)
 
+    hours = Hours(restaurant, today - timedelta(days=1), today + timedelta(days=DAYS_AHEAD))
     groups = {}
+    seen = set()  # one day's late night can overlap the next day's early opening; list each time once
     # Start one day back: a late-night restaurant may still be open after midnight.
     for offset in range(-1, DAYS_AHEAD + 1):
         day = today + timedelta(days=offset)
-        for slot in slots_for_business_day(restaurant, day):
-            if earliest <= slot <= latest:
+        day_hours = hours.on(day)
+        if day_hours is None:
+            continue  # closed that day
+        for slot in slots_for_business_day(restaurant, day, day_hours):
+            if earliest <= slot <= latest and slot not in seen:
+                seen.add(slot)
                 groups.setdefault(max(day, today), []).append(slot)
-    return sorted(groups.items())
+    return [(day, sorted(slots)) for day, slots in sorted(groups.items())]
 
 
 def day_label(day, today):
@@ -168,20 +223,26 @@ AFTER_HOURS = "after_hours"  # outside opening hours: scheduled only
 
 def hours_status(restaurant, now=None):
     """OPEN, LAST_ORDERS or AFTER_HOURS, from the opening hours alone."""
-    if restaurant.opens_at == restaurant.closes_at:
-        return OPEN  # open 24 hours
     now = now or timezone.now()
     today = timezone.localdate(now)
+    hours = Hours(restaurant, today - timedelta(days=1), today + timedelta(days=1))
     last_orders = timedelta(minutes=LAST_ORDER_MINUTES)
     # Yesterday too: a late-night restaurant opened yesterday may still be open after midnight.
     for day in (today - timedelta(days=1), today):
-        start = timezone.make_aware(datetime.combine(day, restaurant.opens_at))
-        close_day = day + timedelta(days=1) if closes_after_midnight(restaurant) else day
-        end = timezone.make_aware(datetime.combine(close_day, restaurant.closes_at))
-        if start <= now < end - last_orders:
+        day_hours = hours.on(day)
+        if day_hours is None:
+            continue
+        start, end = business_window(day, day_hours)
+        if not (start <= now < end):
+            continue
+        if now < end - last_orders:
             return OPEN
-        if end - last_orders <= now < end:
-            return LAST_ORDERS
+        # Near closing. But if the next business day opens right as this one closes
+        # (open 24 hours), there is no "last orders".
+        next_hours = hours.on(day + timedelta(days=1))
+        if next_hours is not None and business_window(day + timedelta(days=1), next_hours)[0] <= end:
+            return OPEN
+        return LAST_ORDERS
     return AFTER_HOURS
 
 
@@ -220,9 +281,52 @@ def ordering_notice(restaurant, now=None):
     return _("We're closed right now. You can still schedule a pickup for later. We'll review your order when we open.")
 
 
-def hours_label(restaurant):
-    """ "11:00 AM to 9:00 PM", or "Open 24 hours"."""
-    if restaurant.opens_at == restaurant.closes_at:
-        return _("Open 24 hours")
-    fmt = lambda t: date_format(t, "g:i A")
-    return _("%(opens)s to %(closes)s") % {"opens": fmt(restaurant.opens_at), "closes": fmt(restaurant.closes_at)}
+def _clock(t):
+    return date_format(t, "g:i A")
+
+
+def hours_label(restaurant, now=None):
+    """For customers. "11:00 AM to 9:00 PM" or "Open 24 hours" when every day is the same;
+    otherwise today's hours: "today 11:00 AM to 9:00 PM", "closed today"."""
+    now = now or timezone.now()
+    today = timezone.localdate(now)
+    hours = Hours(restaurant, today, today)
+    if hours.same_every_day() and today not in hours.closed_dates:
+        opens, closes = hours.usual
+        if opens == closes:
+            return _("Open 24 hours")
+        return _("%(opens)s to %(closes)s") % {"opens": _clock(opens), "closes": _clock(closes)}
+    day_hours = hours.on(today)
+    if day_hours is None:
+        return _("closed today")
+    opens, closes = day_hours
+    if opens == closes:
+        return _("open 24 hours today")
+    return _("today %(opens)s to %(closes)s") % {"opens": _clock(opens), "closes": _clock(closes)}
+
+
+def hours_text(day_hours):
+    """English, for staff pages: "11:00 AM to 9:00 PM", "Open 24 hours" or "Closed"."""
+    if day_hours is None:
+        return "Closed"
+    opens, closes = day_hours
+    if opens == closes:
+        return "Open 24 hours"
+    return f"{_clock(opens)} to {_clock(closes)}"
+
+
+def week_summary(restaurant):
+    """English, for staff pages. Days with the same hours are joined:
+    [("Mon to Fri", "11:00 AM to 9:00 PM"), ("Sat", "Closed"), ("Sun", "12:00 PM to 8:00 PM")]."""
+    hours = Hours(restaurant, None, None)
+    names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    rows = []
+    for d in range(7):
+        text = hours_text(hours.for_weekday(d))
+        if rows and rows[-1][2] == text:
+            rows[-1][1] = d
+        else:
+            rows.append([d, d, text])
+    if len(rows) == 1:
+        return [("Every day", rows[0][2])]
+    return [(names[a] if a == b else f"{names[a]} to {names[b]}", text) for a, b, text in rows]

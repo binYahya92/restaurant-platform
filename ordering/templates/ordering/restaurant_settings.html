@@ -56,6 +56,28 @@
     input[type=color] { width: 88px; height: 48px; padding: 4px; border: 1px solid #b9c6bf; border-radius: 10px; background: #fff; cursor: pointer; }
     .photo .cover { width: 200px; height: 112px; }
     @media (max-width: 400px) { .photo .cover { width: 100%; } }
+    .day { border-top: 1px solid var(--line); padding: 10px 0; }
+    .day.bad { background: #fdecea; margin: 0 -8px; padding: 10px 8px; border-radius: 10px; }
+    .day-top { display: flex; justify-content: space-between; align-items: center; min-height: 44px; }
+    .closed-box { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-weight: 700; cursor: pointer; min-height: 44px; }
+    .closed-box input { width: 22px; height: 22px; accent-color: var(--accent); margin: 0; }
+    .times label { font-weight: 500; font-size: .9rem; color: var(--muted); margin-bottom: 4px; }
+    .day.is-closed .times { opacity: .4; }
+    .day .preview { font-size: .9rem; min-height: 1.2em; }
+    .copy { margin-top: 8px; }
+    .ok { background: #dff1e7; color: #0b5a47; padding: 12px 16px; border-radius: 10px; font-weight: 700; margin-bottom: 14px; }
+    .page.main-form { padding-bottom: 0; }
+    .page.after { padding-top: 0; padding-bottom: 140px; }
+    .closed-list { list-style: none; margin: 0 0 12px; padding: 0; }
+    .closed-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+    .closed-list form { margin: 0; }
+    .muted { color: var(--muted); }
+    input[type=date] { width: 100%; min-height: 48px; padding: 10px 12px; font: inherit; font-size: 1rem; border: 1px solid #b9c6bf; border-radius: 10px; background: #fff; color: var(--ink); }
+    @media (min-width: 640px) {
+      .day { display: grid; grid-template-columns: 150px 1fr; column-gap: 16px; align-items: center; }
+      .day-top { flex-direction: column; align-items: flex-start; justify-content: center; }
+      .day .preview, .day .errorlist { grid-column: 2; }
+    }
   </style>
 </head>
 <body>
@@ -65,8 +87,9 @@
     <a href="{{ menu_url }}">&larr; Back to menu</a>
   </header>
 
-  <form method="post" class="page" enctype="multipart/form-data" novalidate>
+  <form method="post" class="page main-form" enctype="multipart/form-data" novalidate>
     {% csrf_token %}
+    {% for m in messages %}{% if "closed-days" not in m.extra_tags %}<div class="{% if m.level_tag == 'error' %}alert{% else %}ok{% endif %}" role="status">{{ m }}</div>{% endif %}{% endfor %}
     {% if form.errors %}<div class="alert" role="alert">Please fix the items marked in red.</div>{% endif %}
     {{ form.non_field_errors }}
 
@@ -99,15 +122,25 @@
       </div>
     </div>
 
-    <div class="card">
+    <div class="card" id="hours">
       <h2>Opening hours</h2>
-      <p class="sub">Customers can only pick pickup times inside these hours, and "as soon as possible" is off when you're closed. The same hours apply every day.</p>
-      <div class="hours">
-        <div class="field">{{ form.opens_at.label_tag }}{{ form.opens_at }}{{ form.opens_at.errors }}</div>
-        <div class="field">{{ form.closes_at.label_tag }}{{ form.closes_at }}{{ form.closes_at.errors }}</div>
-      </div>
-      <p class="preview" id="hours-preview" aria-live="polite"></p>
-      <p class="help">{{ form.closes_at.help_text }}</p>
+      <p class="sub">Customers can only pick pickup times inside these hours, and "as soon as possible" is off when you're closed.
+        Closing earlier than opening means after midnight (5:00 PM to 2:00 AM). The same time for both means open 24 hours.</p>
+      {% for day in week %}
+        <div class="day{% if day.errors %} bad{% endif %}" data-day>
+          <div class="day-top">
+            <strong>{{ day.day_name }}</strong>
+            <label class="closed-box">{{ day.closed }} Closed</label>
+          </div>
+          <div class="hours times">
+            <div>{{ day.opens_at.label_tag }}{{ day.opens_at }}</div>
+            <div>{{ day.closes_at.label_tag }}{{ day.closes_at }}</div>
+          </div>
+          <p class="preview" aria-live="polite"></p>
+          {{ day.non_field_errors }}
+        </div>
+      {% endfor %}
+      <button type="button" class="btn ghost copy" id="copy-monday">Use Monday's hours for every day</button>
     </div>
 
     <div class="card">
@@ -137,24 +170,70 @@
     </div>
   </form>
 
+  <div class="page after" id="closed-days">
+    <div class="card">
+      <h2>Closed days</h2>
+      {% for m in messages %}{% if "closed-days" in m.extra_tags %}<div class="ok" role="status">{{ m }}</div>{% endif %}{% endfor %}
+      <p class="sub">Holidays and other days you're closed. Customers can't pick pickup times on these days. These are saved straight away, separately from the settings above.</p>
+      {% if closed_dates %}
+        <ul class="closed-list">
+          {% for c in closed_dates %}
+            <li>
+              <span><strong>{{ c.date|date:"l, F j, Y" }}</strong>{% if c.note %} <span class="muted">&middot; {{ c.note }}</span>{% endif %}</span>
+              <form method="post" action="{% url 'closed_date_remove' subdomain=restaurant.subdomain pk=c.pk %}">
+                {% csrf_token %}<button type="submit" class="btn ghost small-btn" aria-label="Open again on {{ c.date|date:'F j' }}">Remove</button>
+              </form>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="muted">No closed days coming up.</p>
+      {% endif %}
+      <form method="post" action="{% url 'closed_date_add' subdomain=restaurant.subdomain %}" class="add-closed" novalidate>
+        {% csrf_token %}
+        <div class="field">{{ closed_form.date.label_tag }}{{ closed_form.date }}{{ closed_form.date.errors }}</div>
+        <div class="field">{{ closed_form.note.label_tag }}{{ closed_form.note }}{{ closed_form.note.errors }}</div>
+        <button type="submit" class="btn ghost">Add closed day</button>
+      </form>
+    </div>
+  </div>
+
   <script>
-    // Says the hours back in plain words, so "17:00 to 02:00" is clearly "after midnight".
-    const opens = document.getElementById("{{ form.opens_at.id_for_label }}");
-    const closes = document.getElementById("{{ form.closes_at.id_for_label }}");
-    const preview = document.getElementById("hours-preview");
+    // Says each day's hours back in plain words, so "17:00 to 02:00" is clearly "after midnight".
     function nice(v) {
       const [h, m] = v.split(":").map(Number);
       return ((h % 12) || 12) + ":" + String(m).padStart(2, "0") + (h < 12 ? " AM" : " PM");
     }
-    function update() {
+    function update(day) {
+      const closed = day.querySelector("input[type=checkbox]").checked;
+      const [opens, closes] = day.querySelectorAll("input[type=time]");
+      const preview = day.querySelector(".preview");
+      day.classList.toggle("is-closed", closed);
+      opens.disabled = closes.disabled = closed;
+      if (closed) { preview.textContent = "Closed all day"; return; }
       if (!opens.value || !closes.value) { preview.textContent = ""; return; }
       if (opens.value === closes.value) { preview.textContent = "Open 24 hours"; return; }
-      const late = closes.value < opens.value ? " (the next day, after midnight)" : "";
+      const late = closes.value < opens.value ? " (after midnight)" : "";
       preview.textContent = "Open " + nice(opens.value) + " to " + nice(closes.value) + late;
     }
-    opens.addEventListener("input", update);
-    closes.addEventListener("input", update);
-    update();
+    const days = [...document.querySelectorAll("[data-day]")];
+    days.forEach(day => {
+      day.addEventListener("input", () => update(day));
+      day.addEventListener("change", () => update(day));
+      update(day);
+    });
+    // A disabled box isn't sent with the form, which is fine: closed days don't need times.
+    document.getElementById("copy-monday").addEventListener("click", () => {
+      const src = days[0];
+      const [o, c] = src.querySelectorAll("input[type=time]");
+      const closed = src.querySelector("input[type=checkbox]").checked;
+      days.slice(1).forEach(day => {
+        const [o2, c2] = day.querySelectorAll("input[type=time]");
+        day.querySelector("input[type=checkbox]").checked = closed;
+        o2.value = o.value; c2.value = c.value;
+        update(day);
+      });
+    });
   </script>
 </body>
 </html>

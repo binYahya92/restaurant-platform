@@ -75,8 +75,9 @@ class RestaurantAdmin(OwnerScopedMixin, admin.ModelAdmin):
     owner_lookup = "pk"
     form = RestaurantAdminForm
     list_display = ("name", "subdomain", "ordering_status")
+    # Opening hours aren't here: owners set them per day (and closed days) on their Settings page.
     fields = ("name", "tagline", "tagline_ar", "logo", "cover_image", "theme_color", "tax_rate", "ordering_status",
-              "arabic_enabled", "default_language", "opens_at", "closes_at", "subdomain")
+              "arabic_enabled", "default_language", "subdomain")
 
     def get_fields(self, request, obj=None):
         return without_arabic(request, self.fields)
