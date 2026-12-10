@@ -890,6 +890,7 @@ def import_review(request, subdomain, pk):
     ]
     extra_rows = [
         {"i": len(rows) + k, "category": "", "name": "", "description": "", "price": "",
+         "category_ar": "", "name_ar": "", "description_ar": "",
          "available": True, "errors": [], "warnings": []}
         for k in range(5)
     ]
@@ -910,10 +911,11 @@ def import_template(request, subdomain):
     response["Content-Disposition"] = 'attachment; filename="menu-template.csv"'
     response.write("\ufeff")
     writer = csv.writer(response)
-    writer.writerow(["category", "name", "description", "price"])
-    writer.writerow(["Mains", "Chicken Rice Bowl", "Grilled chicken, herb rice", "12.99"])
-    writer.writerow(["Mains", "Falafel Wrap", "Crisp falafel, tahini", "9.50"])
-    writer.writerow(["Drinks", "Mint Lemonade", "", "3.50"])
+    # The last three columns are optional Arabic versions; leave them blank to show English.
+    writer.writerow(["category", "name", "description", "price", "category (arabic)", "name (arabic)", "description (arabic)"])
+    writer.writerow(["Mains", "Chicken Rice Bowl", "Grilled chicken, herb rice", "12.99", "الأطباق الرئيسية", "صحن رز بالدجاج", "دجاج مشوي مع رز بالأعشاب"])
+    writer.writerow(["Mains", "Falafel Wrap", "Crisp falafel, tahini", "9.50", "", "لفافة فلافل", "فلافل مقرمشة مع طحينة"])
+    writer.writerow(["Drinks", "Mint Lemonade", "", "3.50", "", "", ""])
     return response
 
 MAX_DISH_PHOTO = 10 * 1024 * 1024
