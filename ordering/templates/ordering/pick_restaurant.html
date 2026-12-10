@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pick a restaurant</title>
+  {% include "error_style.html" %}
+  <style>
+    ul { list-style: none; padding: 0; margin: 0 0 16px; display: grid; gap: 10px; }
+    .muted { text-align: center; display: block; margin-top: 16px; color: var(--accent); font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <h1>Pick a restaurant</h1>
+    <div class="panel">
+      {% if restaurants %}
+        <p>You're a superuser, so you can open any restaurant's orders.</p>
+        <ul>
+          {% for r in restaurants %}
+            <li><a class="btn" href="{% url 'restaurant_orders' r.subdomain %}">{{ r.name }}</a></li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p>There are no restaurants yet. Add one in Django administration first.</p>
+      {% endif %}
+      <a class="muted" href="/admin/">Django administration</a>
+      <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button class="btn secondary" type="submit">Log out</button>
+      </form>
+    </div>
+  </div>
+</body>
+</html>
