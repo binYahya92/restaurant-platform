@@ -7,8 +7,7 @@
   <script>document.documentElement.className = "js";</script>
   <style>
     body { font-family: system-ui, sans-serif; margin: 0; background: #fafafa; color: #222; }
-    header { background: {{ restaurant.theme_color }}; color: #fff; padding: 24px 16px; }
-    h1 { margin: 0; font-size: 1.8rem; }
+    h1 { margin: 4px 0 16px; font-size: 1.8rem; }
     main { max-width: 720px; margin: 0 auto; padding: 16px; }
     .panel { background: white; border: 1px solid #e5e5e5; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
     .field { margin-bottom: 16px; }
@@ -24,7 +23,6 @@
     .modes.single { grid-template-columns: 1fr; }
     button { width: 100%; background: {{ restaurant.theme_color }}; color: white; border: none; border-radius: 8px; padding: 16px; cursor: pointer; font: inherit; font-weight: 700; font-size: 1.1rem; }
     a { color: {{ restaurant.theme_color }}; }
-    header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
     .lang button { width: auto; padding: 6px 14px; }
     .subrow { display: flex; justify-content: space-between; }
 
@@ -62,8 +60,9 @@
   </style>
 </head>
 <body>
-  <header><h1>{% blocktranslate with name=restaurant.name %}{{ name }} Checkout{% endblocktranslate %}</h1>{% include "ordering/language_switcher.html" %}</header>
+  {% include "ordering/brand_header.html" %}
   <main>
+    <h1>{% translate "Checkout" %}</h1>
     {% if ordering_notice %}
       <div class="notice" role="status">{{ ordering_notice }}</div>
     {% endif %}
