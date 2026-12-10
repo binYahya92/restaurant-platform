@@ -3740,3 +3740,77 @@ class HeaderLinksToMenuTests(TestCase):
     def test_language_button_appears_once(self):
         response = self.client.get("/menu/header-bowl/checkout/")
         self.assertContains(response, 'name="language" value="ar"', count=1)
+
+
+class LoginLimitTests(TestCase):
+    """Too many wrong passwords block further tries for 15 minutes, on both login pages."""
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.addCleanup(cache.clear)
+        User = get_user_model()
+        self.cook = User.objects.create_user("cook", password="right-pw-123")
+        self.boss = User.objects.create_superuser("boss", password="boss-pw-123")
+
+    def login(self, username, password, url=None, address="10.0.0.1"):
+        return self.client.post(url or reverse("login"), {"username": username, "password": password},
+                                REMOTE_ADDR=address)
+
+    def test_right_password_works_after_a_few_wrong_ones(self):
+        for _ in range(4):
+            self.login("cook", "wrong")
+        r = self.login("cook", "right-pw-123")
+        self.assertEqual(r.status_code, 302)
+
+    def test_five_wrong_passwords_block_even_the_right_one(self):
+        for _ in range(5):
+            r = self.login("cook", "wrong")
+            self.assertNotContains(r, "Too many wrong passwords")
+        r = self.login("cook", "right-pw-123")
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "Too many wrong passwords")
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_username_case_does_not_get_around_the_block(self):
+        for name in ["cook", "COOK", "Cook", "cOok", "cook "]:
+            self.login(name, "wrong")
+        self.assertContains(self.login("cook", "right-pw-123"), "Too many wrong passwords")
+
+    def test_block_ends_after_15_minutes(self):
+        from django.core.cache import cache
+        for _ in range(5):
+            self.login("cook", "wrong")
+        cache.clear()  # what the cache does by itself when the 15 minutes are up
+        self.assertEqual(self.login("cook", "right-pw-123").status_code, 302)
+
+    def test_other_addresses_are_not_blocked(self):
+        """A prankster can't lock the cook out from the kitchen tablet."""
+        for _ in range(5):
+            self.login("cook", "wrong", address="10.0.0.66")
+        self.assertEqual(self.login("cook", "right-pw-123", address="10.0.0.1").status_code, 302)
+
+    def test_success_resets_the_count(self):
+        for _ in range(4):
+            self.login("cook", "wrong")
+        self.login("cook", "right-pw-123")
+        self.client.logout()
+        for _ in range(4):
+            self.login("cook", "wrong")
+        self.assertEqual(self.login("cook", "right-pw-123").status_code, 302)
+
+    def test_many_usernames_from_one_address_block_that_address(self):
+        for n in range(20):
+            self.login(f"guess{n}", "wrong")
+        self.assertContains(self.login("cook", "right-pw-123"), "Too many wrong passwords")
+        # Someone else, elsewhere, is fine.
+        self.assertEqual(self.login("cook", "right-pw-123", address="10.0.0.2").status_code, 302)
+
+    def test_admin_login_is_limited_too(self):
+        url = "/admin/login/"
+        for _ in range(5):
+            self.login("boss", "wrong", url=url)
+        r = self.login("boss", "boss-pw-123", url=url)
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "Too many wrong passwords")
+        self.assertEqual(self.login("boss", "boss-pw-123", url=url, address="10.0.0.2").status_code, 302)
