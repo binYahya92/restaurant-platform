@@ -24,6 +24,7 @@ urlpatterns = [
     path("menu/<slug:subdomain>/orders/partial/", views.orders_partial, name="orders_partial"),
     path("menu/<slug:subdomain>/orders/<int:order_id>/status/", views.update_order_status, name="update_order_status"),
     path("menu/<slug:subdomain>/orders/<int:order_id>/delay/", views.delay_order, name="delay_order"),
+    path("menu/<slug:subdomain>/orders/<int:order_id>/noted/", views.note_cancelled_order, name="note_cancelled_order"),
     path("menu/<slug:subdomain>/orders/<int:order_id>/pickup-time/", views.change_pickup_time, name="change_pickup_time"),
     path("menu/<slug:subdomain>/orders/ordering-status/", views.set_ordering_status, name="set_ordering_status"),
     path("staff/", views.staff_home, name="staff_home"),

@@ -8,7 +8,7 @@
   {% if just_cancelled %}
     <h2>Cancelled by the customer ({{ just_cancelled|length }})</h2>
     <div class="fresh-cancel">
-      {% for order in just_cancelled %}{% include "ordering/order_card.html" %}{% endfor %}
+      {% for order in just_cancelled %}{% include "ordering/order_card.html" with noted_button=True %}{% endfor %}
     </div>
   {% endif %}
 
