@@ -75,7 +75,7 @@
       <strong>{% blocktranslate with number=order.id %}Order #{{ number }}{% endblocktranslate %}</strong>
       {% for line in order.items.all %}
         <div class="item-row">
-          <span>{{ line.quantity }} &times; {{ line.menu_item.name }}</span>
+          <span>{{ line.quantity }} &times; {{ line.menu_item.display_name }}</span>
           <span>${{ line.line_total|floatformat:"2u" }}</span>
         </div>
       {% endfor %}

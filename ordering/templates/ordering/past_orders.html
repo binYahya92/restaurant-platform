@@ -67,7 +67,7 @@
             {% if r.reason %}<div class="reason">{% blocktranslate with reason=r.reason %}Reason: {{ reason }}{% endblocktranslate %}</div>{% endif %}
             <ul>
               {% for line in r.order.items.all %}
-                <li><span>{{ line.quantity }} &times; {{ line.menu_item.name }}</span><span>{{ line.line_total_display }}</span></li>
+                <li><span>{{ line.quantity }} &times; {{ line.menu_item.display_name }}</span><span>{{ line.line_total_display }}</span></li>
               {% endfor %}
             </ul>
             <div class="total"><span>{% translate "Total" %}</span><span>{{ r.order.total_display }}</span></div>

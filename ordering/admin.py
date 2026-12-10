@@ -25,11 +25,35 @@ class OwnerScopedMixin:
         return qs.filter(**{self.owner_lookup: rid})
 
 
+# Arabic boxes type right-to-left, so the text looks right while it is being typed.
+ARABIC_INPUT = {"dir": "rtl", "lang": "ar"}
+
+
 class RestaurantAdminForm(forms.ModelForm):
     class Meta:
         model = Restaurant
         fields = "__all__"
-        widgets = {"theme_color": forms.TextInput(attrs={"type": "color"})}
+        widgets = {
+            "theme_color": forms.TextInput(attrs={"type": "color"}),
+            "tagline_ar": forms.TextInput(attrs={**ARABIC_INPUT, "size": 60}),
+        }
+
+
+class MenuCategoryAdminForm(forms.ModelForm):
+    class Meta:
+        model = MenuCategory
+        fields = "__all__"
+        widgets = {"name_ar": forms.TextInput(attrs=ARABIC_INPUT)}
+
+
+class MenuItemAdminForm(forms.ModelForm):
+    class Meta:
+        model = MenuItem
+        fields = "__all__"
+        widgets = {
+            "name_ar": forms.TextInput(attrs=ARABIC_INPUT),
+            "description_ar": forms.Textarea(attrs={**ARABIC_INPUT, "rows": 3}),
+        }
 
 
 @admin.register(Restaurant)
@@ -37,7 +61,7 @@ class RestaurantAdmin(OwnerScopedMixin, admin.ModelAdmin):
     owner_lookup = "pk"
     form = RestaurantAdminForm
     list_display = ("name", "subdomain", "ordering_status")
-    fields = ("name", "tagline", "logo", "cover_image", "theme_color", "tax_rate", "ordering_status", "default_language", "opens_at", "closes_at", "subdomain")
+    fields = ("name", "tagline", "tagline_ar", "logo", "cover_image", "theme_color", "tax_rate", "ordering_status", "default_language", "opens_at", "closes_at", "subdomain")
 
     def get_readonly_fields(self, request, obj=None):
         return () if request.user.is_superuser else ("subdomain", "tax_rate")
@@ -54,12 +78,14 @@ class RestaurantAdmin(OwnerScopedMixin, admin.ModelAdmin):
 
 class MenuItemInline(admin.TabularInline):
     model = MenuItem
+    form = MenuItemAdminForm
     extra = 2
-    fields = ("name", "description", "price", "photo", "available")
+    fields = ("name", "name_ar", "description", "description_ar", "price", "photo", "available")
 
 
 @admin.register(MenuCategory)
 class MenuCategoryAdmin(OwnerScopedMixin, admin.ModelAdmin):
+    form = MenuCategoryAdminForm
     list_display = ("name", "restaurant", "sort_order")
     inlines = [MenuItemInline]
 
@@ -75,10 +101,12 @@ class MenuCategoryAdmin(OwnerScopedMixin, admin.ModelAdmin):
 @admin.register(MenuItem)
 class MenuItemAdmin(OwnerScopedMixin, admin.ModelAdmin):
     owner_lookup = "category__restaurant"
-    list_display = ("name", "category", "price", "available")
+    form = MenuItemAdminForm
+    list_display = ("name", "name_ar", "category", "price", "available")
+    fields = ("category", "name", "name_ar", "description", "description_ar", "price", "photo", "available")
     list_display_links = ("name",)
     list_editable = ("available",)
-    search_fields = ("name",)
+    search_fields = ("name", "name_ar")
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         if db_field.name == "category" and not request.user.is_superuser:
