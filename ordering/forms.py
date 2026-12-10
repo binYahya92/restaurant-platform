@@ -2,6 +2,7 @@ from django import forms
 from django.utils.translation import gettext as _, gettext_lazy
 
 from . import pickup_slots
+from .models import MenuItem
 
 
 class CheckoutForm(forms.Form):
@@ -103,3 +104,56 @@ class FindOrderForm(forms.Form):
         if len(digits) < 7:
             raise forms.ValidationError(_("Please enter the full phone number."))
         return value
+
+
+# ---- Owner: add or edit one dish (English only, like all staff pages) ----
+
+MAX_DISH_PHOTO_BYTES = 10 * 1024 * 1024
+
+
+class DishForm(forms.ModelForm):
+    """The owner's add/edit dish form. Only this restaurant's categories can be chosen."""
+
+    remove_photo = forms.BooleanField(required=False, label="Remove the current photo")
+
+    class Meta:
+        model = MenuItem
+        fields = ["name", "category", "price", "description", "name_ar", "description_ar", "available", "photo"]
+        labels = {
+            "available": "Available to order (untick to show it as sold out)",
+            "name_ar": "Name in Arabic (optional)",
+            "description_ar": "Description in Arabic (optional)",
+        }
+        widgets = {
+            "description": forms.Textarea(attrs={"rows": 3}),
+            "description_ar": forms.Textarea(attrs={"rows": 3, "dir": "rtl", "lang": "ar"}),
+            "name_ar": forms.TextInput(attrs={"dir": "rtl", "lang": "ar"}),
+            # A plain file box. The template shows the current photo and the remove tick box itself.
+            "photo": forms.FileInput(attrs={"accept": "image/jpeg,image/png,image/webp"}),
+        }
+
+    def __init__(self, *args, restaurant, **kwargs):
+        kwargs.setdefault("label_suffix", "")
+        super().__init__(*args, **kwargs)
+        self.fields["category"].label_from_instance = lambda category: category.name
+        self.fields["category"].queryset = restaurant.categories.order_by("sort_order", "name")
+        self.fields["category"].empty_label = None
+        self.fields["price"].widget.attrs.update({"inputmode": "decimal", "min": "0", "step": "0.01"})
+
+    def clean_price(self):
+        price = self.cleaned_data["price"]
+        if price is not None and price < 0:
+            raise forms.ValidationError("The price can't be below zero.")
+        return price
+
+    def clean_photo(self):
+        photo = self.cleaned_data.get("photo")
+        # No new upload: keep whatever photo the dish already has.
+        if not photo or photo == self.initial.get("photo"):
+            return photo
+        if photo.size > MAX_DISH_PHOTO_BYTES:
+            raise forms.ValidationError("That photo is larger than 10 MB.")
+        from .views import valid_dish_photo
+        if not valid_dish_photo(photo):
+            raise forms.ValidationError("We couldn't use that file. Please choose a JPG, PNG or WebP photo.")
+        return photo
