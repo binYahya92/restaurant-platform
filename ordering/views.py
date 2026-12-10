@@ -17,7 +17,7 @@ from django.views.decorators.http import require_http_methods
 from .forms import CategoryForm, CheckoutForm, RestaurantSettingsForm, DishForm, FindOrderForm
 from . import menu_import, pickup_slots
 from .language import customer_language
-from .models import Restaurant, MenuCategory, MenuItem, Order, OrderItem, MenuImport, SCHEDULE_WINDOW_MINUTES
+from .models import Restaurant, MenuCategory, MenuItem, StaffProfile, Order, OrderItem, MenuImport, SCHEDULE_WINDOW_MINUTES
 
 from datetime import date, datetime, time, timedelta
 from django.utils.formats import date_format
@@ -215,9 +215,14 @@ def staff_required(view):
     return wrapper
 
 def is_owner(user):
-    """Owners are staff accounts with "Staff status" ticked in the admin (is_staff).
-    Kitchen staff have a StaffProfile but no Staff status."""
-    return user.is_authenticated and (user.is_staff or user.is_superuser)
+    """Owners have a staff profile with the Owner role (set by the platform operator in the admin).
+    Superusers count as owners everywhere. Kitchen staff have the Kitchen staff role."""
+    if not user.is_authenticated:
+        return False
+    if user.is_superuser:
+        return True
+    profile = getattr(user, "staff_profile", None)
+    return profile is not None and profile.role == StaffProfile.OWNER
 
 
 def owner_required(view):
@@ -505,7 +510,9 @@ def order_success(request, subdomain, order_id):
 @staff_required
 def restaurant_orders(request, subdomain):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
-    return render(request, "ordering/orders.html", orders_context(restaurant))
+    context = orders_context(restaurant)
+    context["is_owner"] = is_owner(request.user)
+    return render(request, "ordering/orders.html", context)
 
 
 @staff_required
