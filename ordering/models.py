@@ -215,6 +215,8 @@ class Order(models.Model):
     # For "as soon as possible" orders: the clock time the kitchen promised when it accepted.
     # Empty for scheduled orders (they use pickup_time) and for orders not yet accepted.
     ready_at = models.DateTimeField(null=True, blank=True)
+    # When kitchen staff tapped "Noted" on a customer cancel, so it leaves the top of the orders page.
+    cancel_noted_at = models.DateTimeField(null=True, blank=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="pending")
     payment_status = models.CharField(max_length=20, choices=PAYMENT_STATUS_CHOICES, default="unpaid")
     customer_notes = models.TextField(blank=True)

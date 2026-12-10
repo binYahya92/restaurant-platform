@@ -3563,3 +3563,64 @@ class TaxableDishTests(TestCase):
         self.client.force_login(boss)
         r = self.client.get(reverse("admin:ordering_menuitem_change", args=[self.meal.pk]))
         self.assertContains(r, 'name="taxable"')
+
+
+# ---- "Noted" on orders the customer cancelled ----
+
+class NotedCancelTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.r = Restaurant.objects.create(name="R", subdomain="r", opens_at=time(0, 0), closes_at=time(0, 0))
+        self.other = Restaurant.objects.create(name="O", subdomain="o")
+        self.kitchen = User.objects.create_user("kitchen_r", password="pw12345!")
+        StaffProfile.objects.create(user=self.kitchen, restaurant=self.r)
+        self.order = Order.objects.create(restaurant=self.r, customer_name="Ada", phone_number="5550100",
+                                          status="cancelled", rejection_reason=Order.CANCELLED_BY_CUSTOMER)
+        self.client.force_login(self.kitchen)
+
+    def noted_url(self, order, sub="r"):
+        return reverse("note_cancelled_order", kwargs={"subdomain": sub, "order_id": order.pk})
+
+    def page(self):
+        return self.client.get(reverse("orders_partial", kwargs={"subdomain": "r"}))
+
+    def test_fresh_cancel_shows_at_top_with_noted_button(self):
+        r = self.page()
+        self.assertEqual([o.pk for o in r.context["just_cancelled"]], [self.order.pk])
+        self.assertContains(r, self.noted_url(self.order))
+
+    def test_noted_moves_it_to_finished_today(self):
+        self.client.post(self.noted_url(self.order))
+        self.order.refresh_from_db()
+        self.assertIsNotNone(self.order.cancel_noted_at)
+        r = self.page()
+        self.assertEqual(list(r.context["just_cancelled"]), [])
+        self.assertIn(self.order.pk, [o.pk for o in r.context["done"]])
+        self.assertNotContains(r, self.noted_url(self.order))
+
+    def test_only_customer_cancels_can_be_noted(self):
+        rejected = Order.objects.create(restaurant=self.r, customer_name="Bo", phone_number="5550101",
+                                        status="cancelled", rejection_reason="Out of stock")
+        pending = Order.objects.create(restaurant=self.r, customer_name="Cy", phone_number="5550102")
+        self.client.post(self.noted_url(rejected))
+        self.client.post(self.noted_url(pending))
+        rejected.refresh_from_db()
+        pending.refresh_from_db()
+        self.assertIsNone(rejected.cancel_noted_at)
+        self.assertIsNone(pending.cancel_noted_at)
+        self.assertEqual(pending.status, "pending")
+
+    def test_other_restaurants_order_is_not_reachable(self):
+        theirs = Order.objects.create(restaurant=self.other, customer_name="Di", phone_number="5550103",
+                                      status="cancelled", rejection_reason=Order.CANCELLED_BY_CUSTOMER)
+        self.assertEqual(self.client.post(self.noted_url(theirs, "r")).status_code, 404)
+        self.assertEqual(self.client.post(self.noted_url(theirs, "o")).status_code, 403)
+        theirs.refresh_from_db()
+        self.assertIsNone(theirs.cancel_noted_at)
+
+    def test_needs_post_and_login(self):
+        self.assertEqual(self.client.get(self.noted_url(self.order)).status_code, 405)
+        self.client.logout()
+        self.assertEqual(self.client.post(self.noted_url(self.order)).status_code, 302)
+        self.order.refresh_from_db()
+        self.assertIsNone(self.order.cancel_noted_at)

@@ -169,6 +169,7 @@ def orders_context(restaurant):
             status="cancelled",
             rejection_reason=Order.CANCELLED_BY_CUSTOMER,
             updated_at__gte=recently,
+            cancel_noted_at__isnull=True,  # staff tapped "Noted": it goes straight to Finished
         ).order_by("-updated_at")
     )
 
@@ -602,6 +603,19 @@ def delay_order(request, subdomain, order_id):
         ready_at=new_ready_at, updated_at=now,
     )
     return back
+
+
+@staff_required
+@require_http_methods(["POST"])
+def note_cancelled_order(request, subdomain, order_id):
+    """Staff saw a customer's cancel: move it from the red box at the top down to Finished today."""
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    order = get_object_or_404(Order, pk=order_id, restaurant=restaurant)
+    # .update() leaves updated_at alone, so the order keeps its place in Finished today.
+    Order.objects.filter(
+        pk=order.pk, status="cancelled", rejection_reason=Order.CANCELLED_BY_CUSTOMER, cancel_noted_at__isnull=True,
+    ).update(cancel_noted_at=timezone.now())
+    return redirect("restaurant_orders", subdomain=subdomain)
 
 
 # Orders whose pickup time staff may still change. Ready and finished orders can't be moved.
