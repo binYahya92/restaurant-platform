@@ -11,6 +11,20 @@ def staff_restaurant_id(user):
     return profile.restaurant_id if profile else None
 
 
+ARABIC_FIELDS = ("name_ar", "description_ar", "tagline_ar", "default_language")
+
+
+def sees_arabic(request):
+    """Superusers always see the Arabic boxes; an owner only if Arabic is on for their restaurant."""
+    if request.user.is_superuser:
+        return True
+    return Restaurant.objects.filter(pk=staff_restaurant_id(request.user), arabic_enabled=True).exists()
+
+
+def without_arabic(request, fields):
+    return fields if sees_arabic(request) else tuple(f for f in fields if f not in ARABIC_FIELDS)
+
+
 class OwnerScopedMixin:
     """Superusers see everything. Everyone else only sees their own restaurant's rows."""
     owner_lookup = "restaurant"
@@ -61,10 +75,16 @@ class RestaurantAdmin(OwnerScopedMixin, admin.ModelAdmin):
     owner_lookup = "pk"
     form = RestaurantAdminForm
     list_display = ("name", "subdomain", "ordering_status")
-    fields = ("name", "tagline", "tagline_ar", "logo", "cover_image", "theme_color", "tax_rate", "ordering_status", "default_language", "opens_at", "closes_at", "subdomain")
+    fields = ("name", "tagline", "tagline_ar", "logo", "cover_image", "theme_color", "tax_rate", "ordering_status",
+              "arabic_enabled", "default_language", "opens_at", "closes_at", "subdomain")
+
+    def get_fields(self, request, obj=None):
+        return without_arabic(request, self.fields)
 
     def get_readonly_fields(self, request, obj=None):
-        return () if request.user.is_superuser else ("subdomain", "tax_rate")
+        # Owners can see these but only a superuser can change them.
+        # (Owners choose the first language themselves, but only once Arabic is on.)
+        return () if request.user.is_superuser else ("subdomain", "tax_rate", "arabic_enabled")
 
     def get_prepopulated_fields(self, request, obj=None):
         return {"subdomain": ("name",)} if request.user.is_superuser else {}
@@ -82,6 +102,9 @@ class MenuItemInline(admin.TabularInline):
     extra = 2
     fields = ("name", "name_ar", "description", "description_ar", "price", "photo", "available")
 
+    def get_fields(self, request, obj=None):
+        return without_arabic(request, self.fields)
+
 
 @admin.register(MenuCategory)
 class MenuCategoryAdmin(OwnerScopedMixin, admin.ModelAdmin):
@@ -90,7 +113,9 @@ class MenuCategoryAdmin(OwnerScopedMixin, admin.ModelAdmin):
     inlines = [MenuItemInline]
 
     def get_exclude(self, request, obj=None):
-        return None if request.user.is_superuser else ("restaurant",)
+        if request.user.is_superuser:
+            return None
+        return ("restaurant",) if sees_arabic(request) else ("restaurant", "name_ar")
 
     def save_model(self, request, obj, form, change):
         if not request.user.is_superuser:
@@ -107,6 +132,12 @@ class MenuItemAdmin(OwnerScopedMixin, admin.ModelAdmin):
     list_display_links = ("name",)
     list_editable = ("available",)
     search_fields = ("name", "name_ar")
+
+    def get_fields(self, request, obj=None):
+        return without_arabic(request, self.fields)
+
+    def get_list_display(self, request):
+        return without_arabic(request, self.list_display)
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         if db_field.name == "category" and not request.user.is_superuser:

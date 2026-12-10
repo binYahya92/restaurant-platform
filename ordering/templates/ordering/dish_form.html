@@ -85,12 +85,14 @@
       {% if saved_photo_url %}<div class="field check">{{ form.remove_photo }}{{ form.remove_photo.label_tag }}</div>{% endif %}
     </div>
 
+    {% if restaurant.arabic_enabled %}
     <div class="card">
       <h2>Arabic</h2>
       <p class="sub">Optional. Customers using the Arabic menu see these. If you leave them blank, they see the English text.</p>
       <div class="field">{{ form.name_ar.label_tag }}{{ form.name_ar }}{{ form.name_ar.errors }}</div>
       <div class="field">{{ form.description_ar.label_tag }}{{ form.description_ar }}{{ form.description_ar.errors }}</div>
     </div>
+    {% endif %}
 
     <div class="bar">
       <div class="in">

@@ -58,9 +58,11 @@
       <h2>{% if is_new %}New category{% else %}Category{% endif %}</h2>
       <p class="sub">{% if is_new %}For example Mains, Drinks or Desserts. It goes at the end of the menu; use the arrows on the Menu page to move it.{% else %}{{ dish_count }} dish{{ dish_count|pluralize:"es" }} in this category.{% endif %}</p>
       <div class="field">{{ form.name.label_tag }}{{ form.name }}{{ form.name.errors }}</div>
+      {% if restaurant.arabic_enabled %}
       <div class="field">{{ form.name_ar.label_tag }}{{ form.name_ar }}{{ form.name_ar.errors }}
         <p class="sub" style="margin:6px 0 0">Shown on the Arabic menu. If blank, the English name shows.</p>
       </div>
+      {% endif %}
     </div>
 
     <div class="bar">

@@ -80,9 +80,12 @@
     <div class="card">
       <h2>Menu page</h2>
       <div class="field">{{ form.tagline.label_tag }}{{ form.tagline }}{{ form.tagline.errors }}<p class="help">{{ form.tagline.help_text }}</p></div>
+      {% if restaurant.arabic_enabled %}
       <div class="field">{{ form.tagline_ar.label_tag }}{{ form.tagline_ar }}{{ form.tagline_ar.errors }}<p class="help">{{ form.tagline_ar.help_text }}</p></div>
+      {% endif %}
     </div>
 
+    {% if restaurant.arabic_enabled %}
     <div class="card">
       <fieldset>
         <legend>{{ form.default_language.label }}</legend>
@@ -91,6 +94,7 @@
         <p class="help">{{ form.default_language.help_text }}</p>
       </fieldset>
     </div>
+    {% endif %}
 
     <div class="bar">
       <div class="in">

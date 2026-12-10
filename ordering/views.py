@@ -1100,15 +1100,27 @@ def import_review(request, subdomain, pk):
 
 @owner_required
 def import_template(request, subdomain):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     response = HttpResponse(content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = 'attachment; filename="menu-template.csv"'
     response.write("\ufeff")
     writer = csv.writer(response)
-    # The last three columns are optional Arabic versions; leave them blank to show English.
-    writer.writerow(["category", "name", "description", "price", "category (arabic)", "name (arabic)", "description (arabic)"])
-    writer.writerow(["Mains", "Chicken Rice Bowl", "Grilled chicken, herb rice", "12.99", "الأطباق الرئيسية", "صحن رز بالدجاج", "دجاج مشوي مع رز بالأعشاب"])
-    writer.writerow(["Mains", "Falafel Wrap", "Crisp falafel, tahini", "9.50", "", "لفافة فلافل", "فلافل مقرمشة مع طحينة"])
-    writer.writerow(["Drinks", "Mint Lemonade", "", "3.50", "", "", ""])
+    rows = [
+        ["category", "name", "description", "price"],
+        ["Mains", "Chicken Rice Bowl", "Grilled chicken, herb rice", "12.99"],
+        ["Mains", "Falafel Wrap", "Crisp falafel, tahini", "9.50"],
+        ["Drinks", "Mint Lemonade", "", "3.50"],
+    ]
+    if restaurant.arabic_enabled:
+        # Optional Arabic versions; leave them blank to show English.
+        arabic = [
+            ["category (arabic)", "name (arabic)", "description (arabic)"],
+            ["الأطباق الرئيسية", "صحن رز بالدجاج", "دجاج مشوي مع رز بالأعشاب"],
+            ["", "لفافة فلافل", "فلافل مقرمشة مع طحينة"],
+            ["", "", ""],
+        ]
+        rows = [row + extra for row, extra in zip(rows, arabic)]
+    writer.writerows(rows)
     return response
 
 MAX_DISH_PHOTO = 10 * 1024 * 1024

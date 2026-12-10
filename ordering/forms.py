@@ -139,6 +139,11 @@ class DishForm(forms.ModelForm):
         self.fields["category"].queryset = restaurant.categories.order_by("sort_order", "name")
         self.fields["category"].empty_label = None
         self.fields["price"].widget.attrs.update({"inputmode": "decimal", "min": "0", "step": "0.01"})
+        if not restaurant.arabic_enabled:
+            # No Arabic boxes. Arabic text saved earlier is kept, because a field
+            # that isn't on the form is never changed when the form is saved.
+            del self.fields["name_ar"]
+            del self.fields["description_ar"]
 
     def clean_price(self):
         price = self.cleaned_data["price"]
@@ -172,6 +177,8 @@ class CategoryForm(forms.ModelForm):
         kwargs.setdefault("label_suffix", "")
         super().__init__(*args, **kwargs)
         self.restaurant = restaurant
+        if not restaurant.arabic_enabled:
+            del self.fields["name_ar"]  # Arabic off: no Arabic box, saved Arabic is kept
 
     def clean_name(self):
         name = self.cleaned_data["name"].strip()
@@ -215,3 +222,8 @@ class RestaurantSettingsForm(forms.ModelForm):
         kwargs.setdefault("label_suffix", "")
         super().__init__(*args, **kwargs)
         self.fields["default_language"].choices = [("en", "English"), ("ar", "Arabic (العربية)")]
+        if not self.instance.arabic_enabled:
+            # English-only restaurant: no Arabic tagline and no language choice.
+            # Their saved values are kept, because fields left off a form are never changed.
+            del self.fields["tagline_ar"]
+            del self.fields["default_language"]
