@@ -40,14 +40,13 @@
       .page { max-width: 1200px; }
       .grid { grid-template-columns: 1fr 1fr 1fr; }
     }
-    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   </style>
 </head>
 <body>
+  {% include "ordering/brand_header.html" %}
   <div class="page">
-    <div class="topbar"><a class="back" href="{% url 'menu' subdomain=restaurant.subdomain %}">{% translate "← Back to menu" %}</a>{% include "ordering/language_switcher.html" %}</div>
+    <a class="back" href="{% url 'menu' subdomain=restaurant.subdomain %}">{% translate "← Back to menu" %}</a>
     <h1>{% translate "My past orders" %}</h1>
-    <div class="sub">{{ restaurant.name }}</div>
 
     {% if has_active_orders %}
       {% url 'menu' subdomain=restaurant.subdomain as menu_url %}<p class="hint">{% blocktranslate %}Orders still being prepared are on the <a href="{{ menu_url }}">menu page</a>.{% endblocktranslate %}</p>

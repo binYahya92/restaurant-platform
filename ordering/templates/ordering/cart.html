@@ -54,15 +54,14 @@
       .summary { position: sticky; top: 16px; bottom: auto; margin: 16px 0 0; border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
     }
         .subrow { display: flex; justify-content: space-between; color: #4f5d56; font-size: 15px; margin-bottom: 4px; }
-    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   </style>
 </head>
 <body>
+  {% include "ordering/brand_header.html" %}
   <div class="page">
     <div class="top">
-      <div class="topbar"><a class="back" href="{% url 'menu' subdomain=restaurant.subdomain %}">{% translate "← Back to menu" %}</a>{% include "ordering/language_switcher.html" %}</div>
+      <a class="back" href="{% url 'menu' subdomain=restaurant.subdomain %}">{% translate "← Back to menu" %}</a>
       <h1>{% translate "Your order" %}</h1>
-      <div class="sub">{{ restaurant.name }}</div>
     </div>
 
     {% if ordering_notice %}
