@@ -27,7 +27,10 @@
     {% endfor %}
   </div>
 
-  <div><strong>Total: ${{ order.total_price|floatformat:2 }}</strong>{% if order.tax_amount %} (tax ${{ order.tax_amount|floatformat:2 }} included){% endif %} · {{ order.get_payment_status_display }}</div>
+  {% if order.tax_amount %}
+    <div class="money">Subtotal ${{ order.subtotal|floatformat:2 }} + tax ${{ order.tax_amount|floatformat:2 }}</div>
+  {% endif %}
+  <div><strong>Total to pay: ${{ order.total_price|floatformat:2 }}</strong>{% if not order.tax_amount %} (no tax){% endif %} · {{ order.get_payment_status_display }}</div>
   {% if order.cancelled_by_customer %}
     <div><strong>Cancelled by the customer</strong></div>
   {% elif order.status == "cancelled" and order.rejection_reason %}
