@@ -7,8 +7,10 @@ How it works, in plain words:
 - A "business day" starts at that day's opening time. If the closing time is
   earlier than the opening time (for example 17:00 to 02:00), that day ends after
   midnight, on the next calendar day. The same time for both means open 24 hours.
-- Slots are every 30 minutes, starting at opening time. The last slot starts
-  30 minutes before closing, so the pickup window ends at closing time.
+- Slots are every 30 minutes, starting 30 minutes after opening time (the kitchen
+  needs time to get going; OPENING_PREP_MINUTES). The last slot starts 30 minutes
+  before closing, so the pickup window ends at closing time. When the day before
+  is still open at this day's opening time (open 24 hours), there is no gap.
 - A slot must be at least MIN_LEAD_MINUTES away (so the kitchen has time to cook)
   and at most DAYS_AHEAD days away.
 - All times use the site time zone (TIME_ZONE in config/settings.py). Clock times
@@ -26,6 +28,7 @@ ASAP = "asap"
 SLOT_MINUTES = 30
 DAYS_AHEAD = 7
 MIN_LEAD_MINUTES = 30
+OPENING_PREP_MINUTES = 30  # no pickup right at opening time: the first slot is this long after opening
 LAST_ORDER_MINUTES = 15  # "as soon as possible" stops this long before closing
 SLOT_FORMAT = "%Y-%m-%dT%H:%M"  # what the <option value="..."> holds, in local time
 
@@ -74,21 +77,34 @@ def business_window(day, hours):
     return start, timezone.make_aware(datetime.combine(close_day, closes))
 
 
-def slots_for_business_day(restaurant, day, hours=None):
+def continues_from_day_before(hours, day, day_hours):
+    """True if the business day before is still open when this one opens (open around the clock)."""
+    before = hours.on(day - timedelta(days=1))
+    if before is None:
+        return False
+    return business_window(day - timedelta(days=1), before)[1] >= business_window(day, day_hours)[0]
+
+
+def slots_for_business_day(restaurant, day, hours=None, prep=None):
     """Every slot (as an aware datetime) for the business day that opens on `day`.
 
     hours: (opens_at, closes_at) for that day; looked up when not given. None = closed, no slots.
+    prep: skip the first OPENING_PREP_MINUTES after opening; worked out when not given.
     """
-    if hours is None:
-        hours = Hours(restaurant, day, day).on(day)
+    if hours is None or prep is None:
+        week = Hours(restaurant, day - timedelta(days=1), day)
         if hours is None:
-            return []
+            hours = week.on(day)
+            if hours is None:
+                return []
+        if prep is None:
+            prep = not continues_from_day_before(week, day, hours)
     opens, closes = hours
     start = datetime.combine(day, opens)
     close_day = day + timedelta(days=1) if closes <= opens else day
     end = datetime.combine(close_day, closes)
     slots = []
-    t = start
+    t = start + timedelta(minutes=OPENING_PREP_MINUTES) if prep else start
     while t + STEP <= end:
         aware = timezone.make_aware(t)
         # Skip clock times that don't exist (daylight saving spring-forward).
@@ -110,7 +126,7 @@ def available_slots(restaurant, now=None):
     latest = now + timedelta(days=DAYS_AHEAD)
     today = timezone.localdate(now)
 
-    hours = Hours(restaurant, today - timedelta(days=1), today + timedelta(days=DAYS_AHEAD))
+    hours = Hours(restaurant, today - timedelta(days=2), today + timedelta(days=DAYS_AHEAD))
     groups = {}
     seen = set()  # one day's late night can overlap the next day's early opening; list each time once
     # Start one day back: a late-night restaurant may still be open after midnight.
@@ -119,7 +135,8 @@ def available_slots(restaurant, now=None):
         day_hours = hours.on(day)
         if day_hours is None:
             continue  # closed that day
-        for slot in slots_for_business_day(restaurant, day, day_hours):
+        prep = not continues_from_day_before(hours, day, day_hours)
+        for slot in slots_for_business_day(restaurant, day, day_hours, prep):
             if earliest <= slot <= latest and slot not in seen:
                 seen.add(slot)
                 groups.setdefault(max(day, today), []).append(slot)

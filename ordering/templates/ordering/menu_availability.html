@@ -60,6 +60,7 @@
     .hidden-row form { margin: 0; }
     .hidden-row button.edit { font: inherit; font-weight: 700; cursor: pointer; }
     .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #e9ecea; color: var(--ink); font-size: .8rem; font-weight: 700; }
+    .muted-note { color: var(--muted); font-size: .85rem; }
     .no-dishes { color: var(--muted); margin: 6px 0; }
     @media (max-width: 420px) { .state { min-width: 0; } .price { font-size: .85rem; } }
     @media (min-width: 720px) { :root { --pad: 24px; } .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -79,6 +80,7 @@
       <div class="settings">
         <div><strong>Hours:</strong>{% for label, text in week %}{% if week|length > 1 %}<br>{{ label }}: {{ text }}{% else %} {{ text }}{% endif %}{% endfor %}
           {% if next_closed %}<br><strong>Closed on:</strong> {% for c in next_closed %}{{ c.date|date:"D, M j" }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}
+          <br><strong>Sales tax:</strong> {% if restaurant.tax_rate %}{{ restaurant.tax_rate|floatformat:"-3" }}%{% else %}none (0%){% endif %} <span class="muted-note">(set by the platform operator)</span>
           <br><strong>Customers see:</strong> {{ language_name }} first{% if restaurant.tagline %}<br><strong>Tagline:</strong> {{ restaurant.tagline }}{% endif %}</div>
         <a class="small" href="{% url 'restaurant_settings' subdomain=restaurant.subdomain %}">Change settings</a>
       </div>

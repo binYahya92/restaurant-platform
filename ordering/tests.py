@@ -1215,11 +1215,18 @@ class PickupSlotRulesTests(TestCase):
 
     def test_slots_run_every_30_minutes_from_opening_to_closing(self):
         today = pickup_slots.available_slots(self.r, self.now)[0]
-        self.assertEqual(today[1][0], local(2026, 12, 7, 11, 0))
-        self.assertEqual(today[1][1], local(2026, 12, 7, 11, 30))
+        # No pickup right at opening: the first slot is 30 minutes after (opens 11:00, first 11:30).
+        self.assertEqual(today[1][0], local(2026, 12, 7, 11, 30))
+        self.assertEqual(today[1][1], local(2026, 12, 7, 12, 0))
         # The last slot starts 30 minutes before closing.
         self.assertEqual(today[1][-1], local(2026, 12, 7, 20, 30))
-        self.assertEqual(len(today[1]), 20)
+        self.assertEqual(len(today[1]), 19)
+
+    def test_opening_time_itself_is_refused(self):
+        with self.assertRaises(django_forms.ValidationError):
+            pickup_slots.parse_pickup_choice(self.r, "2026-12-08T11:00", self.now)
+        self.assertEqual(pickup_slots.parse_pickup_choice(self.r, "2026-12-08T11:30", self.now),
+                         local(2026, 12, 8, 11, 30))
 
     def test_no_slots_too_soon_or_in_the_past(self):
         now = local(2026, 12, 7, 14, 10)
@@ -1237,7 +1244,7 @@ class PickupSlotRulesTests(TestCase):
         self.r.opens_at, self.r.closes_at = clock_time(17, 0), clock_time(2, 0)
         now = local(2026, 12, 7, 16, 0)
         today_day, today_slots = pickup_slots.available_slots(self.r, now)[0]
-        self.assertEqual(today_slots[0], local(2026, 12, 7, 17, 0))
+        self.assertEqual(today_slots[0], local(2026, 12, 7, 17, 30))
         self.assertEqual(today_slots[-1], local(2026, 12, 8, 1, 30))
         self.assertEqual(pickup_slots.slot_label(today_slots[-1], today_day), "1:30 AM (Tue)")
 
@@ -1247,7 +1254,7 @@ class PickupSlotRulesTests(TestCase):
         groups = pickup_slots.available_slots(self.r, now)
         self.assertEqual(groups[0][0], now.date())
         self.assertEqual(groups[0][1][0], local(2026, 12, 8, 1, 0))
-        self.assertEqual(groups[0][1][2], local(2026, 12, 8, 17, 0))
+        self.assertEqual(groups[0][1][2], local(2026, 12, 8, 17, 30))
         self.assertEqual(len([d for d, _ in groups if d == now.date()]), 1)
 
     def test_same_open_and_close_time_means_24_hours(self):
@@ -1374,7 +1381,7 @@ class ScheduleDaysTests(TestCase):
         self.assertEqual(days[1]["tag"], "Tomorrow")
         self.assertEqual(days[1]["full"], "Tue, Dec 8")
         self.assertEqual(days[2]["tag"], "")
-        self.assertEqual(days[0]["slots"][0], {"value": "2026-12-07T11:00", "label": "11:00 AM"})
+        self.assertEqual(days[0]["slots"][0], {"value": "2026-12-07T11:30", "label": "11:30 AM"})
         self.assertEqual(len(days), 7)  # Dec 7 to Dec 13
 
     def test_today_is_left_out_once_it_has_no_times_left(self):
@@ -3228,10 +3235,10 @@ class PerDayHoursRulesTests(TestCase):
     def test_one_day_with_its_own_hours(self):
         self.set_day(4, clock_time(12, 0), clock_time(23, 0))  # Friday
         friday = self.days()[local(2026, 12, 11, 0).date()]
-        self.assertEqual(friday[0], local(2026, 12, 11, 12, 0))
+        self.assertEqual(friday[0], local(2026, 12, 11, 12, 30))
         self.assertEqual(friday[-1], local(2026, 12, 11, 22, 30))
         monday = self.days()[local(2026, 12, 7, 0).date()]
-        self.assertEqual(monday[0], local(2026, 12, 7, 11, 0))  # other days keep the usual hours
+        self.assertEqual(monday[0], local(2026, 12, 7, 11, 30))  # other days keep the usual hours
 
     def test_closed_date_has_no_slots_and_is_refused(self):
         ClosedDate.objects.create(restaurant=self.r, date=local(2026, 12, 9, 0).date(), note="Holiday")
@@ -3414,3 +3421,69 @@ class CreateOwnerInAdminTests(TestCase):
         r = self.client.post(reverse("login"), {"username": "lonely", "password": "pw12345!"}, follow=True)
         self.assertEqual(r.status_code, 403)
         self.assertContains(r, "isn't linked to a restaurant", status_code=403)
+
+
+class OpeningPrepTests(TestCase):
+    """The first pickup time is 30 minutes after opening, unless the day before runs straight into it."""
+
+    def setUp(self):
+        self.r = Restaurant.objects.create(name="Prep", subdomain="prep", opens_at=clock_time(7, 0), closes_at=clock_time(15, 0))
+        self.now = local(2026, 12, 7, 5, 0)  # Monday, before opening
+
+    def first_slot(self, day):
+        return dict(pickup_slots.available_slots(self.r, self.now))[day][0]
+
+    def test_first_slot_is_half_an_hour_after_opening(self):
+        self.assertEqual(self.first_slot(local(2026, 12, 7, 0).date()), local(2026, 12, 7, 7, 30))
+
+    def test_applies_to_a_day_with_its_own_hours(self):
+        DayHours.objects.create(restaurant=self.r, weekday=2, opens_at=clock_time(10, 0), closes_at=clock_time(18, 0))
+        self.assertEqual(self.first_slot(local(2026, 12, 9, 0).date()), local(2026, 12, 9, 10, 30))
+
+    def test_open_24_hours_has_no_gap_at_midnight(self):
+        self.r.opens_at = self.r.closes_at = clock_time(0, 0)
+        self.r.save()
+        slots = [s for _, ss in pickup_slots.available_slots(self.r, self.now) for s in ss]
+        self.assertIn(local(2026, 12, 8, 0, 0), slots)
+
+    def test_24_hour_day_after_a_closed_day_does_get_the_gap(self):
+        self.r.opens_at = self.r.closes_at = clock_time(0, 0)
+        self.r.save()
+        DayHours.objects.create(restaurant=self.r, weekday=0, closed=True)  # Monday closed
+        slots = [s for _, ss in pickup_slots.available_slots(self.r, self.now) for s in ss]
+        self.assertNotIn(local(2026, 12, 8, 0, 0), slots)
+        self.assertIn(local(2026, 12, 8, 0, 30), slots)
+
+
+class KitchenCardTaxTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.r = Restaurant.objects.create(name="T", subdomain="t", tax_rate=Decimal("6"),
+                                           opens_at=time(0, 0), closes_at=time(0, 0))
+        cat = MenuCategory.objects.create(restaurant=self.r, name="Mains")
+        self.item = MenuItem.objects.create(category=cat, name="Dish", price=Decimal("10.99"))
+        self.owner = User.objects.create_user("owner_t", password="pw12345!")
+        StaffProfile.objects.create(user=self.owner, restaurant=self.r, role="owner")
+
+    def place_order(self):
+        self.client.post(reverse("cart_set", kwargs={"subdomain": "t"}), {"item_id": self.item.pk, "quantity": 1})
+        self.client.post(reverse("checkout", kwargs={"subdomain": "t"}), {
+            "customer_name": "Ada", "phone_number": "555-0100", "pickup_mode": "asap"})
+        return Order.objects.get(restaurant=self.r)
+
+    def test_kitchen_card_shows_subtotal_tax_and_total_with_tax(self):
+        order = self.place_order()
+        self.assertEqual(order.total_price, Decimal("11.65"))
+        self.client.force_login(self.owner)
+        r = self.client.get(reverse("orders_partial", kwargs={"subdomain": "t"}))
+        self.assertContains(r, "Subtotal $10.99 + tax $0.66")
+        self.assertContains(r, "Total to pay: $11.65")
+
+    def test_menu_page_shows_tax_rate(self):
+        self.client.force_login(self.owner)
+        r = self.client.get(reverse("menu_availability", kwargs={"subdomain": "t"}))
+        self.assertContains(r, "Sales tax:</strong> 6%")
+        self.r.tax_rate = 0
+        self.r.save()
+        r = self.client.get(reverse("menu_availability", kwargs={"subdomain": "t"}))
+        self.assertContains(r, "none (0%)")
