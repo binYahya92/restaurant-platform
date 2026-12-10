@@ -2,7 +2,7 @@ from django import forms
 from django.utils.translation import gettext as _, gettext_lazy
 
 from . import pickup_slots
-from .models import MenuItem
+from .models import MenuCategory, MenuItem
 
 
 class CheckoutForm(forms.Form):
@@ -157,3 +157,27 @@ class DishForm(forms.ModelForm):
         if not valid_dish_photo(photo):
             raise forms.ValidationError("We couldn't use that file. Please choose a JPG, PNG or WebP photo.")
         return photo
+
+
+class CategoryForm(forms.ModelForm):
+    """The owner's add/rename category form. The order is changed with the up/down buttons instead."""
+
+    class Meta:
+        model = MenuCategory
+        fields = ["name", "name_ar"]
+        labels = {"name": "Category name", "name_ar": "Name in Arabic (optional)"}
+        widgets = {"name_ar": forms.TextInput(attrs={"dir": "rtl", "lang": "ar"})}
+
+    def __init__(self, *args, restaurant, **kwargs):
+        kwargs.setdefault("label_suffix", "")
+        super().__init__(*args, **kwargs)
+        self.restaurant = restaurant
+
+    def clean_name(self):
+        name = self.cleaned_data["name"].strip()
+        same = self.restaurant.categories.filter(name__iexact=name)
+        if self.instance.pk:
+            same = same.exclude(pk=self.instance.pk)
+        if same.exists():
+            raise forms.ValidationError("You already have a category with this name.")
+        return name

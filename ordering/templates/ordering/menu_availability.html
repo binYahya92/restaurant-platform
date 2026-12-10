@@ -45,6 +45,17 @@
     .ok { background: #dff1e7; color: #0b5a47; padding: 12px 16px; border-radius: 10px; font-weight: 700; margin-top: 14px; }
     .err { background: #fdecea; color: #b00020; padding: 12px 16px; border-radius: 10px; font-weight: 700; margin-top: 14px; }
     .edit:focus-visible, .add:focus-visible, .add-in:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+    .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin: 24px 0 6px; scroll-margin-top: 90px; }
+    .cat-head h2 { margin: 0; overflow-wrap: anywhere; }
+    .cat-head:target h2 { background: #fff8d6; }
+    .cat-tools { display: flex; gap: 6px; flex-wrap: wrap; }
+    .cat-tools form { margin: 0; }
+    .small { min-height: 44px; min-width: 44px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; border: 2px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); font: inherit; font-weight: 700; font-size: .9rem; text-decoration: none; cursor: pointer; }
+    .small:disabled { opacity: .35; cursor: default; }
+    .small.danger { color: #b00020; border-color: #e0b4ba; }
+    .small:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+    .add.second { background: #fff; color: var(--accent); border: 2px solid var(--accent); }
+    .no-dishes { color: var(--muted); margin: 6px 0; }
     @media (max-width: 420px) { .state { min-width: 0; } .price { font-size: .85rem; } }
     @media (min-width: 720px) { :root { --pad: 24px; } .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   </style>
@@ -58,16 +69,37 @@
 
   <div class="page">
     {% for m in messages %}<div class="{% if m.level_tag == 'error' %}err{% else %}ok{% endif %}" role="status">{{ m }}</div>{% endfor %}
-    <p class="hint">{% if is_owner %}Tap a switch to mark a dish sold out. Tap Edit to change its name, price, photo or Arabic text.{% else %}Tap a switch to mark a dish sold out or available again.{% endif %}</p>
+    <p class="hint">{% if is_owner %}Tap a switch to mark a dish sold out. Tap Edit to change its name, price, photo or Arabic text. Use the arrows to change the order of categories.{% else %}Tap a switch to mark a dish sold out or available again.{% endif %}</p>
     <div class="tools">
       <input type="search" id="search" placeholder="Search items" aria-label="Search items">
       <button type="button" class="chip" id="only-sold" aria-pressed="false">Sold out only</button>
       {% if is_owner and has_categories %}<a class="add" href="{% url 'dish_add' subdomain=restaurant.subdomain %}">+ Add dish</a>{% endif %}
+      {% if is_owner %}<a class="add second" href="{% url 'category_add' subdomain=restaurant.subdomain %}">+ Add category</a>{% endif %}
     </div>
 
     {% for s in sections %}
       <section class="cat">
-        <h2>{{ s.category.name }}</h2>
+        <div class="cat-head" id="cat-{{ s.category.pk }}">
+          <h2>{{ s.category.name }}</h2>
+          {% if is_owner %}
+            <div class="cat-tools">
+              <form method="post" action="{% url 'category_move' subdomain=restaurant.subdomain pk=s.category.pk %}">
+                {% csrf_token %}<button type="submit" name="direction" value="up" class="small" aria-label="Move {{ s.category.name }} up" {% if s.first %}disabled{% endif %}>&uarr;</button>
+              </form>
+              <form method="post" action="{% url 'category_move' subdomain=restaurant.subdomain pk=s.category.pk %}">
+                {% csrf_token %}<button type="submit" name="direction" value="down" class="small" aria-label="Move {{ s.category.name }} down" {% if s.last %}disabled{% endif %}>&darr;</button>
+              </form>
+              <a class="small" href="{% url 'category_edit' subdomain=restaurant.subdomain pk=s.category.pk %}" aria-label="Rename {{ s.category.name }}">Rename</a>
+              {% if not s.items %}
+                <form method="post" action="{% url 'category_delete' subdomain=restaurant.subdomain pk=s.category.pk %}"
+                      onsubmit="return confirm('Delete the category {{ s.category.name|escapejs }}?')">
+                  {% csrf_token %}<button type="submit" class="small danger">Delete</button>
+                </form>
+              {% endif %}
+            </div>
+          {% endif %}
+        </div>
+        {% if not s.items %}<p class="no-dishes">No dishes in this category yet.</p>{% endif %}
         <div class="grid">
           {% for item in s.items %}
             <div class="row{% if not item.available %} sold{% endif %}" id="item-{{ item.pk }}" data-name="{{ item.name|lower }}">
@@ -91,7 +123,7 @@
       {% if is_owner and has_categories %}
         <p>No dishes yet. Tap <strong>+ Add dish</strong> to add your first one.</p>
       {% elif is_owner %}
-        <p>No categories yet. Add one (for example Mains or Drinks) in <a href="/admin/">Menu and settings</a>, then come back here to add dishes.</p>
+        <p>No categories yet. Tap <strong>+ Add category</strong> to add one (for example Mains or Drinks), then add dishes to it.</p>
       {% else %}
         <p>No menu items yet. Ask the owner to add them.</p>
       {% endif %}
@@ -159,9 +191,10 @@
           row.style.display = match ? "" : "none";
           if (match) { any = true; shown++; }
         });
-        cat.style.display = any ? "" : "none";
+        // With no search or filter, show every category, including an owner's empty ones.
+        cat.style.display = (any || (!q && !soldOnly)) ? "" : "none";
       });
-      document.getElementById("none-found").style.display = shown ? "none" : "block";
+      document.getElementById("none-found").style.display = (shown || (!q && !soldOnly)) ? "none" : "block";
     }
 
     search.addEventListener("input", applyFilter);
