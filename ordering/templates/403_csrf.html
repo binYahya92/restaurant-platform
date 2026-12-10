@@ -1,0 +1,19 @@
+{% load i18n %}{% get_current_language as LANG %}{% get_current_language_bidi as BIDI %}<!DOCTYPE html>
+{# Shown when a form was sent from a page that was open too long, or after logging out and back in. #}
+<html lang="{{ LANG }}" dir="{{ BIDI|yesno:'rtl,ltr' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% translate "Please try again" %}</title>
+  {% include "error_style.html" %}
+</head>
+<body>
+  <div class="page">
+    <h1>{% translate "Please try again" %}</h1>
+    <div class="panel">
+      <p>{% translate "This page was open for a long time, so we couldn't send it safely. Go back, reload the page, and try again." %}</p>
+      <a class="btn" href="javascript:history.back()">{% translate "Go back" %}</a>
+    </div>
+  </div>
+</body>
+</html>

@@ -3,6 +3,7 @@ from decimal import Decimal, ROUND_HALF_UP
 import csv
 
 
+from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
 from django.core import signing
 from django.db import transaction
@@ -793,6 +794,25 @@ def find_order(request, subdomain):
         "error": error,
         "results": results,
     })
+
+@never_cache
+def staff_logout(request):
+    """Log a staff member out.
+
+    The Log out button posts here: we log out and go to the login page with a
+    "You've logged out" note. Typing /logout/ in the address bar (a GET) shows a
+    small page with a Log out button instead of a blank error page. Logging out
+    on a plain GET is unsafe (any link or image could log staff out), which is
+    why Django only logs out on POST.
+    """
+    if request.method == "POST":
+        logout(request)
+        messages.success(request, "You've logged out.")
+        return redirect("login")
+    if not request.user.is_authenticated:
+        return redirect("login")
+    return render(request, "ordering/logout.html")
+
 
 @login_required
 def staff_home(request):

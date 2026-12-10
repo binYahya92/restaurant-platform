@@ -22,11 +22,12 @@ from django.conf.urls.i18n import i18n_patterns
 from django.urls import path, include
 
 from ordering.urls import customer_patterns
+from ordering.views import staff_logout
 
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("login/", auth_views.LoginView.as_view(template_name="ordering/login.html"), name="login"),
-    path("logout/", auth_views.LogoutView.as_view(next_page="login"), name="logout"),
+    path("logout/", staff_logout, name="logout"),
     # Django's built-in language switch: the English / العربية button posts here.
     path("i18n/", include("django.conf.urls.i18n")),
     path("", include("ordering.urls")),
@@ -41,3 +42,7 @@ urlpatterns += i18n_patterns(
 
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)    
+# Friendly "not found", "not allowed" and "something went wrong" pages (only when DEBUG = False).
+handler404 = "ordering.errors.page_not_found"
+handler403 = "ordering.errors.permission_denied"
+handler500 = "ordering.errors.server_error"

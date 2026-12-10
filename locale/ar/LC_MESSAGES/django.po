@@ -429,3 +429,25 @@ msgid ""
 msgstr ""
 "لم نعثر على طلب من آخر 12 ساعة بهذا الرقم. يرجى التحقق منه والمحاولة مرة "
 "أخرى."
+
+msgid "Page not found"
+msgstr "الصفحة غير موجودة"
+
+msgid "We couldn't find this page. The link may be old or mistyped."
+msgstr "لم نجد هذه الصفحة. ربما الرابط قديم أو مكتوب بشكل خاطئ."
+
+msgid "Back to the menu"
+msgstr "العودة إلى القائمة"
+
+msgid "Please try again"
+msgstr "يُرجى المحاولة مرة أخرى"
+
+msgid ""
+"This page was open for a long time, so we couldn't send it safely. Go back, "
+"reload the page, and try again."
+msgstr ""
+"بقيت هذه الصفحة مفتوحة لوقت طويل، لذلك لم نتمكن من إرسالها بأمان. ارجع، وأعد"
+" تحميل الصفحة، ثم حاول مرة أخرى."
+
+msgid "Go back"
+msgstr "رجوع"
