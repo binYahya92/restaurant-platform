@@ -1963,38 +1963,71 @@ class LanguageTests(TestCase):
         self.assertContains(response, 'value="ar"')  # the switch offers Arabic
         self.assertEqual(response["Content-Language"], "en")
 
-    def test_arabic_default_shows_arabic_right_to_left(self):
-        response = self.client.get("/menu/yemen/")
+    def test_arabic_address_shows_arabic_right_to_left(self):
+        response = self.client.get("/ar/menu/yemen/")
         self.assertContains(response, '<html lang="ar" dir="rtl">')
         self.assertContains(response, "مفتوح الآن")
         self.assertNotContains(response, "Open now")
         self.assertContains(response, 'value="en"')  # the switch offers English
         self.assertEqual(response["Content-Language"], "ar")
 
+    def test_arabic_address_works_for_an_english_restaurant_too(self):
+        self.assertContains(self.client.get("/ar/menu/green/"), 'dir="rtl"')
+
+    def test_arabic_default_restaurant_redirects_to_arabic_address(self):
+        response = self.client.get("/menu/yemen/")
+        self.assertRedirects(response, "/ar/menu/yemen/")
+
     def test_customer_choice_beats_restaurant_default(self):
         self.client.cookies["django_language"] = "en"
         response = self.client.get("/menu/yemen/")
+        self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'dir="ltr"')
         self.assertContains(response, "Open now")
 
+    def test_arabic_choice_redirects_english_address(self):
+        self.client.cookies["django_language"] = "ar"
+        self.assertRedirects(self.client.get("/menu/green/cart/"), "/ar/menu/green/cart/")
+
     def test_unknown_cookie_value_falls_back_to_restaurant_default(self):
         self.client.cookies["django_language"] = "xx"
-        response = self.client.get("/menu/yemen/")
-        self.assertContains(response, 'dir="rtl"')
+        self.assertRedirects(self.client.get("/menu/yemen/"), "/ar/menu/yemen/")
 
-    def test_switch_button_saves_choice_and_returns_to_menu(self):
-        response = self.client.post("/i18n/setlang/", {"language": "ar", "next": "/menu/green/"})
-        self.assertRedirects(response, "/menu/green/", fetch_redirect_response=False)
+    def test_switch_button_points_at_the_other_address(self):
+        english = self.client.get("/menu/green/")
+        self.assertContains(english, 'name="next" value="/ar/menu/green/"')
+        arabic = self.client.get("/ar/menu/green/")
+        self.assertContains(arabic, 'name="next" value="/menu/green/"')
+
+    def test_switch_button_saves_choice_and_opens_the_other_address(self):
+        response = self.client.post("/i18n/setlang/", {"language": "ar", "next": "/ar/menu/green/"})
+        self.assertRedirects(response, "/ar/menu/green/", fetch_redirect_response=False)
         self.assertEqual(self.client.cookies["django_language"].value, "ar")
-        self.assertContains(self.client.get("/menu/green/"), 'dir="rtl"')
+        response = self.client.post("/i18n/setlang/", {"language": "en", "next": "/menu/yemen/"})
+        self.assertRedirects(response, "/menu/yemen/", fetch_redirect_response=False)
+        self.assertContains(self.client.get("/menu/yemen/"), 'dir="ltr"')
+
+    def test_menu_tells_search_engines_about_both_versions(self):
+        response = self.client.get("/menu/green/")
+        self.assertContains(response, '<link rel="alternate" hreflang="en" href="http://testserver/menu/green/">')
+        self.assertContains(response, '<link rel="alternate" hreflang="ar" href="http://testserver/ar/menu/green/">')
+
+    def test_kitchen_pages_have_no_arabic_address(self):
+        self.assertEqual(self.client.get("/ar/menu/yemen/orders/").status_code, 404)
+        self.assertEqual(self.client.get("/ar/staff/").status_code, 404)
+
+    def test_links_on_an_arabic_page_stay_arabic(self):
+        response = self.client.get("/ar/menu/yemen/")
+        self.assertContains(response, 'href="/ar/menu/yemen/cart/"')
+        self.assertContains(response, 'href="/ar/menu/yemen/find-order/"')
 
     def test_cart_bar_uses_arabic_plural_forms(self):
-        url = "/menu/yemen/cart/set/"
+        url = "/ar/menu/yemen/cart/set/"
         two = self.client.post(url, {"item_id": self.item.pk, "quantity": 2}).json()
         self.assertEqual(two["summary"], "صنفان · \u2066$30.00\u2069")
         three = self.client.post(url, {"item_id": self.item.pk, "quantity": 3}).json()
         self.assertEqual(three["summary"], "3 أصناف · \u2066$45.00\u2069")
-        self.assertContains(self.client.get("/menu/yemen/"), "3 أصناف · \u2066$45.00\u2069")
+        self.assertContains(self.client.get("/ar/menu/yemen/"), "3 أصناف · \u2066$45.00\u2069")
 
     def test_english_cart_bar(self):
         self.client.cookies["django_language"] = "en"
@@ -2004,13 +2037,13 @@ class LanguageTests(TestCase):
     def test_closed_notice_is_translated(self):
         self.ar.ordering_status = "closed"
         self.ar.save()
-        response = self.client.get("/menu/yemen/")
+        response = self.client.get("/ar/menu/yemen/")
         self.assertContains(response, "مغلق")
         self.assertContains(response, "لا يزال بإمكانك تحديد موعد استلام لاحق")
 
     def test_arabic_page_does_not_leak_into_the_next_request(self):
         from django.utils import translation
-        self.client.get("/menu/yemen/")
+        self.client.get("/ar/menu/yemen/")
         self.assertEqual(translation.get_language(), "en")
         self.assertContains(self.client.get("/login/"), 'lang="en"')
 
@@ -2030,12 +2063,12 @@ class ArabicCustomerPagesTests(TestCase):
         self.token = order_views.make_order_token(self.order)
 
     def add_to_cart(self):
-        self.client.post("/menu/yemen/cart/set/", {"item_id": self.item.pk, "quantity": 2})
+        self.client.post("/ar/menu/yemen/cart/set/", {"item_id": self.item.pk, "quantity": 2})
 
     def test_cart_page(self):
-        self.assertContains(self.client.get("/menu/yemen/cart/"), "سلتك فارغة")
+        self.assertContains(self.client.get("/ar/menu/yemen/cart/"), "سلتك فارغة")
         self.add_to_cart()
-        r = self.client.get("/menu/yemen/cart/")
+        r = self.client.get("/ar/menu/yemen/cart/")
         self.assertContains(r, 'dir="rtl"')
         self.assertContains(r, "متابعة الطلب")
         self.assertContains(r, "$15.00 للواحد")
@@ -2045,33 +2078,33 @@ class ArabicCustomerPagesTests(TestCase):
 
     def test_checkout_page_and_arabic_form_errors(self):
         self.add_to_cart()
-        r = self.client.get("/menu/yemen/checkout/")
+        r = self.client.get("/ar/menu/yemen/checkout/")
         self.assertContains(r, 'dir="rtl"')
         self.assertContains(r, "في أقرب وقت")
         self.assertContains(r, "اسمك")
-        r = self.client.post("/menu/yemen/checkout/", {"customer_name": "Sam", "phone_number": "12", "pickup_mode": "asap"})
+        r = self.client.post("/ar/menu/yemen/checkout/", {"customer_name": "Sam", "phone_number": "12", "pickup_mode": "asap"})
         self.assertContains(r, "يرجى إدخال رقم هاتف صحيح.")
 
     def test_order_status_page_and_live_updates(self):
-        r = self.client.get(f"/menu/yemen/order/{self.token}/")
+        r = self.client.get(f"/ar/menu/yemen/order/{self.token}/")
         self.assertContains(r, 'dir="rtl"')
         self.assertContains(r, "تم استلام الطلب")
-        data = self.client.get(f"/menu/yemen/order/{self.token}/data/").json()
+        data = self.client.get(f"/ar/menu/yemen/order/{self.token}/data/").json()
         self.assertEqual(data["title"], "تم استلام الطلب")
         self.assertEqual(data["status"], "pending")  # the code the page checks stays English
 
     def test_ready_time_note_in_arabic(self):
         Order.objects.filter(pk=self.order.pk).update(status="confirmed", ready_at=timezone.now() + timedelta(minutes=30))
-        data = self.client.get(f"/menu/yemen/order/{self.token}/data/").json()
+        data = self.client.get(f"/ar/menu/yemen/order/{self.token}/data/").json()
         self.assertTrue(data["ready_note"].startswith("جاهز تقريبًا الساعة"))
 
     def test_too_late_to_cancel_message_in_arabic(self):
         Order.objects.filter(pk=self.order.pk).update(status="confirmed")
-        r = self.client.post(f"/menu/yemen/order/{self.token}/cancel/", follow=True)
+        r = self.client.post(f"/ar/menu/yemen/order/{self.token}/cancel/", follow=True)
         self.assertContains(r, "فات وقت الإلغاء")
 
     def test_find_order_error_in_arabic(self):
-        r = self.client.post("/menu/yemen/find-order/", {"phone_number": "3135559999"})
+        r = self.client.post("/ar/menu/yemen/find-order/", {"phone_number": "3135559999"})
         self.assertContains(r, "لم نعثر على طلب")
 
     def test_past_orders_page(self):
@@ -2079,7 +2112,7 @@ class ArabicCustomerPagesTests(TestCase):
         session = self.client.session
         session["placed_orders"] = [self.order.pk]
         session.save()
-        r = self.client.get("/menu/yemen/my-orders/")
+        r = self.client.get("/ar/menu/yemen/my-orders/")
         self.assertContains(r, 'dir="rtl"')
         self.assertContains(r, "تم الاستلام")
 
@@ -2117,7 +2150,7 @@ class ArabicMenuTextTests(TestCase):
         self.tea = MenuItem.objects.create(category=cat, name="Adeni Tea", description="Milk tea", price=Decimal("3.00"))
 
     def test_arabic_menu_shows_arabic_text_and_falls_back_to_english(self):
-        r = self.client.get("/menu/yemen/")
+        r = self.client.get("/ar/menu/yemen/")
         for text in ["أكل يمني أصيل", "الأطباق الرئيسية", "مندي لحم", "لحم مطهو على نار هادئة", "Adeni Tea", "Milk tea"]:
             self.assertContains(r, text)
         self.assertNotContains(r, "Lamb Mandi")
@@ -2130,13 +2163,13 @@ class ArabicMenuTextTests(TestCase):
         self.assertNotContains(r, "مندي لحم")
 
     def test_cart_checkout_and_status_use_arabic_names(self):
-        self.client.post("/menu/yemen/cart/set/", {"item_id": self.mandi.pk, "quantity": 1})
-        self.assertContains(self.client.get("/menu/yemen/cart/"), "مندي لحم")
-        self.assertContains(self.client.get("/menu/yemen/checkout/"), "مندي لحم")
+        self.client.post("/ar/menu/yemen/cart/set/", {"item_id": self.mandi.pk, "quantity": 1})
+        self.assertContains(self.client.get("/ar/menu/yemen/cart/"), "مندي لحم")
+        self.assertContains(self.client.get("/ar/menu/yemen/checkout/"), "مندي لحم")
         order = Order.objects.create(restaurant=self.r, customer_name="Sam", phone_number="3135550000")
         OrderItem.objects.create(order=order, menu_item=self.mandi, quantity=1, unit_price=self.mandi.price)
         token = order_views.make_order_token(order)
-        self.assertContains(self.client.get(f"/menu/yemen/order/{token}/"), "مندي لحم")
+        self.assertContains(self.client.get(f"/ar/menu/yemen/order/{token}/"), "مندي لحم")
 
     def test_kitchen_keeps_the_english_name(self):
         User = get_user_model()

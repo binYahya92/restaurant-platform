@@ -1,24 +1,31 @@
 from django.urls import path
 from . import views
 
-urlpatterns = [
+# Pages customers see. config/urls.py serves these twice: in English at /menu/...
+# and in Arabic at /ar/menu/... (Django's i18n_patterns adds the /ar/ part).
+customer_patterns = [
     path("menu/<slug:subdomain>/", views.menu, name="menu"),
     path("menu/<slug:subdomain>/add/", views.add_to_cart, name="add_to_cart"),
     path("menu/<slug:subdomain>/cart/", views.cart, name="cart"),
     path("menu/<slug:subdomain>/cart/update/", views.update_cart, name="update_cart"),
     path("menu/<slug:subdomain>/checkout/", views.checkout, name="checkout"),
+    path("menu/<slug:subdomain>/orders/<int:order_id>/success/", views.order_success, name="order_success"),
+    path("menu/<slug:subdomain>/order/<str:token>/", views.order_status, name="order_status"),
+    path("menu/<slug:subdomain>/order/<str:token>/data/", views.order_status_data, name="order_status_data"),
+    path("menu/<slug:subdomain>/cart/set/", views.cart_set, name="cart_set"),
+    path("menu/<slug:subdomain>/find-order/", views.find_order, name="find_order"),
+    path("menu/<slug:subdomain>/my-orders/", views.past_orders, name="past_orders"),
+    path("menu/<slug:subdomain>/order/<str:token>/cancel/", views.cancel_order, name="cancel_order"),
+]
+
+# Kitchen and owner pages: English only, never under /ar/.
+urlpatterns = [
     path("menu/<slug:subdomain>/orders/", views.restaurant_orders, name="restaurant_orders"),
     path("menu/<slug:subdomain>/orders/partial/", views.orders_partial, name="orders_partial"),
     path("menu/<slug:subdomain>/orders/<int:order_id>/status/", views.update_order_status, name="update_order_status"),
     path("menu/<slug:subdomain>/orders/<int:order_id>/delay/", views.delay_order, name="delay_order"),
     path("menu/<slug:subdomain>/orders/<int:order_id>/pickup-time/", views.change_pickup_time, name="change_pickup_time"),
-    path("menu/<slug:subdomain>/orders/<int:order_id>/success/", views.order_success, name="order_success"),
-    path("menu/<slug:subdomain>/order/<str:token>/", views.order_status, name="order_status"),
-    path("menu/<slug:subdomain>/order/<str:token>/data/", views.order_status_data, name="order_status_data"),
     path("menu/<slug:subdomain>/orders/ordering-status/", views.set_ordering_status, name="set_ordering_status"),
-    path("menu/<slug:subdomain>/cart/set/", views.cart_set, name="cart_set"),
-    path("menu/<slug:subdomain>/find-order/", views.find_order, name="find_order"),
-    path("menu/<slug:subdomain>/my-orders/", views.past_orders, name="past_orders"),
     path("staff/", views.staff_home, name="staff_home"),
     path("menu/<slug:subdomain>/orders/availability/", views.menu_availability, name="menu_availability"),
     path("menu/<slug:subdomain>/orders/availability/set/", views.set_item_availability, name="set_item_availability"),
@@ -27,6 +34,5 @@ urlpatterns = [
     path("menu/<slug:subdomain>/orders/import/<int:pk>/", views.import_review, name="import_review"),
     path("menu/<slug:subdomain>/orders/photos/", views.dish_photos, name="dish_photos"),
     path("menu/<slug:subdomain>/orders/photos/<int:pk>/", views.dish_photo_set, name="dish_photo_set"),
-    path("menu/<slug:subdomain>/order/<str:token>/cancel/", views.cancel_order, name="cancel_order"),
     path("menu/<slug:subdomain>/orders/history/", views.order_history, name="order_history"),
 ]

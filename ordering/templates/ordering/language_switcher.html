@@ -1,7 +1,8 @@
 {% load i18n %}
 {% comment %}
   The English / العربية button. It posts to Django's built-in set_language view,
-  which saves the choice in a cookie and sends the customer back to this page.
+  which saves the choice in a cookie, then goes to this same page in the other
+  language (request.other_language, worked out in ordering/language.py).
   The page that includes this decides where the button sits (class "lang").
 {% endcomment %}
 {% get_current_language as current_language %}
@@ -11,7 +12,7 @@
 </style>
 <form class="lang" action="{% url 'set_language' %}" method="post">
   {% csrf_token %}
-  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+  <input type="hidden" name="next" value="{{ request.other_language.url }}">
   {% if current_language == "ar" %}
     <button type="submit" name="language" value="en" lang="en" dir="ltr">English</button>
   {% else %}
