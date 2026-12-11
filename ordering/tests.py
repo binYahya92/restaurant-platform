@@ -4216,3 +4216,115 @@ class PausedAndClosedTests(TestCase):
         self.client.post(url, {"pickup_slot": "2027-01-13T18:00"})
         order.refresh_from_db()
         self.assertEqual(order.pickup_time, detroit(2027, 1, 13, 18, 0))
+
+
+class ConfirmNewPickupTimeTests(TestCase):
+    """When staff change the pickup time, the customer confirms it or cancels.
+    No answer: the order stays, and the kitchen card says so, so staff can call."""
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from .models import StaffProfile
+        from .views import make_order_token
+
+        # Open 24 hours, so there are always slots whatever time the tests run.
+        self.r = Restaurant.objects.create(
+            name="Call Bowl", subdomain="call-bowl", opens_at=clock_time(0, 0), closes_at=clock_time(0, 0),
+            arabic_enabled=True,
+        )
+        self.kitchen = get_user_model().objects.create_user("kitchen_confirm", password="pw12345!")
+        StaffProfile.objects.create(user=self.kitchen, restaurant=self.r)
+        groups = pickup_slots.available_slots(self.r)
+        self.slot = groups[1][1][4]
+        self.order = Order.objects.create(restaurant=self.r, customer_name="Sam", phone_number="(313) 555-0000")
+        self.token = make_order_token(self.order)
+        self.status_url = f"/menu/call-bowl/order/{self.token}/"
+
+    def staff_change(self, slot=None):
+        self.client.force_login(self.kitchen)
+        url = reverse("change_pickup_time", kwargs={"subdomain": "call-bowl", "order_id": self.order.pk})
+        self.client.post(url, {"pickup_slot": pickup_slots.slot_value(slot or self.slot)})
+        self.client.logout()
+        self.order.refresh_from_db()
+
+    def data(self):
+        return self.client.get(self.status_url + "data/").json()
+
+    def kitchen_page(self):
+        self.client.force_login(self.kitchen)
+        r = self.client.get(reverse("orders_partial", kwargs={"subdomain": "call-bowl"}))
+        self.client.logout()
+        return r
+
+    def test_no_question_before_any_change(self):
+        self.assertFalse(self.data()["confirm_time"])
+        self.assertTrue(self.data()["can_cancel"])
+
+    def test_change_asks_the_customer(self):
+        self.staff_change()
+        self.assertIsNotNone(self.order.time_change_asked_at)
+        self.assertTrue(self.order.waiting_for_time_confirm)
+        d = self.data()
+        self.assertTrue(d["confirm_time"])
+        self.assertFalse(d["can_cancel"])  # the confirm box has its own Cancel button
+        page = self.client.get(self.status_url)
+        self.assertContains(page, "Please confirm the new time, or cancel your order.")
+        self.assertContains(page, "Confirm new time")
+        self.assertNotContains(page, "{#")  # no template comment leaking onto the page
+
+    def test_confirm(self):
+        self.staff_change()
+        r = self.client.post(self.status_url + "confirm-time/", follow=True)
+        self.assertContains(r, "You confirmed the new pickup time")
+        self.order.refresh_from_db()
+        self.assertIsNotNone(self.order.time_change_confirmed_at)
+        self.assertFalse(self.data()["confirm_time"])
+        self.assertContains(self.kitchen_page(), "Customer confirmed the new time.")
+
+    def test_confirm_without_a_change_does_nothing(self):
+        self.client.post(self.status_url + "confirm-time/")
+        self.order.refresh_from_db()
+        self.assertIsNone(self.order.time_change_confirmed_at)
+
+    def test_cancel_works_even_after_accept_while_waiting(self):
+        Order.objects.filter(pk=self.order.pk).update(status="confirmed")
+        self.staff_change()
+        self.client.post(self.status_url + "cancel/")
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, "cancelled")
+        self.assertTrue(self.order.cancelled_by_customer)
+
+    def test_accepted_order_cannot_be_cancelled_once_time_is_confirmed(self):
+        Order.objects.filter(pk=self.order.pk).update(status="confirmed")
+        self.staff_change()
+        self.client.post(self.status_url + "confirm-time/")
+        self.client.post(self.status_url + "cancel/")
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, "confirmed")
+
+    def test_no_answer_keeps_the_order_and_tells_the_kitchen(self):
+        self.staff_change()
+        self.assertEqual(self.order.status, "pending")
+        self.assertContains(self.kitchen_page(), "New time not confirmed by the customer yet")
+
+    def test_a_second_change_asks_again(self):
+        self.staff_change()
+        self.client.post(self.status_url + "confirm-time/")
+        other = pickup_slots.available_slots(self.r)[2][1][6]
+        self.staff_change(other)
+        self.assertIsNone(self.order.time_change_confirmed_at)
+        self.assertTrue(self.data()["confirm_time"])
+
+    def test_finished_order_no_longer_asks(self):
+        self.staff_change()
+        Order.objects.filter(pk=self.order.pk).update(status="collected")
+        self.assertFalse(self.data()["confirm_time"])
+        self.client.post(self.status_url + "confirm-time/")
+        self.order.refresh_from_db()
+        self.assertIsNone(self.order.time_change_confirmed_at)
+
+    def test_arabic(self):
+        self.staff_change()
+        page = self.client.get(f"/ar/menu/call-bowl/order/{self.token}/")
+        self.assertContains(page, "يرجى تأكيد الموعد الجديد أو إلغاء طلبك.")
+        self.assertContains(page, "تأكيد الموعد الجديد")

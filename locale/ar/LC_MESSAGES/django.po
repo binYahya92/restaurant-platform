@@ -70,12 +70,15 @@ msgstr "لا نستقبل الطلبات حاليًا. يرجى المحاولة
 msgid ""
 "Online orders are paused right now. You can still schedule a pickup for "
 "another day."
-msgstr "تم إيقاف الطلبات عبر الإنترنت حاليًا. لا يزال بإمكانك تحديد موعد استلام في يوم آخر."
+msgstr ""
+"تم إيقاف الطلبات عبر الإنترنت حاليًا. لا يزال بإمكانك تحديد موعد استلام في "
+"يوم آخر."
 
 msgid ""
 "We're closed for the rest of today. You can still schedule a pickup for "
 "another day."
-msgstr "المطعم مغلق لبقية اليوم. لا يزال بإمكانك تحديد موعد استلام في يوم آخر."
+msgstr ""
+"المطعم مغلق لبقية اليوم. لا يزال بإمكانك تحديد موعد استلام في يوم آخر."
 
 #, python-format
 msgid ""
@@ -474,16 +477,25 @@ msgstr "%(name)s، الذهاب إلى القائمة"
 #: ordering/views.py
 #, python-format
 msgid ""
-"You already have %(count)s orders waiting for the restaurant to accept them. "
-"Please wait until one is accepted, or call the restaurant."
+"You already have %(count)s orders waiting for the restaurant to accept them."
+" Please wait until one is accepted, or call the restaurant."
 msgstr ""
 "لديك بالفعل %(count)s طلبات بانتظار موافقة المطعم. يرجى الانتظار حتى يُقبل "
 "أحدها، أو الاتصال بالمطعم."
 
 #: ordering/views.py
 msgid ""
-"Too many orders from this connection in a short time. Please try again later, "
-"or call the restaurant."
+"Too many orders from this connection in a short time. Please try again "
+"later, or call the restaurant."
 msgstr ""
 "طلبات كثيرة من هذا الاتصال خلال وقت قصير. يرجى المحاولة لاحقًا، أو الاتصال "
 "بالمطعم."
+
+msgid "Please confirm the new time, or cancel your order."
+msgstr "يرجى تأكيد الموعد الجديد أو إلغاء طلبك."
+
+msgid "Confirm new time"
+msgstr "تأكيد الموعد الجديد"
+
+msgid "Thank you. You confirmed the new pickup time."
+msgstr "شكرًا لك. لقد أكدت موعد الاستلام الجديد."
