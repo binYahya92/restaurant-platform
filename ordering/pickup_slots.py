@@ -13,6 +13,10 @@ How it works, in plain words:
   is still open at this day's opening time (open 24 hours), there is no gap.
 - A slot must be at least MIN_LEAD_MINUTES away (so the kitchen has time to cook)
   and at most DAYS_AHEAD days away.
+- Paused and Closed (the kitchen's switch): no "as soon as possible", and no slots
+  for the rest of the current opening day; later days can still be booked.
+  Paused lasts until staff press Open. Closed ends by itself when the next opening
+  day starts (Restaurant.closed_until).
 - All times use the site time zone (TIME_ZONE in config/settings.py). Clock times
   that don't exist because of a daylight-saving jump (2:00 to 2:59 AM on the
   spring-forward night) are skipped.
@@ -115,14 +119,21 @@ def slots_for_business_day(restaurant, day, hours=None, prep=None):
     return slots
 
 
-def available_slots(restaurant, now=None):
+def available_slots(restaurant, now=None, staff=False):
     """Slots the customer may pick right now, grouped by day.
 
     Returns a list of (day, [aware datetimes]). Slots after midnight from last
     night's business day are put under today, so "Today" never shows twice.
+
+    Paused or Closed: nothing before the next opening day (see switch_reopens_at).
+    staff=True (the kitchen moving an order's time) ignores Paused and Closed.
     """
     now = now or timezone.now()
     earliest = now + timedelta(minutes=MIN_LEAD_MINUTES)
+    if not staff:
+        reopens = switch_reopens_at(restaurant, now)
+        if reopens is not None:
+            earliest = max(earliest, reopens)
     latest = now + timedelta(days=DAYS_AHEAD)
     today = timezone.localdate(now)
 
@@ -174,7 +185,7 @@ def slot_choices(restaurant, now=None):
     return choices
 
 
-def schedule_days(restaurant, now=None):
+def schedule_days(restaurant, now=None, staff=False):
     """The same slots as available_slots, shaped for the day picker and time picker.
 
     Returns a list of dicts, one per day that has at least one slot:
@@ -185,7 +196,7 @@ def schedule_days(restaurant, now=None):
     now = now or timezone.now()
     today = timezone.localdate(now)
     days = []
-    for day, slots in available_slots(restaurant, now):
+    for day, slots in available_slots(restaurant, now, staff):
         tag = day_label(day, today) if day <= today + timedelta(days=1) else ""
         days.append({
             "key": day.isoformat(),
@@ -198,7 +209,7 @@ def schedule_days(restaurant, now=None):
     return days
 
 
-def parse_pickup_choice(restaurant, value, now=None):
+def parse_pickup_choice(restaurant, value, now=None, staff=False):
     """Check what the customer sent. Returns None for ASAP, or the pickup datetime.
 
     Raises forms.ValidationError with a message the customer can understand.
@@ -217,7 +228,7 @@ def parse_pickup_choice(restaurant, value, now=None):
         raise forms.ValidationError(_("That pickup time is too soon or has passed. Please pick a later time."))
     if pickup > now + timedelta(days=DAYS_AHEAD):
         raise forms.ValidationError(_("You can schedule a pickup up to %(days)s days ahead.") % {"days": DAYS_AHEAD})
-    allowed = {s for _day, slots in available_slots(restaurant, now) for s in slots}
+    allowed = {s for _day, slots in available_slots(restaurant, now, staff) for s in slots}
     if pickup not in allowed:
         raise forms.ValidationError(_("The restaurant is closed at that time. Please pick another time."))
     return pickup
@@ -263,11 +274,65 @@ def hours_status(restaurant, now=None):
     return AFTER_HOURS
 
 
+def current_business_day(hours, now):
+    """The date the running opening day started on (yesterday for a late night after
+    midnight). Outside opening hours: today's date."""
+    today = timezone.localdate(now)
+    for day in (today, today - timedelta(days=1)):
+        day_hours = hours.on(day)
+        if day_hours is not None:
+            start, end = business_window(day, day_hours)
+            if start <= now < end:
+                return day
+    return today
+
+
+def next_opening(restaurant, now=None):
+    """When the next opening day starts: the opening time of the first day after the
+    current one that has hours. Used for Paused and Closed, so "the rest of today" is
+    off but later days are not. Sets a far-off fallback when no day opens in the week ahead.
+    """
+    now = now or timezone.now()
+    today = timezone.localdate(now)
+    hours = Hours(restaurant, today - timedelta(days=1), today + timedelta(days=DAYS_AHEAD + 2))
+    base = current_business_day(hours, now)
+    for offset in range(1, DAYS_AHEAD + 2):
+        day = base + timedelta(days=offset)
+        day_hours = hours.on(day)
+        if day_hours is not None:
+            return business_window(day, day_hours)[0]
+    return timezone.make_aware(datetime.combine(base + timedelta(days=1), datetime.min.time()))
+
+
+def switch_status(restaurant, now=None):
+    """The kitchen switch as it stands now: "open", "paused" or "closed".
+
+    Closed turns back into Open by itself once closed_until has passed.
+    (Closed with no closed_until, from before this rule, stays closed until someone presses Open.)
+    """
+    if restaurant.ordering_status == "closed" and restaurant.closed_until is not None:
+        if (now or timezone.now()) >= restaurant.closed_until:
+            return "open"
+    return restaurant.ordering_status
+
+
+def switch_reopens_at(restaurant, now=None):
+    """None when the switch is Open. Otherwise the earliest pickup time customers may book."""
+    now = now or timezone.now()
+    status = switch_status(restaurant, now)
+    if status == "closed" and restaurant.closed_until is not None:
+        return restaurant.closed_until
+    if status in ("paused", "closed"):
+        return next_opening(restaurant, now)
+    return None
+
+
 def ordering_mode(restaurant, now=None):
     """The staff's Open/Paused/Closed switch wins; otherwise the opening hours decide."""
-    if restaurant.ordering_status == "paused":
+    status = switch_status(restaurant, now)
+    if status == "paused":
         return PAUSED
-    if restaurant.ordering_status == "closed":
+    if status == "closed":
         return CLOSED
     return hours_status(restaurant, now)
 
@@ -289,8 +354,9 @@ def ordering_notice(restaurant, now=None):
     if not available_slots(restaurant, now):
         return _("We aren't taking orders right now. Please check back later.")
     if mode == PAUSED:
-        return _("Online orders are paused for a little while. You can still schedule a pickup for later. "
-                 "The restaurant will review your order when they're back.")
+        return _("Online orders are paused right now. You can still schedule a pickup for another day.")
+    if mode == CLOSED:
+        return _("We're closed for the rest of today. You can still schedule a pickup for another day.")
     if mode == LAST_ORDERS:
         return _("We've stopped taking orders for right now (last orders are %(minutes)s minutes before closing). "
                  "You can still schedule a pickup for later. We'll review your order when we open.") % {

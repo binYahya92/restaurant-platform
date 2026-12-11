@@ -179,7 +179,12 @@ def orders_context(restaurant):
     due_now = Q(pickup_time__isnull=True) | Q(pickup_time__lte=due_by)
     soonest = Coalesce("pickup_time", "created_at")
 
+    # The Open / Paused / Closed switch, sent with every refresh so a Closed that ended
+    # by itself overnight shows Open on a screen that was left on.
+    switch = pickup_slots.switch_status(restaurant, now)
     return {
+        "switch_status": switch,
+        "switch_note": switch_note(restaurant, switch),
         "restaurant": restaurant,
         "wait_quick": WAIT_CHOICES_QUICK,
         "wait_more": WAIT_CHOICES_MORE,
@@ -686,7 +691,7 @@ def change_pickup_time(request, subdomain, order_id):
             # Empty or "asap" isn't allowed here: staff must pick a real time.
             if chosen in ("", pickup_slots.ASAP):
                 raise forms.ValidationError("Please choose a new pickup time.")
-            new_time = pickup_slots.parse_pickup_choice(restaurant, chosen, now)
+            new_time = pickup_slots.parse_pickup_choice(restaurant, chosen, now, staff=True)
         except forms.ValidationError as e:
             error = e.messages[0]
         else:
@@ -704,7 +709,7 @@ def change_pickup_time(request, subdomain, order_id):
                                         "was not saved. Please check it and try again.")
             return back
 
-    days = pickup_slots.schedule_days(restaurant, now)
+    days = pickup_slots.schedule_days(restaurant, now, staff=True)
     chosen_day = next((d["key"] for d in days if any(s["value"] == chosen for s in d["slots"])),
                       days[0]["key"] if days else "")
     if order.pickup_time:
@@ -770,8 +775,23 @@ def set_ordering_status(request, subdomain):
     new_status = request.POST.get("ordering_status")
     if new_status in dict(Restaurant.ORDERING_CHOICES):
         restaurant.ordering_status = new_status
-        restaurant.save(update_fields=["ordering_status"])
-    return JsonResponse({"ordering_status": restaurant.ordering_status})
+        # Closed ends by itself when the next opening day starts.
+        restaurant.closed_until = pickup_slots.next_opening(restaurant) if new_status == "closed" else None
+        restaurant.save(update_fields=["ordering_status", "closed_until"])
+    status = pickup_slots.switch_status(restaurant)
+    return JsonResponse({"ordering_status": status, "note": switch_note(restaurant, status)})
+
+
+def switch_note(restaurant, status):
+    """The small line under the kitchen's Open / Paused / Closed switch (staff pages are English)."""
+    if status == "paused":
+        return "No orders for today until you press Open. Customers can still book later days."
+    if status == "closed":
+        if restaurant.closed_until is None:
+            return "Closed until you press Open. Customers can still book later days."
+        until = timezone.localtime(restaurant.closed_until)
+        return f"Closed for today. Opens again by itself {date_format(until, 'D')} at {clock(until)}."
+    return ""
 
 @require_http_methods(["POST"])
 @customer_language

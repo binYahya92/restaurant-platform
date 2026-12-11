@@ -68,11 +68,14 @@ msgid "We aren't taking orders right now. Please check back later."
 msgstr "لا نستقبل الطلبات حاليًا. يرجى المحاولة لاحقًا."
 
 msgid ""
-"Online orders are paused for a little while. You can still schedule a pickup"
-" for later. The restaurant will review your order when they're back."
-msgstr ""
-"تم إيقاف الطلبات عبر الإنترنت مؤقتًا. لا يزال بإمكانك تحديد موعد استلام "
-"لاحق، وسيراجع المطعم طلبك عند استئناف العمل."
+"Online orders are paused right now. You can still schedule a pickup for "
+"another day."
+msgstr "تم إيقاف الطلبات عبر الإنترنت حاليًا. لا يزال بإمكانك تحديد موعد استلام في يوم آخر."
+
+msgid ""
+"We're closed for the rest of today. You can still schedule a pickup for "
+"another day."
+msgstr "المطعم مغلق لبقية اليوم. لا يزال بإمكانك تحديد موعد استلام في يوم آخر."
 
 #, python-format
 msgid ""
