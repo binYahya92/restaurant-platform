@@ -3743,6 +3743,24 @@ class HeaderLinksToMenuTests(TestCase):
         response = self.client.get("/menu/header-bowl/checkout/")
         self.assertContains(response, 'name="language" value="ar"', count=1)
 
+    def assert_back_link_on_top(self, url, menu_url, text):
+        """A "Back to menu" link sits under the header, above the page title."""
+        html = self.client.get(url).content.decode()
+        link = f'<a class="back" href="{menu_url}">{text}</a>'
+        self.assertIn(link, html, url)
+        header_end = html.index("</header>")
+        self.assertLess(header_end, html.index(link), url)
+        self.assertLess(html.index(link), html.index("<h1"), url)
+
+    def test_back_to_menu_link_at_top_in_english(self):
+        for url in self.pages():
+            self.assert_back_link_on_top(url, "/menu/header-bowl/", "← Back to menu")
+
+    def test_back_to_menu_link_at_top_in_arabic_points_right(self):
+        self.client.cookies["django_language"] = "ar"
+        for url in self.pages("/ar"):
+            self.assert_back_link_on_top(url, "/ar/menu/header-bowl/", "→ العودة إلى القائمة")
+
 
 class LoginLimitTests(TestCase):
     """Too many wrong passwords block further tries for 15 minutes, on both login pages."""

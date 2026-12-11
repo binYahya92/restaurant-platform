@@ -36,11 +36,14 @@
     .cancel-btn { min-height: 48px; padding: 0 20px; border-radius: 10px; border: 2px solid #b00020; background: #fff; color: #b00020; font: inherit; font-weight: 700; cursor: pointer; }
     .cancel-btn:disabled { opacity: .6; cursor: not-allowed; }
     a { color: {{ restaurant.theme_color }}; }
+    /* Top "Back to menu": a big tap target right under the header. The arrow flips in Arabic through the translation. */
+    .back { color: {{ restaurant.theme_color }}; text-decoration: none; font-weight: 700; display: inline-block; min-height: 44px; line-height: 44px; }
   </style>
 </head>
 <body>
   {% include "ordering/brand_header.html" %}
   <main>
+    <a class="back" href="{% url 'menu' subdomain=restaurant.subdomain %}">{% translate "← Back to menu" %}</a>
     <h1>{% translate "Your order" %}</h1>
     {% for m in messages %}<div class="notice">{{ m }}</div>{% endfor %}
 
