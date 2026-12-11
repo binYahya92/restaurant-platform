@@ -7,16 +7,46 @@ from . import pickup_slots
 from .models import MAX_NOTES_LENGTH, ClosedDate, DayHours, MenuCategory, MenuItem, Restaurant
 
 
+# ---- US phone numbers ----
+# The site is US-only, so customers never type the country code: the page shows a
+# fixed "+1" and they type the 10-digit number (area code + number).
+
+US_PHONE_ATTRS = {
+    "type": "tel",
+    "inputmode": "tel",
+    # "tel-national" asks the browser's autofill for the number without +1.
+    "autocomplete": "tel-national",
+    "placeholder": "313 555 0123",
+    "dir": "ltr",  # keep digits left to right on Arabic pages
+}
+
+
+def clean_us_phone(value):
+    """Turn what the customer typed into "(313) 555-0123", or raise ValidationError.
+
+    Spaces, dashes, dots and brackets are fine. A leading 1 or +1 (from autofill or
+    habit) is dropped. What is left must be exactly 10 digits, and the area code and
+    the next three digits can't start with 0 or 1 (no real US number does).
+    """
+    digits = "".join(c for c in value if c.isdigit())
+    if len(digits) == 11 and digits.startswith("1"):
+        digits = digits[1:]
+    if len(digits) != 10 or digits[0] in "01" or digits[3] in "01":
+        raise forms.ValidationError(_("Please enter a 10-digit US phone number, like 313 555 0123."))
+    return f"({digits[:3]}) {digits[3:6]}-{digits[6:]}"
+
+
 class CheckoutForm(forms.Form):
     customer_name = forms.CharField(
         max_length=100,
         label=gettext_lazy("Your name"),
         widget=forms.TextInput(attrs={"autocomplete": "name"}),
     )
+    # US numbers only: the page shows a fixed +1 in front, the customer types 10 digits.
     phone_number = forms.CharField(
         max_length=20,
         label=gettext_lazy("Phone number"),
-        widget=forms.TextInput(attrs={"type": "tel", "inputmode": "tel", "autocomplete": "tel"}),
+        widget=forms.TextInput(attrs=US_PHONE_ATTRS),
     )
     customer_notes = forms.CharField(
         required=False,
@@ -88,25 +118,18 @@ class CheckoutForm(forms.Form):
         return self.schedule_days[0]["key"] if self.schedule_days else ""
 
     def clean_phone_number(self):
-        value = self.cleaned_data["phone_number"]
-        digits = "".join(c for c in value if c.isdigit())
-        if len(digits) < 7:
-            raise forms.ValidationError(_("Please enter a valid phone number."))
-        return value
-    
+        return clean_us_phone(self.cleaned_data["phone_number"])
+
+
 class FindOrderForm(forms.Form):
     phone_number = forms.CharField(
         max_length=20,
         label=gettext_lazy("Phone number used for the order"),
-        widget=forms.TextInput(attrs={"type": "tel", "inputmode": "tel", "autocomplete": "tel"}),
+        widget=forms.TextInput(attrs=US_PHONE_ATTRS),
     )
 
     def clean_phone_number(self):
-        value = self.cleaned_data["phone_number"]
-        digits = "".join(c for c in value if c.isdigit())
-        if len(digits) < 7:
-            raise forms.ValidationError(_("Please enter the full phone number."))
-        return value
+        return clean_us_phone(self.cleaned_data["phone_number"])
 
 
 # ---- Owner: add or edit one dish (English only, like all staff pages) ----

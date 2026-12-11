@@ -36,14 +36,11 @@ msgid ""
 "later."
 msgstr "خيار «في أقرب وقت» غير متاح حاليًا. يرجى تحديد موعد استلام لاحق."
 
-msgid "Please enter a valid phone number."
-msgstr "يرجى إدخال رقم هاتف صحيح."
+msgid "Please enter a 10-digit US phone number, like 313 555 0123."
+msgstr "يرجى إدخال رقم هاتف أمريكي من 10 أرقام، مثل 313 555 0123."
 
 msgid "Phone number used for the order"
 msgstr "رقم الهاتف الذي استخدمته في الطلب"
-
-msgid "Please enter the full phone number."
-msgstr "يرجى إدخال رقم الهاتف كاملًا."
 
 msgid "Today"
 msgstr "اليوم"

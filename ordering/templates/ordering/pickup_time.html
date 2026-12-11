@@ -54,7 +54,7 @@
   <header><h1>Change pickup time<small>{{ restaurant.name }}</small></h1></header>
   <main>
     <div class="panel">
-      <div class="who"><strong>Order #{{ order.id }}</strong> · {{ order.customer_name }} · <a href="tel:{{ order.phone_number }}">{{ order.phone_number }}</a></div>
+      <div class="who"><strong>Order #{{ order.id }}</strong> · {{ order.customer_name }} · <a href="tel:{{ order.phone_link }}">{{ order.phone_number }}</a></div>
       <div class="current">Now: <strong>{{ current }}</strong></div>
       <p class="help">Only the pickup time changes. The customer sees the new time on their order page within a few seconds.</p>
     </div>

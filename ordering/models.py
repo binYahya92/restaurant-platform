@@ -213,6 +213,12 @@ class Order(models.Model):
 
     CANCELLED_BY_CUSTOMER = "Cancelled by the customer"
 
+    @property
+    def phone_link(self):
+        """The number for a tap-to-call link, like "+13135550123" (US numbers, +1 added)."""
+        digits = "".join(c for c in self.phone_number if c.isdigit())[-10:]
+        return f"+1{digits}" if len(digits) == 10 else self.phone_number
+
     restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="orders")
     customer_name = models.CharField(max_length=100)
     phone_number = models.CharField(max_length=20)

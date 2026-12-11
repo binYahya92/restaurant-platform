@@ -54,7 +54,7 @@ class RestaurantOrderingFlowTests(TestCase):
             f"/menu/{self.restaurant.subdomain}/checkout/",
             {
                 "customer_name": "Ada Lovelace",
-                "phone_number": "555-0100",
+                "phone_number": "313-555-0100",
                 "pickup_time": "2026-10-20T18:30:00",
                 "customer_notes": "No onions",
             },
@@ -1453,7 +1453,7 @@ class CheckoutScheduleButtonsTests(TestCase):
     def test_choice_is_kept_when_another_field_has_an_error(self):
         slot = self.a_slot()
         r = self.post(pickup_mode="schedule", pickup_slot=slot, phone_number="12")
-        self.assertContains(r, "valid phone number")
+        self.assertContains(r, "10-digit US phone number")
         self.assertContains(r, '<input type="radio" name="pickup_mode" value="schedule" checked>', html=False)
         self.assertContains(r, f'value="{slot}"')
         self.assertRegex(r.content.decode(), rf'value="{slot}"[^>]* checked>')
@@ -1955,7 +1955,7 @@ class PastOrdersTests(TestCase):
             # A new address each time and each order collected straight away, so the
             # fake-order limits (3 waiting per browser, 10 per address) don't kick in.
             self.client.post("/menu/green-bowl/checkout/", {
-                "customer_name": "Ada", "phone_number": "555-0100", "pickup_mode": "asap",
+                "customer_name": "Ada", "phone_number": "313-555-0100", "pickup_mode": "asap",
             }, REMOTE_ADDR=f"10.0.1.{n}")
             Order.objects.update(status="collected")
         self.assertEqual(Order.objects.filter(restaurant=self.restaurant).count(), 12)
@@ -2101,7 +2101,7 @@ class ArabicCustomerPagesTests(TestCase):
         self.assertContains(r, "في أقرب وقت")
         self.assertContains(r, "اسمك")
         r = self.client.post("/ar/menu/yemen/checkout/", {"customer_name": "Sam", "phone_number": "12", "pickup_mode": "asap"})
-        self.assertContains(r, "يرجى إدخال رقم هاتف صحيح.")
+        self.assertContains(r, "يرجى إدخال رقم هاتف أمريكي من 10 أرقام")
 
     def test_order_status_page_and_live_updates(self):
         r = self.client.get(f"/ar/menu/yemen/order/{self.token}/")
@@ -3470,7 +3470,7 @@ class KitchenCardTaxTests(TestCase):
     def place_order(self):
         self.client.post(reverse("cart_set", kwargs={"subdomain": "t"}), {"item_id": self.item.pk, "quantity": 1})
         self.client.post(reverse("checkout", kwargs={"subdomain": "t"}), {
-            "customer_name": "Ada", "phone_number": "555-0100", "pickup_mode": "asap"})
+            "customer_name": "Ada", "phone_number": "313-555-0100", "pickup_mode": "asap"})
         return Order.objects.get(restaurant=self.r)
 
     def test_kitchen_card_shows_subtotal_tax_and_total_with_tax(self):
@@ -3516,7 +3516,7 @@ class TaxableDishTests(TestCase):
         self.add(self.meal)
         self.add(self.water, 2)
         self.client.post(reverse("checkout", kwargs={"subdomain": "t"}), {
-            "customer_name": "Ada", "phone_number": "555-0100", "pickup_mode": "asap"})
+            "customer_name": "Ada", "phone_number": "313-555-0100", "pickup_mode": "asap"})
         order = Order.objects.get(restaurant=self.r)
         self.assertEqual(order.subtotal, Decimal("14.00"))
         self.assertEqual(order.tax_amount, Decimal("0.60"))  # 6% of the $10 meal only
@@ -3647,7 +3647,7 @@ class TextLengthLimitTests(TestCase):
     def checkout(self, notes):
         self.client.post("/menu/green-bowl/add/", {"item_id": self.item.pk, "quantity": 1})
         return self.client.post("/menu/green-bowl/checkout/", {
-            "customer_name": "Ada", "phone_number": "555-0100", "customer_notes": notes,
+            "customer_name": "Ada", "phone_number": "313-555-0100", "customer_notes": notes,
         })
 
     def test_notes_up_to_500_characters_are_accepted(self):
@@ -3841,7 +3841,7 @@ class FakeOrderLimitTests(TestCase):
         client = client or self.client
         client.post(f"{prefix}/menu/{sub}/add/", {"item_id": (item or self.item).pk, "quantity": 1})
         return client.post(f"{prefix}/menu/{sub}/checkout/", {
-            "customer_name": "Ada", "phone_number": "555-0100", "pickup_mode": "asap",
+            "customer_name": "Ada", "phone_number": "313-555-0100", "pickup_mode": "asap",
         }, REMOTE_ADDR=address)
 
     def test_three_waiting_orders_then_refused(self):
@@ -3992,3 +3992,79 @@ class HostingSettingsTests(TestCase):
         with self.settings(MAX_REQUEST_BYTES=1000):
             response = self.client.get("/login/")
         self.assertEqual(response.status_code, 200)
+
+
+class USPhoneNumberTests(TestCase):
+    """The site is US-only: +1 is fixed on the page and customers type exactly 10 digits."""
+
+    def setUp(self):
+        # Open 24 hours, so "as soon as possible" works whatever time the tests run.
+        self.restaurant = Restaurant.objects.create(
+            name="Green Bowl", subdomain="green-bowl", opens_at=time(0, 0), closes_at=time(0, 0), arabic_enabled=True
+        )
+        category = MenuCategory.objects.create(restaurant=self.restaurant, name="Mains", sort_order=1)
+        self.item = MenuItem.objects.create(category=category, name="Soup", price=Decimal("4.00"))
+
+    def checkout(self, phone, prefix=""):
+        self.client.post(f"{prefix}/menu/green-bowl/add/", {"item_id": self.item.pk, "quantity": 1})
+        return self.client.post(f"{prefix}/menu/green-bowl/checkout/", {
+            "customer_name": "Ada", "phone_number": phone, "pickup_mode": "asap",
+        })
+
+    def test_clean_us_phone_accepts_common_ways_of_typing(self):
+        from .forms import clean_us_phone
+        for typed in ["3135550123", "313-555-0123", "(313) 555-0123", "313.555.0123",
+                      " 313 555 0123 ", "+1 313 555 0123", "1-313-555-0123"]:
+            with self.subTest(typed=typed):
+                self.assertEqual(clean_us_phone(typed), "(313) 555-0123")
+
+    def test_clean_us_phone_refuses_wrong_numbers(self):
+        from django import forms
+        from .forms import clean_us_phone
+        for typed in ["555-0123", "313555012", "31355501234", "2-313-555-0123",
+                      "013 555 0123", "113 555 0123", "313 055 0123", "313 155 0123", "abc"]:
+            with self.subTest(typed=typed), self.assertRaises(forms.ValidationError):
+                clean_us_phone(typed)
+
+    def test_checkout_saves_the_number_in_one_format(self):
+        self.checkout("313.555.0123")
+        self.assertEqual(Order.objects.get().phone_number, "(313) 555-0123")
+
+    def test_checkout_refuses_seven_digits(self):
+        r = self.checkout("555-0123")
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(Order.objects.exists())
+        self.assertContains(r, "Please enter a 10-digit US phone number")
+
+    def test_checkout_error_in_arabic(self):
+        self.client.get("/ar/menu/green-bowl/")
+        r = self.checkout("555-0123", prefix="/ar")
+        self.assertFalse(Order.objects.exists())
+        self.assertContains(r, "يرجى إدخال رقم هاتف أمريكي من 10 أرقام")
+
+    def test_checkout_page_shows_fixed_plus_one(self):
+        self.client.post("/menu/green-bowl/add/", {"item_id": self.item.pk, "quantity": 1})
+        r = self.client.get("/menu/green-bowl/checkout/")
+        self.assertContains(r, '<span class="cc" aria-hidden="true">+1</span>', html=False)
+        self.assertContains(r, 'autocomplete="tel-national"')
+        self.assertContains(r, 'placeholder="313 555 0123"')
+
+    def test_find_order_page_shows_fixed_plus_one_and_checks_length(self):
+        r = self.client.get("/menu/green-bowl/find-order/")
+        self.assertContains(r, '<span class="cc" aria-hidden="true">+1</span>', html=False)
+        r = self.client.post("/menu/green-bowl/find-order/", {"phone_number": "555-0123"})
+        self.assertContains(r, "Please enter a 10-digit US phone number")
+
+    def test_find_order_matches_however_the_number_is_typed(self):
+        self.checkout("3135550123")
+        order = Order.objects.get()
+        r = self.client.post("/menu/green-bowl/find-order/", {"phone_number": "+1 (313) 555-0123"})
+        self.assertEqual(r.status_code, 302)
+        self.assertIn("/order/", r["Location"])
+        self.assertIsNotNone(order)
+
+    def test_kitchen_call_link_has_plus_one(self):
+        order = Order.objects.create(restaurant=self.restaurant, customer_name="Ada", phone_number="(313) 555-0123")
+        self.assertEqual(order.phone_link, "+13135550123")
+        old = Order(phone_number="555-0100")  # a short number saved before this change
+        self.assertEqual(old.phone_link, "555-0100")
