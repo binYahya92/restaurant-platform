@@ -14,6 +14,9 @@
     .field label { display: block; font-weight: 600; margin-bottom: 6px; }
     .field input, .field textarea, .field select { width: 100%; box-sizing: border-box; padding: 12px; font-size: 1rem; border: 1px solid #d0d0d0; border-radius: 8px; }
     .field select { background: #fff; color: inherit; min-height: 48px; }
+    .phone { display: flex; align-items: stretch; direction: ltr; }
+    .phone .cc { display: flex; align-items: center; padding: 0 12px; font-weight: 600; background: #f2f2f2; border: 1px solid #d0d0d0; border-inline-end: 0; border-radius: 8px 0 0 8px; color: #333; }
+    .field .phone input { flex: 1; min-width: 0; border-radius: 0 8px 8px 0; }
     .help { color: #666; font-size: 0.9rem; margin: 6px 0 0; }
     .errorlist { color: #b00020; list-style: none; padding: 0; margin: 4px 0 0; }
     .item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #e5e5e5; }
@@ -96,7 +99,8 @@
 
         <div class="field">
           {{ form.phone_number.label_tag }}
-          {{ form.phone_number }}
+          {# US only: +1 is fixed, the customer types the 10-digit number. #}
+          <div class="phone"><span class="cc" aria-hidden="true">+1</span>{{ form.phone_number }}</div>
           {{ form.phone_number.errors }}
         </div>
 

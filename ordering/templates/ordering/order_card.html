@@ -3,7 +3,7 @@
     <div>
       <strong>Order #{{ order.id }}</strong>
       <span class="time">{% if order.status == "pending" or order.status == "confirmed" or order.status == "ready" %}placed {{ order.created_at|timesince }} ago{% else %}{{ order.created_at|date:"M j, g:i A" }}{% endif %}</span>
-      <div>{{ order.customer_name }} · <a href="tel:{{ order.phone_number }}">{{ order.phone_number }}</a></div>
+      <div>{{ order.customer_name }} · <a href="tel:{{ order.phone_link }}">{{ order.phone_number }}</a></div>
     </div>
     <div class="badge">{{ order.get_status_display }}</div>
   </div>
