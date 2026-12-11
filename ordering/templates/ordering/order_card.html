@@ -1,4 +1,5 @@
-<div class="panel {{ order.status }}{% if order.pickup_time %} scheduled{% endif %}">
+<div id="order-{{ order.id }}" class="panel {{ order.status }}{% if order.pickup_time %} scheduled{% endif %}{% if order.status == "pending" %} alerting{% if order.waiting_too_long %} urgent{% endif %}{% endif %}">
+  {% if order.waiting_too_long %}<div class="urgent-note">Waiting over {{ escalate_minutes|default:2 }} minutes. Please accept or reject.</div>{% endif %}
   <div class="order-header">
     <div>
       <strong>Order #{{ order.id }}</strong>

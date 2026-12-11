@@ -4481,3 +4481,103 @@ class StaffAccountabilityTests(TestCase):
     def test_owner_menu_links_to_it(self):
         self.client.force_login(self.owner)
         self.assertContains(self.client.get(self.url("restaurant_orders")), "Log out all devices")
+
+
+class NewOrderAlarmTests(TestCase):
+    """The kitchen screen keeps alarming while any order waits for Accept or Reject,
+    and escalates (red card, faster louder chime) after ALERT_ESCALATE_MINUTES."""
+
+    def setUp(self):
+        self.a = Restaurant.objects.create(name="A", subdomain="a")
+        User = get_user_model()
+        self.kitchen = User.objects.create_user("kitchen_a", password="pw12345!")
+        StaffProfile.objects.create(user=self.kitchen, restaurant=self.a)
+        self.client.force_login(self.kitchen)
+
+    def order(self, **kw):
+        return Order.objects.create(restaurant=self.a, customer_name="Sam", phone_number="3135550000", **kw)
+
+    def age(self, order, minutes):
+        Order.objects.filter(pk=order.pk).update(created_at=timezone.now() - timedelta(minutes=minutes))
+
+    def screen(self):
+        return self.client.get(reverse("restaurant_orders", kwargs={"subdomain": "a"}))
+
+    def partial(self):
+        return self.client.get(reverse("orders_partial", kwargs={"subdomain": "a"}))
+
+    def test_no_banner_when_nothing_is_waiting(self):
+        r = self.screen()
+        self.assertNotContains(r, 'id="new-alert"')
+        self.assertContains(r, 'data-urgent-ids=""')
+
+    def test_banner_counts_waiting_orders_and_links_to_the_first(self):
+        first = self.order()
+        self.order()
+        r = self.partial()
+        self.assertContains(r, "2 new orders are waiting")
+        self.assertContains(r, 'href="#order-%d"' % first.pk)
+        self.assertContains(r, 'id="order-%d"' % first.pk)
+        self.assertContains(r, "panel pending alerting")
+
+    def test_one_order_uses_singular_wording(self):
+        self.order()
+        self.assertContains(self.partial(), "1 new order is waiting")
+
+    def test_fresh_order_is_not_urgent(self):
+        self.order()
+        r = self.partial()
+        self.assertContains(r, 'data-urgent-ids=""')
+        self.assertNotContains(r, "Waiting over 2 minutes")
+
+    def test_order_waiting_over_two_minutes_turns_urgent(self):
+        o = self.order()
+        self.age(o, 3)
+        r = self.partial()
+        self.assertContains(r, 'data-urgent-ids="%d"' % o.pk)
+        self.assertContains(r, "new-alert urgent")
+        self.assertContains(r, "alerting urgent")
+        self.assertContains(r, "Waiting over 2 minutes. Please accept or reject.")
+
+    def test_accepting_stops_the_alarm(self):
+        o = self.order()
+        self.age(o, 3)
+        self.client.post(
+            reverse("update_order_status", kwargs={"subdomain": "a", "order_id": o.pk}),
+            {"status": "confirmed", "wait_minutes": "15"},
+        )
+        o.refresh_from_db()
+        self.assertEqual(o.status, "confirmed")
+        r = self.partial()
+        self.assertNotContains(r, 'id="new-alert"')
+        self.assertNotContains(r, "alerting")
+        self.assertContains(r, 'data-pending-ids=""')
+
+    def test_rejecting_stops_the_alarm(self):
+        o = self.order()
+        self.client.post(
+            reverse("update_order_status", kwargs={"subdomain": "a", "order_id": o.pk}),
+            {"status": "cancelled", "rejection_reason": "Sold out"},
+        )
+        self.assertNotContains(self.partial(), 'id="new-alert"')
+
+    def test_new_scheduled_order_far_ahead_also_alarms(self):
+        o = self.order(pickup_time=timezone.now() + timedelta(days=1))
+        self.age(o, 5)
+        r = self.partial()
+        self.assertContains(r, "1 new order is waiting")
+        self.assertContains(r, 'data-urgent-ids="%d"' % o.pk)
+
+    def test_customer_cancel_does_not_alarm(self):
+        self.order(status="cancelled", rejection_reason=Order.CANCELLED_BY_CUSTOMER)
+        self.assertNotContains(self.partial(), 'id="new-alert"')
+
+    def test_other_restaurants_orders_do_not_alarm(self):
+        b = Restaurant.objects.create(name="B", subdomain="b")
+        Order.objects.create(restaurant=b, customer_name="Lee", phone_number="3135550001")
+        self.assertNotContains(self.partial(), 'id="new-alert"')
+
+    def test_screen_has_repeating_alarm_script(self):
+        r = self.screen()
+        self.assertContains(r, "RING_EVERY_MS = 5000")
+        self.assertContains(r, "RING_EVERY_URGENT_MS = 2500")
