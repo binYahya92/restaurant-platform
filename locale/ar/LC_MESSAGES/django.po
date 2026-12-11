@@ -470,3 +470,20 @@ msgstr "إتمام الطلب"
 #, python-format
 msgid "%(name)s, go to the menu"
 msgstr "%(name)s، الذهاب إلى القائمة"
+
+#: ordering/views.py
+#, python-format
+msgid ""
+"You already have %(count)s orders waiting for the restaurant to accept them. "
+"Please wait until one is accepted, or call the restaurant."
+msgstr ""
+"لديك بالفعل %(count)s طلبات بانتظار موافقة المطعم. يرجى الانتظار حتى يُقبل "
+"أحدها، أو الاتصال بالمطعم."
+
+#: ordering/views.py
+msgid ""
+"Too many orders from this connection in a short time. Please try again later, "
+"or call the restaurant."
+msgstr ""
+"طلبات كثيرة من هذا الاتصال خلال وقت قصير. يرجى المحاولة لاحقًا، أو الاتصال "
+"بالمطعم."

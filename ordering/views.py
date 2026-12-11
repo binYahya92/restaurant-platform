@@ -295,6 +295,43 @@ def past_order_label(order):
     return _("Not accepted"), order.rejection_reason
 
 
+# Limits against fake order floods (pranks or scripts). Mohammed chose these on 2026-12-10.
+# A normal customer never hits them; staff can still reject the few fake orders that get through.
+MAX_WAITING_ORDERS_PER_BROWSER = 3  # orders not yet accepted, from one browser, at one restaurant
+MAX_ORDERS_PER_ADDRESS = 10  # orders from one internet address at one restaurant...
+ORDERS_PER_ADDRESS_MINUTES = 30  # ...within this many minutes
+
+
+def _address_order_key(request, restaurant):
+    return f"orders-from:{restaurant.pk}:{client_ip(request)}"
+
+
+def order_limit_error(request, restaurant):
+    """The message to show when this customer may not place another order right now, else ""."""
+    waiting = Order.objects.filter(
+        pk__in=session_order_ids(request), restaurant=restaurant, status="pending"
+    ).count()
+    if waiting >= MAX_WAITING_ORDERS_PER_BROWSER:
+        return _("You already have %(count)s orders waiting for the restaurant to accept them. "
+                 "Please wait until one is accepted, or call the restaurant.") % {"count": waiting}
+    # The browser limit can be dodged by clearing cookies, so also count by internet address.
+    # Note for hosting: behind a proxy, client_ip must return the visitor's real address.
+    if cache.get(_address_order_key(request, restaurant), 0) >= MAX_ORDERS_PER_ADDRESS:
+        return _("Too many orders from this connection in a short time. "
+                 "Please try again later, or call the restaurant.")
+    return ""
+
+
+def count_order_from_address(request, restaurant):
+    key = _address_order_key(request, restaurant)
+    # add() starts the 30-minute clock on the first order; later orders don't extend it.
+    cache.add(key, 0, ORDERS_PER_ADDRESS_MINUTES * 60)
+    try:
+        cache.incr(key)
+    except ValueError:  # it expired a moment ago
+        cache.set(key, 1, ORDERS_PER_ADDRESS_MINUTES * 60)
+
+
 def get_cart_for_restaurant(request, subdomain):
     cart = request.session.get("cart", {})
     restaurant_cart = cart.get(subdomain, {})
@@ -460,7 +497,10 @@ def checkout(request, subdomain):
     tax, total = cart_tax(restaurant, items, subtotal)
 
     form = CheckoutForm(request.POST or None, initial=request.session.get("customer", {}), restaurant=restaurant)
+    limit_error = ""
     if request.method == "POST" and form.is_valid():
+        limit_error = order_limit_error(request, restaurant)
+    if request.method == "POST" and form.is_valid() and not limit_error:
         with transaction.atomic():
             order = Order.objects.create(
                 restaurant=restaurant,
@@ -483,6 +523,7 @@ def checkout(request, subdomain):
                     unit_price=line["item"].price,
                 )
 
+        count_order_from_address(request, restaurant)
         request.session["customer"] = {
             "customer_name": form.cleaned_data["customer_name"],
             "phone_number": form.cleaned_data["phone_number"],
@@ -503,6 +544,7 @@ def checkout(request, subdomain):
         "tax": tax,
         "total": total,
         "form": form,
+        "limit_error": limit_error,
         "opening_hours": pickup_slots.hours_label(restaurant),
         "days_ahead": pickup_slots.DAYS_AHEAD,
         **ordering_context(restaurant),
