@@ -3,7 +3,7 @@ from decimal import Decimal, ROUND_HALF_UP
 import csv
 
 
-from django.contrib.auth import logout
+from django.contrib.auth import get_user_model, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.core import signing
 from django.db import transaction
@@ -14,7 +14,7 @@ from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import render, get_object_or_404, redirect
 from django.views.decorators.http import require_http_methods
 
-from .forms import CategoryForm, CheckoutForm, ClosedDateForm, DayHoursForm, RestaurantSettingsForm, DishForm, FindOrderForm
+from .forms import CategoryForm, CheckoutForm, ClosedDateForm, DayHoursForm, RestaurantSettingsForm, DishForm, FindOrderForm, StaffAddForm, StaffPasswordForm
 from . import menu_import, pickup_slots
 from .client_ip import client_ip  # the visitor's real address, also behind Railway's proxy
 from .language import customer_language
@@ -960,6 +960,82 @@ def staff_logout(request):
     if not request.user.is_authenticated:
         return redirect("login")
     return render(request, "ordering/logout.html")
+
+
+# ---- Owner: Staff page ----
+# Owners add kitchen staff logins, set new passwords and switch accounts off, without the admin.
+# Owner accounts are still made by the platform operator in /admin/, so an owner can't
+# create another owner or lock one out.
+
+def can_manage_login(request, profile):
+    """An owner may manage kitchen staff of their restaurant, and their own password."""
+    return profile.role == StaffProfile.KITCHEN or profile.user_id == request.user.pk
+
+
+@owner_required
+def staff_page(request, subdomain):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    form = StaffAddForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        d = form.cleaned_data
+        with transaction.atomic():
+            user = get_user_model().objects.create_user(
+                username=d["username"], password=d["password1"],
+                first_name=d["first_name"].strip(), last_name=d["last_name"].strip(),
+            )
+            StaffProfile.objects.create(user=user, restaurant=restaurant, role=StaffProfile.KITCHEN)
+        messages.success(request, f"Added {user.get_full_name() or user.username}. They log in with the username "
+                                  f"\"{user.username}\" and the password you chose.")
+        return redirect("staff_page", subdomain=subdomain)
+    staff = restaurant.staff.select_related("user").order_by("-role", "user__first_name", "user__username")
+    rows = [{"profile": p, "can_manage": can_manage_login(request, p), "is_me": p.user_id == request.user.pk}
+            for p in staff]
+    return render(request, "ordering/staff.html", {"restaurant": restaurant, "rows": rows, "form": form},
+                  status=400 if form.errors else 200)
+
+
+def _staff_profile_or_404(request, restaurant, pk):
+    profile = get_object_or_404(StaffProfile.objects.select_related("user"), pk=pk, restaurant=restaurant)
+    if not can_manage_login(request, profile):
+        raise PermissionDenied
+    return profile
+
+
+@owner_required
+def staff_password(request, subdomain, pk):
+    """Set a new password. That person is logged out everywhere (unless it is you, on this device)."""
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    profile = _staff_profile_or_404(request, restaurant, pk)
+    user = profile.user
+    form = StaffPasswordForm(request.POST or None, user=user)
+    if request.method == "POST" and form.is_valid():
+        user.set_password(form.cleaned_data["password1"])
+        user.save(update_fields=["password"])
+        if user.pk == request.user.pk:
+            update_session_auth_hash(request, user)  # stay logged in here
+        messages.success(request, f"New password saved for {user.get_full_name() or user.username}. "
+                                  "Their other logins were ended; they log in again with the new password.")
+        return redirect("staff_page", subdomain=subdomain)
+    return render(request, "ordering/staff_password.html",
+                  {"restaurant": restaurant, "person": user, "form": form}, status=400 if form.errors else 200)
+
+
+@owner_required
+@require_POST
+def staff_set_active(request, subdomain, pk):
+    """Switch a kitchen login off (someone left) or back on. Off = can't log in, and logged out now.
+    The account is kept, so the order history still shows their name."""
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    profile = _staff_profile_or_404(request, restaurant, pk)
+    if profile.user_id == request.user.pk:
+        raise PermissionDenied  # you can't switch yourself off
+    user = profile.user
+    user.is_active = request.POST.get("active") == "1"
+    user.save(update_fields=["is_active"])
+    name = user.get_full_name() or user.username
+    messages.success(request, f"{name} can log in again." if user.is_active
+                     else f"{name} is switched off and can't log in. Their name stays in the order history.")
+    return redirect("staff_page", subdomain=subdomain)
 
 
 @owner_required

@@ -340,3 +340,72 @@ class ClosedDateForm(forms.ModelForm):
         if self.restaurant.closed_dates.filter(date=day).exists():
             raise forms.ValidationError("That day is already in the list.")
         return day
+
+
+# ---- Owner: Staff page (English only, like all staff pages) ----
+
+class StaffAddForm(forms.Form):
+    """An owner adds a kitchen staff login. Usernames are shared by all restaurants, so they must be unique."""
+
+    first_name = forms.CharField(max_length=150, label="First name")
+    last_name = forms.CharField(max_length=150, required=False, label="Last name (optional)")
+    username = forms.CharField(
+        max_length=150, label="Username",
+        help_text="What they type to log in. Letters, numbers and . _ - only, for example sam.lee",
+        widget=forms.TextInput(attrs={"autocapitalize": "none", "autocomplete": "off", "spellcheck": "false"}),
+    )
+    password1 = forms.CharField(label="Password", widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+                                strip=False, help_text="At least 8 characters, not too common, not only numbers.")
+    password2 = forms.CharField(label="Type the password again", strip=False,
+                                widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}))
+
+    def clean_username(self):
+        from django.contrib.auth import get_user_model
+        value = self.cleaned_data["username"].strip()
+        if not re.fullmatch(r"[A-Za-z0-9._-]+", value):
+            raise forms.ValidationError("Use only letters, numbers and . _ - (no spaces).")
+        if get_user_model().objects.filter(username__iexact=value).exists():
+            raise forms.ValidationError("That username is taken. Please choose another, for example add a number.")
+        return value
+
+    def clean(self):
+        from django.contrib.auth import get_user_model, password_validation
+        data = super().clean()
+        p1, p2 = data.get("password1"), data.get("password2")
+        if p1 and p2 and p1 != p2:
+            self.add_error("password2", "The two passwords are different.")
+        elif p1:
+            user = get_user_model()(username=data.get("username", ""), first_name=data.get("first_name", ""),
+                                    last_name=data.get("last_name", ""))
+            try:
+                password_validation.validate_password(p1, user)
+            except forms.ValidationError as e:
+                self.add_error("password1", e)
+        return data
+
+
+class StaffPasswordForm(forms.Form):
+    """An owner sets a new password for one of their kitchen staff (or themselves)."""
+
+    password1 = forms.CharField(label="New password", strip=False,
+                                widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+                                help_text="At least 8 characters, not too common, not only numbers.")
+    password2 = forms.CharField(label="Type it again", strip=False,
+                                widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}))
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+
+    def clean(self):
+        from django.contrib.auth import password_validation
+        data = super().clean()
+        p1, p2 = data.get("password1"), data.get("password2")
+        if p1 and p2 and p1 != p2:
+            self.add_error("password2", "The two passwords are different.")
+        elif p1:
+            try:
+                password_validation.validate_password(p1, self.user)
+            except forms.ValidationError as e:
+                self.add_error("password1", e)
+        return data
