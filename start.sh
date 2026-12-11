@@ -9,6 +9,13 @@ python manage.py migrate --noinput
 # Make the table the order and login limits use (does nothing if it already exists).
 python manage.py createcachetable
 
+# Make the superuser once, if the DJANGO_SUPERUSER_USERNAME and DJANGO_SUPERUSER_PASSWORD
+# variables are set on Railway (DJANGO_SUPERUSER_EMAIL too). If that user already exists,
+# Django says so and we carry on. Delete the password variable afterwards.
+if [ -n "$DJANGO_SUPERUSER_USERNAME" ] && [ -n "$DJANGO_SUPERUSER_PASSWORD" ]; then
+    python manage.py createsuperuser --noinput || echo "Superuser not created (it probably exists already)."
+fi
+
 # Copy CSS/JavaScript (for example the admin's) into staticfiles/ for WhiteNoise.
 python manage.py collectstatic --noinput
 
