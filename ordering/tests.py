@@ -3890,3 +3890,62 @@ class FakeOrderLimitTests(TestCase):
         r = self.order(prefix="/ar")
         self.assertEqual(r.status_code, 200)
         self.assertContains(r, "بانتظار موافقة المطعم")
+
+
+def huge_png_upload(name="huge.png", size=(8000, 7000)):
+    """56 megapixels, but only a few kilobytes as a file (one colour compresses well)."""
+    buf = BytesIO()
+    Image.new("1", size).save(buf, "PNG")
+    return SimpleUploadedFile(name, buf.getvalue(), content_type="image/png")
+
+
+class PhotoPixelLimitTests(TestCase):
+    """Pictures over 50 megapixels are refused on every owner upload, even when the file is small."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        override = override_settings(MEDIA_ROOT=tmp.name)
+        override.enable()
+        self.addCleanup(override.disable)
+        self.a = Restaurant.objects.create(name="A", subdomain="a")
+        owner = get_user_model().objects.create_user("owner_a", password="pw12345!")
+        StaffProfile.objects.create(user=owner, restaurant=self.a, role="owner")
+        self.client.force_login(owner)
+        self.cat = MenuCategory.objects.create(restaurant=self.a, name="Mains")
+        self.item = MenuItem.objects.create(category=self.cat, name="Soup", price="4.00")
+
+    def test_photos_page_refuses_huge_picture(self):
+        url = reverse("dish_photo_set", kwargs={"subdomain": "a", "pk": self.item.pk})
+        r = self.client.post(url, {"photo": huge_png_upload()}, follow=True)
+        self.assertContains(r, "more than 50 megapixels")
+        self.item.refresh_from_db()
+        self.assertFalse(self.item.photo)
+
+    def test_photos_page_still_takes_normal_picture(self):
+        url = reverse("dish_photo_set", kwargs={"subdomain": "a", "pk": self.item.pk})
+        self.client.post(url, {"photo": png_upload()})
+        self.item.refresh_from_db()
+        self.assertTrue(self.item.photo)
+
+    def test_dish_form_refuses_huge_picture(self):
+        url = reverse("dish_edit", kwargs={"subdomain": "a", "pk": self.item.pk})
+        r = self.client.post(url, {"name": "Soup", "category": self.cat.pk, "price": "4.00", "description": "",
+                                   "available": "on", "photo": huge_png_upload()})
+        self.assertContains(r, "more than 50 megapixels")
+        self.item.refresh_from_db()
+        self.assertFalse(self.item.photo)
+
+    def test_settings_refuse_huge_logo_and_cover(self):
+        url = reverse("restaurant_settings", kwargs={"subdomain": "a"})
+        data = {"name": "A", "phone": "", "theme_color": "#0e6b57", "tagline": "", **week_data()}
+        r = self.client.post(url, {**data, "logo": huge_png_upload(), "cover_image": huge_png_upload("c.png")})
+        self.assertContains(r, "more than 50 megapixels", count=2)
+        self.a.refresh_from_db()
+        self.assertFalse(self.a.logo)
+        self.assertFalse(self.a.cover_image)
+
+    def test_exactly_at_the_limit_is_fine(self):
+        from .views import photo_has_too_many_pixels
+        self.assertFalse(photo_has_too_many_pixels(huge_png_upload(size=(10000, 5000))))
+        self.assertTrue(photo_has_too_many_pixels(huge_png_upload(size=(10000, 5001))))

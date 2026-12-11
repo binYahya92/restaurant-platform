@@ -164,9 +164,11 @@ class DishForm(forms.ModelForm):
             return photo
         if photo.size > MAX_DISH_PHOTO_BYTES:
             raise forms.ValidationError("That photo is larger than 10 MB.")
-        from .views import valid_dish_photo
+        from .views import TOO_MANY_PIXELS_MESSAGE, photo_has_too_many_pixels, valid_dish_photo
         if not valid_dish_photo(photo):
             raise forms.ValidationError("We couldn't use that file. Please choose a JPG, PNG or WebP photo.")
+        if photo_has_too_many_pixels(photo):
+            raise forms.ValidationError(TOO_MANY_PIXELS_MESSAGE)
         return photo
 
 
@@ -249,9 +251,11 @@ class RestaurantSettingsForm(forms.ModelForm):
             return picture  # no new upload: keep the current picture
         if picture.size > MAX_DISH_PHOTO_BYTES:
             raise forms.ValidationError("That picture is larger than 10 MB.")
-        from .views import valid_dish_photo
+        from .views import TOO_MANY_PIXELS_MESSAGE, photo_has_too_many_pixels, valid_dish_photo
         if not valid_dish_photo(picture):
             raise forms.ValidationError("We couldn't use that file. Please choose a JPG, PNG or WebP picture.")
+        if photo_has_too_many_pixels(picture):
+            raise forms.ValidationError(TOO_MANY_PIXELS_MESSAGE)
         return picture
 
     def clean_logo(self):
