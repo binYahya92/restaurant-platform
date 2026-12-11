@@ -1308,6 +1308,25 @@ def valid_dish_photo(upload):
     return fmt in ("JPEG", "PNG", "WEBP")
 
 
+# A small file can still be a gigantic picture (a 10 MB PNG of one colour can be
+# 30,000 x 30,000 pixels), which takes gigabytes of memory to shrink. 50 megapixels
+# still allows photos from today's best phone cameras (48 MP).
+MAX_PHOTO_PIXELS = 50_000_000
+TOO_MANY_PIXELS_MESSAGE = "That picture is too big (more than 50 megapixels). Please use a smaller photo."
+
+
+def photo_has_too_many_pixels(upload):
+    """Reads only the picture's size from the file, not the picture itself."""
+    from PIL import Image
+    try:
+        width, height = Image.open(upload).size
+    except Exception:
+        return False  # not a picture; valid_dish_photo refuses it
+    finally:
+        upload.seek(0)
+    return width * height > MAX_PHOTO_PIXELS
+
+
 @never_cache
 @owner_required
 def dish_photos(request, subdomain):
@@ -1353,6 +1372,8 @@ def dish_photo_set(request, subdomain, pk):
         messages.error(request, "That photo is larger than 10 MB.")
     elif not valid_dish_photo(upload):
         messages.error(request, "We couldn't use that file. Please choose a JPG, PNG or WebP photo.")
+    elif photo_has_too_many_pixels(upload):
+        messages.error(request, TOO_MANY_PIXELS_MESSAGE)
     else:
         if item.photo:
             item.photo.delete(save=False)
