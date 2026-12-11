@@ -16,6 +16,12 @@
     </div>
   {% endif %}
 
+  {% if order.waiting_for_time_confirm %}
+    <div class="time-confirm waiting">New time not confirmed by the customer yet (changed {{ order.time_change_asked_at|timesince }} ago). If they don't answer, please call them.</div>
+  {% elif order.time_change_confirmed_at and order.status != "cancelled" %}
+    <div class="time-confirm ok">Customer confirmed the new time.</div>
+  {% endif %}
+
   {% if order.customer_notes %}<div class="notes">Notes: {{ order.customer_notes }}</div>{% endif %}
 
   <div class="items">

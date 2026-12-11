@@ -152,7 +152,10 @@ def order_status_payload(order):
         "title": str(title),
         "message": str(message),
         "reason": reason,
-        "can_cancel": order.status == "pending",
+        # The cancel box "until the restaurant accepts". While a new pickup time waits for an
+        # answer, the confirm box has its own Cancel button instead.
+        "can_cancel": order.status == "pending" and not order.waiting_for_time_confirm,
+        "confirm_time": order.waiting_for_time_confirm,
         "ready_note": ready_note,
         "pickup_note": pickup_note(order),
     }
@@ -700,7 +703,9 @@ def change_pickup_time(request, subdomain, order_id):
             changed = Order.objects.filter(
                 pk=order.pk, status__in=CAN_CHANGE_PICKUP,
                 pickup_time=order.pickup_time, ready_at=order.ready_at,
-            ).update(pickup_time=new_time, ready_at=None, updated_at=now)
+            ).update(pickup_time=new_time, ready_at=None, updated_at=now,
+                     # The customer must now confirm the new time or cancel.
+                     time_change_asked_at=now, time_change_confirmed_at=None)
             if changed:
                 messages.success(request, f"Order #{order.pk} ({order.customer_name}): pickup is now "
                                           f"{date_format(timezone.localtime(new_time), 'D, M j')} at {clock(new_time)}.")
@@ -757,7 +762,9 @@ def cancel_order(request, subdomain, token):
 
     # One database statement: it only changes the order if it is still pending,
     # so it can never overwrite an Accept that happened a moment earlier.
-    changed = Order.objects.filter(pk=order.pk, status="pending").update(
+    # Also allowed after an Accept while the customer is asked about a new pickup time.
+    waiting = Q(status="confirmed", time_change_asked_at__isnull=False, time_change_confirmed_at__isnull=True)
+    changed = Order.objects.filter(Q(status="pending") | waiting, pk=order.pk).update(
         status="cancelled",
         rejection_reason=Order.CANCELLED_BY_CUSTOMER,
         updated_at=timezone.now(),
@@ -766,6 +773,21 @@ def cancel_order(request, subdomain, token):
         order.refresh_from_db()
         if order.status != "cancelled":
             messages.error(request, _("Sorry, too late to cancel: the restaurant has already accepted this order. Please call them."))
+    return redirect("order_status", subdomain=subdomain, token=token)
+
+
+@require_POST
+@customer_language
+def confirm_pickup_time(request, subdomain, token):
+    """The customer accepts the new pickup time the restaurant chose."""
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    order = order_from_token(restaurant, token)
+    changed = Order.objects.filter(
+        pk=order.pk, status__in=["pending", "confirmed"],
+        time_change_asked_at__isnull=False, time_change_confirmed_at__isnull=True,
+    ).update(time_change_confirmed_at=timezone.now())
+    if changed:
+        messages.success(request, _("Thank you. You confirmed the new pickup time."))
     return redirect("order_status", subdomain=subdomain, token=token)
 
 @staff_required

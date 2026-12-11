@@ -19,7 +19,12 @@
     .status.no_show { border-inline-start-color: #8a5a00; }
     .title { font-size: 1.5rem; font-weight: 700; margin-bottom: 6px; }
     .pickup { background: #f5f0ff; border-color: #d9ccff; }   
-    .changed { margin-top: 6px; font-weight: 700; color: #3d2a8a; }
+    .confirm-time { background: #fff8e1; border: 2px solid #e08a00; }
+    .confirm-time p { margin: 0 0 12px; }
+    .confirm-time .buttons { display: flex; flex-wrap: wrap; gap: 10px; }
+    .confirm-time form { margin: 0; flex: 1 1 180px; }
+    .confirm-time button { width: 100%; }
+    .confirm-btn { min-height: 48px; padding: 0 20px; border-radius: 10px; border: 0; background: {{ restaurant.theme_color }}; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
     .reason { margin-top: 8px; color: #b00020; }
     .ready-note { margin-top: 10px; font-size: 1.25rem; font-weight: 700; color: #174ea6; }
     .item-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #f0f0f0; }
@@ -49,13 +54,31 @@
     {# Always on the page (hidden for ASAP orders) so it can appear if the restaurant schedules the order. #}
     <div class="panel pickup" id="pickup-box"{% if not data.pickup_note %} hidden{% endif %}>
       <strong>{% translate "Scheduled pickup:" %}</strong> <span id="pickup-note">{{ data.pickup_note }}</span>
-      <div class="changed" id="pickup-changed" hidden>{% translate "The restaurant changed your pickup time." %}</div>
     </div>
+
+    {# Staff changed the pickup time: the customer confirms it or cancels. #}
+    {# If it happens while the page is open, the page reloads itself to show this box. #}
+    {% if data.confirm_time %}
+    <div class="panel confirm-time" id="confirm-time-box" role="alert">
+      <p><strong>{% translate "The restaurant changed your pickup time." %}</strong><br>
+        {% translate "Please confirm the new time, or cancel your order." %}</p>
+      <div class="buttons">
+        <form method="post" action="{% url 'confirm_pickup_time' subdomain=restaurant.subdomain token=token %}" class="once">
+          {% csrf_token %}
+          <button type="submit" class="confirm-btn">{% translate "Confirm new time" %}</button>
+        </form>
+        <form method="post" action="{% url 'cancel_order' subdomain=restaurant.subdomain token=token %}" class="once ask-cancel">
+          {% csrf_token %}
+          <button type="submit" class="cancel-btn">{% translate "Cancel my order" %}</button>
+        </form>
+      </div>
+    </div>
+    {% endif %}
 
     {% if data.can_cancel %}
       <div class="panel" id="cancel-box">
         <p style="margin-top: 0">{% translate "Changed your mind? You can cancel until the restaurant accepts your order." %}</p>
-        <form method="post" action="{% url 'cancel_order' subdomain=restaurant.subdomain token=token %}" id="cancel-form">
+        <form method="post" action="{% url 'cancel_order' subdomain=restaurant.subdomain token=token %}" id="cancel-form" class="once ask-cancel">
           {% csrf_token %}
           <button type="submit" class="cancel-btn">{% translate "Cancel my order" %}</button>
         </form>
@@ -111,13 +134,13 @@
         document.getElementById("status-box").className = "panel status " + d.status;
         document.title = d.title + " - " + RESTAURANT;
 
-        // Pickup time: if the restaurant changed it while this page is open, show the new time and say so.
-        const pickupNote = document.getElementById("pickup-note");
-        if (d.pickup_note !== pickupNote.textContent) {
-          pickupNote.textContent = d.pickup_note;
-          document.getElementById("pickup-box").hidden = !d.pickup_note;
-          document.getElementById("pickup-changed").hidden = !d.pickup_note;
-        }
+        // Pickup time: if the restaurant changed it while this page is open, show the new time,
+        // and the box asking the customer to confirm it or cancel.
+        document.getElementById("pickup-note").textContent = d.pickup_note;
+        document.getElementById("pickup-box").hidden = !d.pickup_note;
+        const confirmBox = document.getElementById("confirm-time-box");
+        if (d.confirm_time && !confirmBox) { location.reload(); return; }
+        if (confirmBox) confirmBox.hidden = !d.confirm_time;
 
         const cancelBox = document.getElementById("cancel-box");
         if (cancelBox) cancelBox.hidden = !d.can_cancel;
@@ -128,13 +151,13 @@
     }
     timer = setInterval(poll, 5000);
 
-    const cancelForm = document.getElementById("cancel-form");
-    if (cancelForm) {
-      cancelForm.addEventListener("submit", function (e) {
-        if (!confirm(TEXT.confirmCancel)) { e.preventDefault(); return; }
-        cancelForm.querySelector("button").disabled = true;
+    // Cancel asks "are you sure?" first; every button works once (no double taps).
+    document.querySelectorAll("form.once").forEach(function (form) {
+      form.addEventListener("submit", function (e) {
+        if (form.classList.contains("ask-cancel") && !confirm(TEXT.confirmCancel)) { e.preventDefault(); return; }
+        form.querySelector("button").disabled = true;
       });
-    }
+    });
   </script>
 </body>
 </html>

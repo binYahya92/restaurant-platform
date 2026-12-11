@@ -16,6 +16,7 @@ customer_patterns = [
     path("menu/<slug:subdomain>/find-order/", views.find_order, name="find_order"),
     path("menu/<slug:subdomain>/my-orders/", views.past_orders, name="past_orders"),
     path("menu/<slug:subdomain>/order/<str:token>/cancel/", views.cancel_order, name="cancel_order"),
+    path("menu/<slug:subdomain>/order/<str:token>/confirm-time/", views.confirm_pickup_time, name="confirm_pickup_time"),
 ]
 
 # Kitchen and owner pages: English only, never under /ar/.

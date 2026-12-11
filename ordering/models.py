@@ -230,6 +230,12 @@ class Order(models.Model):
     # For "as soon as possible" orders: the clock time the kitchen promised when it accepted.
     # Empty for scheduled orders (they use pickup_time) and for orders not yet accepted.
     ready_at = models.DateTimeField(null=True, blank=True)
+    # When staff changed the pickup time, the customer is asked to confirm it or cancel.
+    # time_change_asked_at: when staff changed it (set again on every change).
+    # time_change_confirmed_at: when the customer tapped Confirm. Empty = still waiting;
+    # if they never answer, the order stays and the kitchen calls them.
+    time_change_asked_at = models.DateTimeField(null=True, blank=True)
+    time_change_confirmed_at = models.DateTimeField(null=True, blank=True)
     # When kitchen staff tapped "Noted" on a customer cancel, so it leaves the top of the orders page.
     cancel_noted_at = models.DateTimeField(null=True, blank=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="pending")
@@ -257,6 +263,15 @@ class Order(models.Model):
     def cancelled_by_customer(self):
         return self.status == "cancelled" and self.rejection_reason == self.CANCELLED_BY_CUSTOMER
     
+    @property
+    def waiting_for_time_confirm(self):
+        """Staff changed the pickup time and the customer hasn't confirmed it yet."""
+        return (
+            self.status in ("pending", "confirmed")
+            and self.time_change_asked_at is not None
+            and self.time_change_confirmed_at is None
+        )
+
     @property
     def is_future(self):
         """Scheduled for more than an hour from now, so it waits under 'Future orders'."""
