@@ -4328,3 +4328,138 @@ class ConfirmNewPickupTimeTests(TestCase):
         page = self.client.get(f"/ar/menu/call-bowl/order/{self.token}/")
         self.assertContains(page, "يرجى تأكيد الموعد الجديد أو إلغاء طلبك.")
         self.assertContains(page, "تأكيد الموعد الجديد")
+
+
+class StaffAccountabilityTests(TestCase):
+    """Every staff action on an order is saved with who did it and when, and shown on the card.
+    Owners can log out all devices."""
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from .models import StaffProfile
+        from .views import make_order_token
+
+        User = get_user_model()
+        # Open 24 hours, so there are always slots whatever time the tests run.
+        self.r = Restaurant.objects.create(
+            name="Log Bowl", subdomain="log-bowl", opens_at=clock_time(0, 0), closes_at=clock_time(0, 0))
+        self.other = Restaurant.objects.create(name="Other", subdomain="other")
+        self.cook = User.objects.create_user("cook", password="pw12345!", first_name="Sam", last_name="Lee")
+        StaffProfile.objects.create(user=self.cook, restaurant=self.r)
+        self.owner = User.objects.create_user("boss", password="pw12345!")
+        StaffProfile.objects.create(user=self.owner, restaurant=self.r, role="owner")
+        self.elsewhere = User.objects.create_user("elsewhere", password="pw12345!")
+        StaffProfile.objects.create(user=self.elsewhere, restaurant=self.other)
+        self.order = Order.objects.create(restaurant=self.r, customer_name="Ada", phone_number="(313) 555-0000")
+        self.token = make_order_token(self.order)
+
+    def url(self, name, **kw):
+        return reverse(name, kwargs={"subdomain": "log-bowl", **kw})
+
+    def events(self):
+        return [(e.action, e.who, e.detail) for e in self.order.events.all()]
+
+    def as_cook(self):
+        self.client.force_login(self.cook)
+
+    # ----- who did what -----
+    def test_accept_ready_collected_are_recorded(self):
+        self.as_cook()
+        self.client.post(self.url("update_order_status", order_id=self.order.pk), {"status": "confirmed", "wait_minutes": 30})
+        self.client.post(self.url("update_order_status", order_id=self.order.pk), {"status": "ready"})
+        self.client.post(self.url("update_order_status", order_id=self.order.pk), {"status": "collected"})
+        self.assertEqual(self.events(), [
+            ("accepted", "Sam Lee", "ready in 30 min"), ("ready", "Sam Lee", ""), ("collected", "Sam Lee", ""),
+        ])
+        self.assertEqual(self.order.events.first().user, self.cook)
+
+    def test_reject_records_the_reason(self):
+        self.as_cook()
+        self.client.post(self.url("update_order_status", order_id=self.order.pk),
+                         {"status": "cancelled", "rejection_reason": "Out of rice"})
+        self.assertEqual(self.events(), [("rejected", "Sam Lee", "Out of rice")])
+
+    def test_refused_move_records_nothing(self):
+        self.as_cook()
+        self.client.post(self.url("update_order_status", order_id=self.order.pk), {"status": "collected"})
+        self.assertEqual(self.events(), [])
+
+    def test_username_when_no_full_name(self):
+        self.client.force_login(self.owner)
+        self.client.post(self.url("update_order_status", order_id=self.order.pk), {"status": "confirmed", "wait_minutes": 15})
+        self.assertEqual(self.events()[0][1], "boss")
+
+    def test_delay_and_new_pickup_time_are_recorded(self):
+        self.as_cook()
+        self.client.post(self.url("update_order_status", order_id=self.order.pk), {"status": "confirmed", "wait_minutes": 15})
+        self.client.post(self.url("delay_order", order_id=self.order.pk))
+        slot = pickup_slots.available_slots(self.r)[1][1][4]
+        self.client.post(self.url("change_pickup_time", order_id=self.order.pk), {"pickup_slot": pickup_slots.slot_value(slot)})
+        actions = [a for a, _w, _d in self.events()]
+        self.assertEqual(actions, ["accepted", "delayed", "time_changed"])
+        self.assertTrue(self.events()[1][2].startswith("now ready at "))
+        self.assertTrue(self.events()[2][2].startswith("to "))
+
+    def test_customer_cancel_and_confirm_are_recorded_as_customer(self):
+        self.as_cook()
+        slot = pickup_slots.available_slots(self.r)[1][1][4]
+        self.client.post(self.url("change_pickup_time", order_id=self.order.pk), {"pickup_slot": pickup_slots.slot_value(slot)})
+        self.client.logout()
+        self.client.post(f"/menu/log-bowl/order/{self.token}/confirm-time/")
+        self.client.post(f"/menu/log-bowl/order/{self.token}/cancel/")
+        self.assertEqual([(a, w) for a, w, _d in self.events()][1:], [
+            ("customer_confirmed_time", "Customer"), ("customer_cancelled", "Customer"),
+        ])
+        self.as_cook()
+        self.client.post(self.url("note_cancelled_order", order_id=self.order.pk))
+        self.assertEqual(self.events()[-1][:2], ("noted", "Sam Lee"))
+
+    def test_kitchen_card_and_history_show_the_log(self):
+        self.as_cook()
+        self.client.post(self.url("update_order_status", order_id=self.order.pk), {"status": "confirmed", "wait_minutes": 30})
+        card = self.client.get(self.url("orders_partial"))
+        self.assertContains(card, "Accepted by <strong>Sam Lee</strong> (ready in 30 min)", html=False)
+        self.client.post(self.url("update_order_status", order_id=self.order.pk), {"status": "cancelled", "rejection_reason": "Closed early"})
+        self.client.force_login(self.owner)
+        history = self.client.get(self.url("order_history"))
+        self.assertContains(history, "Rejected by <strong>Sam Lee</strong> (Closed early)", html=False)
+
+    # ----- log out all devices -----
+    def test_log_out_all_devices(self):
+        cook_browser = self.client_class()
+        cook_browser.post("/login/", {"username": "cook", "password": "pw12345!"})
+        self.assertEqual(cook_browser.get(self.url("restaurant_orders")).status_code, 200)
+        other_browser = self.client_class()
+        other_browser.post("/login/", {"username": "elsewhere", "password": "pw12345!"})
+
+        self.client.post("/login/", {"username": "boss", "password": "pw12345!"})
+        page = self.client.get(self.url("log_out_devices"))
+        self.assertContains(page, "Sam Lee (Kitchen staff)")
+        r = self.client.post(self.url("log_out_devices"), follow=True)
+        self.assertContains(r, "Everyone else was logged out")
+
+        # The cook is logged out on the next page load (the kitchen screen refreshes every 5 seconds).
+        r = cook_browser.get(self.url("orders_partial"))
+        self.assertEqual(r.status_code, 302)
+        self.assertIn("/login/", r["Location"])
+        self.assertEqual(cook_browser.get(self.url("restaurant_orders")).status_code, 302)
+        # Logging in again works.
+        cook_browser.post("/login/", {"username": "cook", "password": "pw12345!"})
+        self.assertEqual(cook_browser.get(self.url("restaurant_orders")).status_code, 200)
+        # The owner stays logged in here; other restaurants aren't touched.
+        self.assertEqual(self.client.get(self.url("restaurant_orders")).status_code, 200)
+        self.assertEqual(other_browser.get(reverse("restaurant_orders", kwargs={"subdomain": "other"})).status_code, 200)
+
+    def test_logins_from_before_the_feature_keep_working(self):
+        self.as_cook()  # force_login doesn't save a version number, like a login from before this change
+        self.assertEqual(self.client.get(self.url("restaurant_orders")).status_code, 200)
+
+    def test_kitchen_staff_cannot_log_everyone_out(self):
+        self.as_cook()
+        self.assertEqual(self.client.post(self.url("log_out_devices")).status_code, 403)
+        from .models import StaffProfile
+        self.assertEqual(StaffProfile.objects.get(user=self.owner).session_version, 0)
+
+    def test_owner_menu_links_to_it(self):
+        self.client.force_login(self.owner)
+        self.assertContains(self.client.get(self.url("restaurant_orders")), "Log out all devices")

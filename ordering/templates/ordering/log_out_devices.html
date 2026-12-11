@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Log out all devices - {{ restaurant.name }}</title>
+  <style>
+    :root { --accent: {{ restaurant.theme_color }}; --ink: #16211c; --muted: #4f5d56; --line: #dde4df; --bg: #f6f8f6; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-ui, sans-serif; }
+    .page { max-width: 560px; margin: 0 auto; padding: 32px 16px; }
+    h1 { margin: 0 0 16px; font-size: 26px; }
+    .panel { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin-bottom: 16px; }
+    p { margin: 0 0 12px; }
+    .muted { color: var(--muted); }
+    ul { margin: 0; padding-inline-start: 20px; }
+    li { margin: 4px 0; }
+    button { width: 100%; min-height: 52px; border: 0; border-radius: 12px; background: #b00020; color: #fff; font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; }
+    .back { display: inline-block; margin-top: 4px; color: var(--accent); font-weight: 700; }
+    button:focus-visible, .back:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+    @media (hover: hover) { button:hover { filter: brightness(1.12); } }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <a class="back" href="{% url 'restaurant_orders' subdomain=restaurant.subdomain %}">&larr; Back to orders</a>
+    <h1>Log out all devices</h1>
+    <div class="panel">
+      <p>This logs out everyone at {{ restaurant.name }} on every phone, tablet and computer, except you on this device. They need to log in again with their own password.</p>
+      <p class="muted">Use it when a phone or tablet is lost, someone leaves, or a password may be known by someone who shouldn't have it. If a password was shared, also have it changed, or the person can simply log in again.</p>
+      <form method="post">
+        {% csrf_token %}
+        <button type="submit">Log out all devices</button>
+      </form>
+    </div>
+    <div class="panel">
+      <p><strong>Accounts at {{ restaurant.name }}</strong></p>
+      <ul>
+        {% for p in staff %}
+          <li>{{ p.user.get_full_name|default:p.user.get_username }} ({{ p.get_role_display }}){% if p.user == user %} · you{% endif %}{% if not p.user.is_active %} · switched off{% endif %}</li>
+        {% empty %}
+          <li>No accounts yet.</li>
+        {% endfor %}
+      </ul>
+      <p class="muted" style="margin-top: 12px">Every person should have their own account, so the order history shows who did what. Never share one login.</p>
+    </div>
+  </div>
+</body>
+</html>
