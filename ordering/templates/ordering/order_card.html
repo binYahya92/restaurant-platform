@@ -45,6 +45,15 @@
     <div><strong>Customer didn't show up</strong></div>
   {% endif %}
 
+  {# Who did what, oldest first. #}
+  {% if order.events.all %}
+    <ul class="log">
+      {% for e in order.events.all %}
+        <li>{{ e.created_at|date:"g:i A" }} · {{ e.get_action_display }} by <strong>{{ e.who }}</strong>{% if e.detail %} ({{ e.detail }}){% endif %}</li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+
   <div class="actions">
     {% if noted_button %}
       <form method="post" action="{% url 'note_cancelled_order' subdomain=restaurant.subdomain order_id=order.id %}">

@@ -28,6 +28,7 @@ urlpatterns = [
     path("menu/<slug:subdomain>/orders/<int:order_id>/noted/", views.note_cancelled_order, name="note_cancelled_order"),
     path("menu/<slug:subdomain>/orders/<int:order_id>/pickup-time/", views.change_pickup_time, name="change_pickup_time"),
     path("menu/<slug:subdomain>/orders/ordering-status/", views.set_ordering_status, name="set_ordering_status"),
+    path("menu/<slug:subdomain>/orders/log-out-devices/", views.log_out_devices, name="log_out_devices"),
     path("staff/", views.staff_home, name="staff_home"),
     path("menu/<slug:subdomain>/orders/availability/", views.menu_availability, name="menu_availability"),
     path("menu/<slug:subdomain>/orders/availability/set/", views.set_item_availability, name="set_item_availability"),

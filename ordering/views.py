@@ -18,7 +18,8 @@ from .forms import CategoryForm, CheckoutForm, ClosedDateForm, DayHoursForm, Res
 from . import menu_import, pickup_slots
 from .client_ip import client_ip  # the visitor's real address, also behind Railway's proxy
 from .language import customer_language
-from .models import Restaurant, ClosedDate, DayHours, MenuCategory, MenuItem, StaffProfile, Order, OrderItem, MenuImport, SCHEDULE_WINDOW_MINUTES
+from .models import Restaurant, ClosedDate, DayHours, MenuCategory, MenuItem, StaffProfile, Order, OrderEvent, OrderItem, MenuImport, SCHEDULE_WINDOW_MINUTES
+from . import staff_sessions
 
 from datetime import date, datetime, time, timedelta
 from django.utils.formats import date_format
@@ -162,7 +163,7 @@ def order_status_payload(order):
 
 
 def orders_context(restaurant):
-    orders = Order.objects.filter(restaurant=restaurant).prefetch_related("items__menu_item")
+    orders = Order.objects.filter(restaurant=restaurant).prefetch_related("items__menu_item", "events")
     now = timezone.now()
     due_by = now + timedelta(minutes=SCHEDULE_WINDOW_MINUTES)
     start_of_today = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
@@ -209,6 +210,15 @@ def digits_tail(value):
     return digits[-10:]
 
 
+def record_event(order, action, user=None, detail=""):
+    """Add a line to the order's history. No user means the customer did it."""
+    if user is not None and user.is_authenticated:
+        who = user.get_full_name() or user.get_username()
+    else:
+        user, who = None, "Customer"
+    OrderEvent.objects.create(order=order, user=user, who=who, action=action, detail=detail[:200])
+
+
 def user_can_manage(user, restaurant):
     if not user.is_authenticated:
         return False
@@ -223,6 +233,11 @@ def staff_required(view):
     def wrapper(request, subdomain, *args, **kwargs):
         restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
         if not request.user.is_authenticated:
+            return redirect_to_login(request.get_full_path())
+        # An owner pressed "Log out all devices" after this login started.
+        if not staff_sessions.session_is_current(request):
+            logout(request)
+            messages.info(request, "You were logged out because the owner logged out all devices. Please log in again.")
             return redirect_to_login(request.get_full_path())
         if not user_can_manage(request.user, restaurant):
             raise PermissionDenied
@@ -624,7 +639,17 @@ def update_order_status(request, subdomain, order_id):
         changes["payment_status"] = "paid"
 
     # Only changes the order if nobody else changed it since we loaded it.
-    Order.objects.filter(pk=order.pk, status=order.status).update(**changes)
+    if Order.objects.filter(pk=order.pk, status=order.status).update(**changes):
+        detail = ""
+        if new_status == "confirmed" and "ready_at" in changes:
+            detail = f"ready in {wait_label(wait)}"
+        elif new_status == "cancelled":
+            detail = reason
+        action = {
+            "confirmed": OrderEvent.ACCEPTED, "cancelled": OrderEvent.REJECTED, "ready": OrderEvent.READY,
+            "collected": OrderEvent.COLLECTED, "no_show": OrderEvent.NO_SHOW,
+        }[new_status]
+        record_event(order, action, request.user, detail)
     return back
 
 @staff_required
@@ -646,9 +671,10 @@ def delay_order(request, subdomain, order_id):
 
     # Only changes the order if it is still accepted with the same promise we read,
     # so two quick taps (or two screens) add 10 minutes once each, never skip or overwrite.
-    Order.objects.filter(pk=order.pk, status="confirmed", ready_at=order.ready_at).update(
+    if Order.objects.filter(pk=order.pk, status="confirmed", ready_at=order.ready_at).update(
         ready_at=new_ready_at, updated_at=now,
-    )
+    ):
+        record_event(order, OrderEvent.DELAYED, request.user, f"now ready at {clock(new_ready_at)}")
     return back
 
 
@@ -659,9 +685,10 @@ def note_cancelled_order(request, subdomain, order_id):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     order = get_object_or_404(Order, pk=order_id, restaurant=restaurant)
     # .update() leaves updated_at alone, so the order keeps its place in Finished today.
-    Order.objects.filter(
+    if Order.objects.filter(
         pk=order.pk, status="cancelled", rejection_reason=Order.CANCELLED_BY_CUSTOMER, cancel_noted_at__isnull=True,
-    ).update(cancel_noted_at=timezone.now())
+    ).update(cancel_noted_at=timezone.now()):
+        record_event(order, OrderEvent.NOTED, request.user)
     return redirect("restaurant_orders", subdomain=subdomain)
 
 
@@ -707,8 +734,9 @@ def change_pickup_time(request, subdomain, order_id):
                      # The customer must now confirm the new time or cancel.
                      time_change_asked_at=now, time_change_confirmed_at=None)
             if changed:
-                messages.success(request, f"Order #{order.pk} ({order.customer_name}): pickup is now "
-                                          f"{date_format(timezone.localtime(new_time), 'D, M j')} at {clock(new_time)}.")
+                when = f"{date_format(timezone.localtime(new_time), 'D, M j')} at {clock(new_time)}"
+                record_event(order, OrderEvent.TIME_CHANGED, request.user, f"to {when}")
+                messages.success(request, f"Order #{order.pk} ({order.customer_name}): pickup is now {when}.")
             else:
                 messages.error(request, f"Order #{order.pk} changed on another screen, so the pickup time "
                                         "was not saved. Please check it and try again.")
@@ -769,6 +797,8 @@ def cancel_order(request, subdomain, token):
         rejection_reason=Order.CANCELLED_BY_CUSTOMER,
         updated_at=timezone.now(),
     )
+    if changed:
+        record_event(order, OrderEvent.CUSTOMER_CANCELLED)
     if not changed:
         order.refresh_from_db()
         if order.status != "cancelled":
@@ -787,6 +817,7 @@ def confirm_pickup_time(request, subdomain, token):
         time_change_asked_at__isnull=False, time_change_confirmed_at__isnull=True,
     ).update(time_change_confirmed_at=timezone.now())
     if changed:
+        record_event(order, OrderEvent.CUSTOMER_CONFIRMED_TIME)
         messages.success(request, _("Thank you. You confirmed the new pickup time."))
     return redirect("order_status", subdomain=subdomain, token=token)
 
@@ -929,6 +960,22 @@ def staff_logout(request):
     if not request.user.is_authenticated:
         return redirect("login")
     return render(request, "ordering/logout.html")
+
+
+@owner_required
+def log_out_devices(request, subdomain):
+    """Owner: end every staff login of this restaurant, on every phone, tablet and computer.
+
+    Use it when someone may know a password they shouldn't, or a device was lost.
+    This browser stays logged in.
+    """
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    if request.method == "POST":
+        staff_sessions.log_out_all_devices(restaurant, keep_request=request)
+        messages.success(request, "Done. Everyone else was logged out on all devices. They need to log in again.")
+        return redirect("restaurant_orders", subdomain=subdomain)
+    staff = restaurant.staff.select_related("user").order_by("role", "user__username")
+    return render(request, "ordering/log_out_devices.html", {"restaurant": restaurant, "staff": staff})
 
 
 @login_required
@@ -1482,7 +1529,7 @@ def order_history(request, subdomain):
     qs = Order.objects.filter(
         restaurant=restaurant, status__in=FINISHED_STATUSES,
         created_at__gte=first, created_at__lt=last,
-    ).prefetch_related("items__menu_item")
+    ).prefetch_related("items__menu_item", "events")
     if status in FINISHED_STATUSES:
         qs = qs.filter(status=status)
     qs = qs.order_by("created_at" if sort == "old" else "-created_at")

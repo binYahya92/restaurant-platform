@@ -314,8 +314,57 @@ class StaffProfile(models.Model):
     ROLE_CHOICES = [(KITCHEN, "Kitchen staff"), (OWNER, "Owner")]
     role = models.CharField(max_length=10, choices=ROLE_CHOICES, default=KITCHEN, help_text='Owner: edits the menu and settings. Kitchen staff: orders and sold out only. Leave "Staff status" unticked for both; it opens this admin.')
 
+    # "Log out all devices": raising this number ends every login of this person.
+    # Each login remembers the number it started with (see ordering/staff_sessions.py).
+    session_version = models.PositiveIntegerField(default=0, editable=False)
+
     def __str__(self):
         return f"{self.user} at {self.restaurant} ({self.get_role_display()})"
+
+
+class OrderEvent(models.Model):
+    """One line of an order's history: who did what, and when.
+
+    Saved for every staff action on an order (accept, reject, ready, collected,
+    no-show, +10 min, new pickup time, noted) and for the customer's own cancel
+    and time confirmation. `who` keeps the name as it was, so the line stays
+    readable even if the account is later deleted.
+    """
+    ACCEPTED = "accepted"
+    REJECTED = "rejected"
+    READY = "ready"
+    COLLECTED = "collected"
+    NO_SHOW = "no_show"
+    DELAYED = "delayed"
+    TIME_CHANGED = "time_changed"
+    NOTED = "noted"
+    CUSTOMER_CANCELLED = "customer_cancelled"
+    CUSTOMER_CONFIRMED_TIME = "customer_confirmed_time"
+    ACTION_CHOICES = [
+        (ACCEPTED, "Accepted"),
+        (REJECTED, "Rejected"),
+        (READY, "Marked ready"),
+        (COLLECTED, "Collected"),
+        (NO_SHOW, "Marked no-show"),
+        (DELAYED, "Added 10 min"),
+        (TIME_CHANGED, "Changed pickup time"),
+        (NOTED, "Noted the cancel"),
+        (CUSTOMER_CANCELLED, "Cancelled"),
+        (CUSTOMER_CONFIRMED_TIME, "Confirmed the new time"),
+    ]
+
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="events")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    who = models.CharField(max_length=150)
+    action = models.CharField(max_length=30, choices=ACTION_CHOICES)
+    detail = models.CharField(max_length=200, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+    def __str__(self):
+        return f"Order #{self.order_id}: {self.get_action_display()} by {self.who}"
 
 class MenuImport(models.Model):
     STATUS_CHOICES = [("draft", "Draft"), ("applied", "Applied")]
