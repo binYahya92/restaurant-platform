@@ -27,6 +27,8 @@
     .seg button.active[data-value=open] { background: #1a8f3c; color: #fff; }
     .seg button.active[data-value=paused] { background: #e08a00; color: #fff; }
     .seg button.active[data-value=closed] { background: #b00020; color: #fff; }
+    .switch-note { color: var(--muted); font-size: 0.9rem; }
+    .switch-note:empty { display: none; }
     .nav { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .navlink, details.manage > summary { min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 10px; border: 2px solid #cfd8d3; color: #222; background: #fff; text-decoration: none; font-weight: 700; cursor: pointer; }
     .navlink:hover, details.manage > summary:hover { background: #f2f5f3; }
@@ -95,13 +97,14 @@
   </header>
 
   <div class="toolbar">
-    <div class="seg" id="ordering-status" data-current="{{ restaurant.ordering_status }}">
+    <div class="seg" id="ordering-status" data-current="{{ switch_status }}">
       <span class="label">Taking orders:</span>
       <span class="group">
         <button type="button" data-value="open">Open</button>
         <button type="button" data-value="paused">Paused</button>
         <button type="button" data-value="closed">Closed</button>
       </span>
+      <span class="switch-note" id="switch-note">{{ switch_note }}</span>
     </div>
     <nav class="nav" aria-label="Pages">
       <a class="navlink" href="{% url 'order_history' subdomain=restaurant.subdomain %}">Order history</a>
@@ -189,8 +192,10 @@
     renderSound();
 
     /* ---------- open / paused / closed ---------- */
-    function markStatus(value) {
+    const switchNote = document.getElementById("switch-note");
+    function markStatus(value, note) {
       statusBox.dataset.current = value;
+      if (note !== undefined) switchNote.textContent = note;
       statusBox.querySelectorAll("button").forEach(b => b.classList.toggle("active", b.dataset.value === value));
     }
     markStatus(statusBox.dataset.current);
@@ -203,7 +208,7 @@
       fd.append("csrfmiddlewaretoken", document.querySelector("#csrf-form [name=csrfmiddlewaretoken]").value);
       try {
         const r = await fetch(STATUS_URL, { method: "POST", body: fd });
-        if (r.ok) markStatus((await r.json()).ordering_status);
+        if (r.ok) { const d = await r.json(); markStatus(d.ordering_status, d.note); }
       } catch (err) { /* try again */ }
     });
 
@@ -234,6 +239,8 @@
         if (r.redirected) { location.reload(); return; }
         if (!r.ok) return;
         box.innerHTML = await r.text();
+        const data = document.getElementById("orders-data");
+        if (data && data.dataset.switch) markStatus(data.dataset.switch, data.dataset.switchNote);
         const now = pendingIds();
         if ([...now].some(id => !seen.has(id))) beep();
         seen = now;

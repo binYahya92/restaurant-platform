@@ -60,6 +60,10 @@ class Restaurant(models.Model):
         ("closed", "Closed"),
     ]
     ordering_status = models.CharField(max_length=10, choices=ORDERING_CHOICES, default="open")
+    # When staff press Closed: the moment ordering opens again by itself (the start of the
+    # next opening day), so an owner who forgets to press Open doesn't lose tomorrow's orders.
+    # Empty for Open and Paused. Paused stays until someone presses Open.
+    closed_until = models.DateTimeField(null=True, blank=True, editable=False)
 
     # The language a customer sees on their first visit. They can switch with the
     # English / العربية button, and their choice is remembered in a cookie.

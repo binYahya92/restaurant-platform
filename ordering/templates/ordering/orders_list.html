@@ -1,4 +1,5 @@
 <div id="orders-data"
+     data-switch="{{ switch_status }}" data-switch-note="{{ switch_note }}"
      data-pending-ids="{% for o in pending %}{{ o.id }}{% if not forloop.last %},{% endif %}{% endfor %}"
      data-future-ids="{% for o in future %}{% if o.status == 'pending' %}{{ o.id }},{% endif %}{% endfor %}">
   {% if not pending and not confirmed and not ready and not just_cancelled %}

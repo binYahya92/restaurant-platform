@@ -1618,7 +1618,7 @@ class ScheduledOnlyCheckoutTests(TestCase):
     def test_closed_switch_during_hours_allows_scheduled_only(self):
         self.r.ordering_status = "closed"
         self.r.save()
-        self.assertContains(self.client.get(f"/menu/{self.r.subdomain}/"), "We&#x27;re closed right now")
+        self.assertContains(self.client.get(f"/menu/{self.r.subdomain}/"), "We&#x27;re closed for the rest of today")
         self.place(pickup_mode="asap")
         self.assertEqual(Order.objects.count(), 0)
         self.place(pickup_mode="schedule", pickup_slot=self.tomorrow_noon())
@@ -2057,7 +2057,7 @@ class LanguageTests(TestCase):
         self.ar.save()
         response = self.client.get("/ar/menu/yemen/")
         self.assertContains(response, "مغلق")
-        self.assertContains(response, "لا يزال بإمكانك تحديد موعد استلام لاحق")
+        self.assertContains(response, "المطعم مغلق لبقية اليوم")
 
     def test_arabic_page_does_not_leak_into_the_next_request(self):
         from django.utils import translation
@@ -4068,3 +4068,151 @@ class USPhoneNumberTests(TestCase):
         self.assertEqual(order.phone_link, "+13135550123")
         old = Order(phone_number="555-0100")  # a short number saved before this change
         self.assertEqual(old.phone_link, "555-0100")
+
+
+class PausedAndClosedTests(TestCase):
+    """Paused: no ASAP and no times for the rest of the current opening day, until staff press Open.
+    Closed: the same, but it ends by itself when the next opening day starts.
+    Hours 11:00 AM to 9:00 PM; the clock is fixed on Wed Jan 13, 2027."""
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from .models import StaffProfile
+
+        self.r = Restaurant.objects.create(
+            name="Hours", subdomain="hours", opens_at=clock_time(11, 0), closes_at=clock_time(21, 0)
+        )
+        cat = MenuCategory.objects.create(restaurant=self.r, name="Mains")
+        self.item = MenuItem.objects.create(category=cat, name="Rice Bowl", price=Decimal("10.00"))
+        self.kitchen = get_user_model().objects.create_user("kitchen_hours", password="pw12345!")
+        StaffProfile.objects.create(user=self.kitchen, restaurant=self.r)
+        self.at(2027, 1, 13, 13, 0)
+        self.addCleanup(lambda: self.patcher.stop())
+
+    def at(self, y, mo, d, h, mi):
+        if hasattr(self, "patcher"):
+            self.patcher.stop()
+        self.now = detroit(y, mo, d, h, mi)
+        self.patcher = mock.patch("django.utils.timezone.now", return_value=self.now)
+        self.patcher.start()
+
+    def press(self, status):
+        self.client.force_login(self.kitchen)
+        r = self.client.post(reverse("set_ordering_status", kwargs={"subdomain": "hours"}), {"ordering_status": status})
+        self.client.logout()
+        self.r.refresh_from_db()
+        return r.json()
+
+    def first_slot(self):
+        return pickup_slots.available_slots(self.r, self.now)[0][1][0]
+
+    def place(self, slot):
+        self.client.post("/menu/hours/add/", {"item_id": self.item.pk, "quantity": 1})
+        return self.client.post("/menu/hours/checkout/", {
+            "customer_name": "Sam", "phone_number": "313-555-0100",
+            "pickup_mode": "schedule", "pickup_slot": slot,
+        })
+
+    # ----- Paused -----
+    def test_paused_hides_the_rest_of_today_but_not_tomorrow(self):
+        self.assertEqual(self.first_slot(), detroit(2027, 1, 13, 13, 30))  # open: today is fine
+        self.press("paused")
+        self.assertEqual(self.first_slot(), detroit(2027, 1, 14, 11, 30))
+        self.assertFalse(pickup_slots.asap_available(self.r, self.now))
+
+    def test_paused_refuses_a_time_later_today_on_the_server(self):
+        self.press("paused")
+        r = self.place("2027-01-13T18:00")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(Order.objects.count(), 0)
+        self.place("2027-01-14T12:00")
+        self.assertEqual(Order.objects.count(), 1)
+
+    def test_paused_stays_until_open_is_pressed(self):
+        self.press("paused")
+        self.at(2027, 1, 14, 13, 0)  # next day, nobody pressed Open
+        self.assertEqual(pickup_slots.ordering_mode(self.r, self.now), pickup_slots.PAUSED)
+        self.assertEqual(self.first_slot(), detroit(2027, 1, 15, 11, 30))
+        self.press("open")
+        self.assertEqual(pickup_slots.ordering_mode(self.r, self.now), pickup_slots.OPEN)
+        self.assertEqual(self.first_slot(), detroit(2027, 1, 14, 13, 30))
+
+    def test_paused_notice(self):
+        self.press("paused")
+        r = self.client.get("/menu/hours/")
+        self.assertContains(r, "Online orders are paused right now. You can still schedule a pickup for another day.")
+
+    # ----- Closed -----
+    def test_closed_ends_at_the_next_opening(self):
+        data = self.press("closed")
+        self.assertEqual(self.r.closed_until, detroit(2027, 1, 14, 11, 0))
+        self.assertEqual(data["ordering_status"], "closed")
+        self.assertEqual(data["note"], "Closed for today. Opens again by itself Thu at 11:00 AM.")
+        self.assertEqual(self.first_slot(), detroit(2027, 1, 14, 11, 30))
+        self.at(2027, 1, 13, 20, 0)
+        self.assertEqual(pickup_slots.ordering_mode(self.r, self.now), pickup_slots.CLOSED)
+        self.at(2027, 1, 14, 11, 0)
+        self.assertEqual(pickup_slots.switch_status(self.r, self.now), "open")
+        self.assertEqual(pickup_slots.ordering_mode(self.r, self.now), pickup_slots.OPEN)
+
+    def test_closed_before_opening_closes_the_whole_day(self):
+        self.at(2027, 1, 13, 8, 0)
+        self.press("closed")
+        self.assertEqual(self.r.closed_until, detroit(2027, 1, 14, 11, 0))
+        self.assertEqual(self.first_slot(), detroit(2027, 1, 14, 11, 30))
+
+    def test_closed_skips_closed_days(self):
+        from .models import ClosedDate, DayHours
+        ClosedDate.objects.create(restaurant=self.r, date=dt(2027, 1, 14).date())
+        DayHours.objects.create(restaurant=self.r, weekday=4, opens_at=clock_time(12, 0), closes_at=clock_time(20, 0))
+        self.press("closed")
+        self.assertEqual(self.r.closed_until, detroit(2027, 1, 15, 12, 0))  # Fri, its own hours
+
+    def test_closed_late_at_night_reopens_the_same_evening(self):
+        self.r.opens_at, self.r.closes_at = clock_time(17, 0), clock_time(2, 0)
+        self.r.save()
+        self.at(2027, 1, 13, 1, 0)  # still Tuesday night's opening day
+        self.press("closed")
+        self.assertEqual(self.r.closed_until, detroit(2027, 1, 13, 17, 0))
+
+    def test_closed_refuses_today_and_shows_notice(self):
+        self.press("closed")
+        self.assertContains(self.client.get("/menu/hours/"), "We&#x27;re closed for the rest of today")
+        self.place("2027-01-13T18:00")
+        self.assertEqual(Order.objects.count(), 0)
+
+    def test_pressing_open_or_paused_clears_the_end_time(self):
+        self.press("closed")
+        self.press("paused")
+        self.assertIsNone(self.r.closed_until)
+        self.press("closed")
+        self.press("open")
+        self.assertIsNone(self.r.closed_until)
+
+    def test_closed_from_before_this_change_stays_closed(self):
+        Restaurant.objects.filter(pk=self.r.pk).update(ordering_status="closed", closed_until=None)
+        self.r.refresh_from_db()
+        self.at(2027, 1, 20, 13, 0)
+        self.assertEqual(pickup_slots.ordering_mode(self.r, self.now), pickup_slots.CLOSED)
+        self.assertEqual(self.first_slot(), detroit(2027, 1, 21, 11, 30))
+
+    # ----- kitchen screen -----
+    def test_kitchen_switch_shows_open_once_closed_has_ended(self):
+        self.press("closed")
+        self.client.force_login(self.kitchen)
+        page = self.client.get(reverse("restaurant_orders", kwargs={"subdomain": "hours"}))
+        self.assertContains(page, 'data-current="closed"')
+        self.assertContains(page, "Opens again by itself Thu at 11:00 AM")
+        self.at(2027, 1, 14, 11, 5)
+        partial = self.client.get(reverse("orders_partial", kwargs={"subdomain": "hours"}))
+        self.assertContains(partial, 'data-switch="open"')
+
+    def test_staff_can_still_move_an_order_to_later_today_while_paused(self):
+        order = Order.objects.create(restaurant=self.r, customer_name="Sam", phone_number="3135550000")
+        self.press("paused")
+        self.client.force_login(self.kitchen)
+        url = reverse("change_pickup_time", kwargs={"subdomain": "hours", "order_id": order.pk})
+        self.assertContains(self.client.get(url), 'value="2027-01-13T18:00"')
+        self.client.post(url, {"pickup_slot": "2027-01-13T18:00"})
+        order.refresh_from_db()
+        self.assertEqual(order.pickup_time, detroit(2027, 1, 13, 18, 0))
