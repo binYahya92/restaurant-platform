@@ -3949,3 +3949,46 @@ class PhotoPixelLimitTests(TestCase):
         from .views import photo_has_too_many_pixels
         self.assertFalse(photo_has_too_many_pixels(huge_png_upload(size=(10000, 5000))))
         self.assertTrue(photo_has_too_many_pixels(huge_png_upload(size=(10000, 5001))))
+
+
+class HostingSettingsTests(TestCase):
+    """Pieces added for the hosted site on Railway (client address, upload limit, photos)."""
+
+    def test_client_ip_uses_remote_addr_by_default(self):
+        from django.test import RequestFactory
+        from .client_ip import client_ip
+        request = RequestFactory().get("/", REMOTE_ADDR="10.0.0.5", HTTP_X_REAL_IP="1.2.3.4")
+        with self.settings(CLIENT_IP_HEADER=""):
+            self.assertEqual(client_ip(request), "10.0.0.5")
+
+    def test_client_ip_reads_the_proxy_header_when_set(self):
+        from django.test import RequestFactory
+        from .client_ip import client_ip
+        request = RequestFactory().get("/", REMOTE_ADDR="100.64.0.2", HTTP_X_REAL_IP="1.2.3.4")
+        with self.settings(CLIENT_IP_HEADER="HTTP_X_REAL_IP"):
+            self.assertEqual(client_ip(request), "1.2.3.4")
+
+    def test_client_ip_falls_back_when_header_missing(self):
+        from django.test import RequestFactory
+        from .client_ip import client_ip
+        request = RequestFactory().get("/", REMOTE_ADDR="100.64.0.2")
+        with self.settings(CLIENT_IP_HEADER="HTTP_X_REAL_IP"):
+            self.assertEqual(client_ip(request), "100.64.0.2")
+
+    def test_login_limit_counts_the_real_visitor_behind_the_proxy(self):
+        from .login_limits import client_address
+        from django.test import RequestFactory
+        request = RequestFactory().post("/login/", REMOTE_ADDR="100.64.0.2", HTTP_X_REAL_IP="5.6.7.8")
+        with self.settings(CLIENT_IP_HEADER="HTTP_X_REAL_IP"):
+            self.assertEqual(client_address(request), "5.6.7.8")
+
+    def test_huge_request_is_refused(self):
+        with self.settings(MAX_REQUEST_BYTES=1000):
+            response = self.client.post("/login/", data="x" * 2000, content_type="text/plain")
+        self.assertEqual(response.status_code, 413)
+        self.assertIn("too large", response.content.decode())
+
+    def test_normal_request_is_not_refused(self):
+        with self.settings(MAX_REQUEST_BYTES=1000):
+            response = self.client.get("/login/")
+        self.assertEqual(response.status_code, 200)

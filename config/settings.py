@@ -10,22 +10,57 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import os
 from pathlib import Path
+
+import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
+def env_bool(name, default):
+    """Read a yes/no setting from an environment variable ("true"/"false", "1"/"0")."""
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    return value.strip().lower() in ("1", "true", "yes", "on")
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-6hdn=c(l4qa9ny(a9^(&j5*b*2e-t4_7o+l1*g0csxw)=9)n-_'
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+def env_list(name):
+    """Read a comma-separated list from an environment variable."""
+    return [item.strip() for item in os.environ.get(name, "").split(",") if item.strip()]
 
-ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
+
+# Railway sets RAILWAY_ENVIRONMENT_NAME on every service it runs. On your laptop it is
+# missing, so everything below keeps working exactly as before (SQLite, DEBUG on).
+ON_RAILWAY = bool(os.environ.get("RAILWAY_ENVIRONMENT_NAME"))
+
+
+# DEBUG shows detailed error pages with your code and settings. Never on the hosted site.
+# Laptop: on. Railway: off, unless you set DJANGO_DEBUG=true there (don't).
+DEBUG = env_bool("DJANGO_DEBUG", default=not ON_RAILWAY)
+
+# The secret key signs logins and order links. The hosted site must use its own secret key,
+# set as the DJANGO_SECRET_KEY variable on Railway. The key below is public (it's in git),
+# so it is only allowed on your laptop.
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
+if not SECRET_KEY:
+    if not DEBUG:
+        raise ImproperlyConfigured("Set the DJANGO_SECRET_KEY environment variable.")
+    SECRET_KEY = 'django-insecure-6hdn=c(l4qa9ny(a9^(&j5*b*2e-t4_7o+l1*g0csxw)=9)n-_'
+
+# The web addresses this site answers to. Railway's free address (RAILWAY_PUBLIC_DOMAIN,
+# set by Railway) is added automatically; add a custom domain later with DJANGO_ALLOWED_HOSTS,
+# for example "order.example.com,www.example.com".
+ALLOWED_HOSTS = ["127.0.0.1", "localhost"] + env_list("DJANGO_ALLOWED_HOSTS")
+if os.environ.get("RAILWAY_PUBLIC_DOMAIN"):
+    ALLOWED_HOSTS.append(os.environ["RAILWAY_PUBLIC_DOMAIN"])
+
+# Forms posted from these https:// addresses are accepted (Django's CSRF check).
+CSRF_TRUSTED_ORIGINS = [f"https://{host}" for host in ALLOWED_HOSTS
+                        if host not in ("127.0.0.1", "localhost")]
 
 
 # Application definition
@@ -42,6 +77,10 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    # Refuses huge uploads before they are read (see ordering/upload_limit.py).
+    'ordering.upload_limit.MaxRequestSizeMiddleware',
+    # Serves CSS/JavaScript (for example the admin's) on the hosted site.
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     # Picks English or Arabic from the address (/ar/...). See ordering/language.py.
     'ordering.language.UrlLanguageMiddleware',
@@ -76,12 +115,33 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+# Laptop: the SQLite file db.sqlite3. Railway: PostgreSQL, whose address Railway puts in
+# the DATABASE_URL variable (we link it to the Postgres service in the Railway dashboard).
+if os.environ.get("DATABASE_URL"):
+    DATABASES = {
+        'default': dj_database_url.parse(
+            os.environ["DATABASE_URL"], conn_max_age=600, conn_health_checks=True),
     }
-}
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'db.sqlite3',
+        }
+    }
+
+
+# Cache: where the order and login limits keep their counts.
+# Laptop: in memory (fine for one runserver). Railway: a database table, so every web server
+# process sees the same counts and they survive a restart. The table is made by
+# "python manage.py createcachetable" (start.sh runs it).
+if ON_RAILWAY or os.environ.get("DATABASE_URL"):
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.db.DatabaseCache',
+            'LOCATION': 'django_cache',
+        }
+    }
 
 
 # Password validation
@@ -133,6 +193,17 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = 'static/'
+# "python manage.py collectstatic" copies all CSS/JavaScript here; WhiteNoise serves it.
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    # On the hosted site, file names get a fingerprint so browsers can cache them safely.
+    'staticfiles': {
+        'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage' if DEBUG
+        else 'whitenoise.storage.CompressedManifestStaticFilesStorage',
+    },
+}
 
 
 # Email
@@ -147,5 +218,44 @@ MAILERS = {
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "staff_home"
 
+# Uploaded photos (dishes, logos, covers).
+# Laptop: the media folder. Railway: the attached disk ("volume"); Railway tells us where
+# it is mounted in RAILWAY_VOLUME_MOUNT_PATH. Without a volume, photos vanish on every deploy.
 MEDIA_URL = "/media/"
-MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_ROOT = Path(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH") or BASE_DIR / "media")
+
+# Let Django itself send uploaded photos to browsers. Django's own docs call this
+# inefficient, but it is fine for a test and a pilot. With more traffic, move photos to
+# Cloudflare R2 or similar and turn this off.
+SERVE_MEDIA = env_bool("DJANGO_SERVE_MEDIA", default=True)
+
+# Biggest request we accept, in bytes (see ordering/upload_limit.py): 25 MB.
+MAX_REQUEST_BYTES = 25 * 1024 * 1024
+
+# Which request header holds the visitor's real address (see ordering/client_ip.py).
+# Railway's proxy sets X-Real-IP; Django spells request headers as HTTP_X_REAL_IP.
+# Empty means "use the direct connection's address" (right for your laptop).
+CLIENT_IP_HEADER = os.environ.get("DJANGO_CLIENT_IP_HEADER", "HTTP_X_REAL_IP" if ON_RAILWAY else "")
+
+
+# HTTPS settings for the hosted site.
+if not DEBUG:
+    # Railway's proxy handles HTTPS and tells Django the visitor used it with this header.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = env_bool("DJANGO_SSL_REDIRECT", default=True)
+    # Cookies (logins, carts) are only sent over HTTPS.
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    LANGUAGE_COOKIE_SECURE = True
+    # Tell browsers to always use HTTPS for this site. Starts at 1 hour; raise it to a year
+    # (31536000) once the custom domain works well.
+    SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_HSTS_SECONDS", "3600"))
+
+
+# Errors on the hosted site are written to the Railway logs (Deployments > View logs).
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'handlers': {'console': {'class': 'logging.StreamHandler'}},
+    'root': {'handlers': ['console'], 'level': 'WARNING'},
+}
