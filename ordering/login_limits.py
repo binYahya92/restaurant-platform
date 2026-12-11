@@ -13,13 +13,15 @@ We deliberately never block a username for everyone: then a prankster could type
 your cook's username wrong 5 times and lock them out in the middle of dinner.
 
 Counts are kept in Django's cache. On your laptop that is the built-in memory cache,
-which forgets everything when the server restarts. The hosting step must switch to a
-shared cache (database or Redis) and read the visitor's real address behind the proxy.
+which forgets everything when the server restarts. On Railway it is a database table,
+shared by all web server processes and kept across restarts (see config/settings.py).
 """
 from django import forms
 from django.contrib.admin.forms import AdminAuthenticationForm
 from django.contrib.auth.forms import AuthenticationForm
 from django.core.cache import cache
+
+from .client_ip import client_ip
 
 MAX_FAILURES_PER_USERNAME = 5
 MAX_FAILURES_PER_ADDRESS = 20
@@ -29,7 +31,8 @@ TOO_MANY_MESSAGE = "Too many wrong passwords. Please wait 15 minutes and try aga
 
 
 def client_address(request):
-    return request.META.get("REMOTE_ADDR", "") if request is not None else ""
+    # The visitor's real address, also behind Railway's proxy (see ordering/client_ip.py).
+    return client_ip(request)
 
 
 def _username_key(username, address):

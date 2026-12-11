@@ -19,7 +19,8 @@ from django.conf.urls.static import static
 from django.contrib import admin
 from django.contrib.auth import views as auth_views
 from django.conf.urls.i18n import i18n_patterns
-from django.urls import path, include
+from django.urls import path, include, re_path
+from django.views.static import serve
 
 from ordering.login_limits import AdminLoginForm, StaffLoginForm
 from ordering.urls import customer_patterns
@@ -45,8 +46,14 @@ urlpatterns += i18n_patterns(
     prefix_default_language=False,
 )
 
+# Uploaded photos. static() only works while DEBUG is on, so on the hosted site we add the
+# same view by hand (see SERVE_MEDIA in config/settings.py).
 if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)    
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+elif settings.SERVE_MEDIA:
+    urlpatterns += [
+        re_path(r"^media/(?P<path>.*)$", serve, {"document_root": settings.MEDIA_ROOT}),
+    ]
 # Friendly "not found", "not allowed" and "something went wrong" pages (only when DEBUG = False).
 handler404 = "ordering.errors.page_not_found"
 handler403 = "ordering.errors.permission_denied"

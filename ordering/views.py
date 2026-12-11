@@ -16,6 +16,7 @@ from django.views.decorators.http import require_http_methods
 
 from .forms import CategoryForm, CheckoutForm, ClosedDateForm, DayHoursForm, RestaurantSettingsForm, DishForm, FindOrderForm
 from . import menu_import, pickup_slots
+from .client_ip import client_ip  # the visitor's real address, also behind Railway's proxy
 from .language import customer_language
 from .models import Restaurant, ClosedDate, DayHours, MenuCategory, MenuItem, StaffProfile, Order, OrderItem, MenuImport, SCHEDULE_WINDOW_MINUTES
 
@@ -200,9 +201,6 @@ def digits_tail(value):
     return digits[-10:]
 
 
-def client_ip(request):
-    return request.META.get("REMOTE_ADDR", "")
-
 def user_can_manage(user, restaurant):
     if not user.is_authenticated:
         return False
@@ -315,7 +313,6 @@ def order_limit_error(request, restaurant):
         return _("You already have %(count)s orders waiting for the restaurant to accept them. "
                  "Please wait until one is accepted, or call the restaurant.") % {"count": waiting}
     # The browser limit can be dodged by clearing cookies, so also count by internet address.
-    # Note for hosting: behind a proxy, client_ip must return the visitor's real address.
     if cache.get(_address_order_key(request, restaurant), 0) >= MAX_ORDERS_PER_ADDRESS:
         return _("Too many orders from this connection in a short time. "
                  "Please try again later, or call the restaurant.")
