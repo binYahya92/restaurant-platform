@@ -86,6 +86,7 @@
     <div class="panel">
       <form method="post">
         {% csrf_token %}
+        {% if limit_error %}<p class="notice" role="alert">{{ limit_error }}</p>{% endif %}
 
         <div class="field">
           {{ form.customer_name.label_tag }}

@@ -1952,11 +1952,13 @@ class PastOrdersTests(TestCase):
     def test_checkout_remembers_more_than_ten_orders(self):
         for n in range(12):
             self.client.post("/menu/green-bowl/add/", {"item_id": self.item.pk, "quantity": 1})
+            # A new address each time and each order collected straight away, so the
+            # fake-order limits (3 waiting per browser, 10 per address) don't kick in.
             self.client.post("/menu/green-bowl/checkout/", {
                 "customer_name": "Ada", "phone_number": "555-0100", "pickup_mode": "asap",
-            })
+            }, REMOTE_ADDR=f"10.0.1.{n}")
+            Order.objects.update(status="collected")
         self.assertEqual(Order.objects.filter(restaurant=self.restaurant).count(), 12)
-        Order.objects.update(status="collected")
         self.assertEqual(len(self.past().context["rows"]), 12)
 
 
@@ -3814,3 +3816,77 @@ class LoginLimitTests(TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertContains(r, "Too many wrong passwords")
         self.assertEqual(self.login("boss", "boss-pw-123", url=url, address="10.0.0.2").status_code, 302)
+
+
+class FakeOrderLimitTests(TestCase):
+    """At most 3 orders waiting per browser, and 10 orders per address in 30 minutes, per restaurant."""
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.addCleanup(cache.clear)
+        # Open 24 hours, so "as soon as possible" works whatever time the tests run.
+        self.restaurant = Restaurant.objects.create(
+            name="Green Bowl", subdomain="green-bowl", opens_at=time(0, 0), closes_at=time(0, 0), arabic_enabled=True
+        )
+        self.other = Restaurant.objects.create(
+            name="Other", subdomain="other", opens_at=time(0, 0), closes_at=time(0, 0)
+        )
+        cat = MenuCategory.objects.create(restaurant=self.restaurant, name="Mains", sort_order=1)
+        self.item = MenuItem.objects.create(category=cat, name="Soup", price=Decimal("4.00"))
+        other_cat = MenuCategory.objects.create(restaurant=self.other, name="Mains", sort_order=1)
+        self.other_item = MenuItem.objects.create(category=other_cat, name="Stew", price=Decimal("6.00"))
+
+    def order(self, client=None, address="10.0.0.1", sub="green-bowl", item=None, prefix=""):
+        client = client or self.client
+        client.post(f"{prefix}/menu/{sub}/add/", {"item_id": (item or self.item).pk, "quantity": 1})
+        return client.post(f"{prefix}/menu/{sub}/checkout/", {
+            "customer_name": "Ada", "phone_number": "555-0100", "pickup_mode": "asap",
+        }, REMOTE_ADDR=address)
+
+    def test_three_waiting_orders_then_refused(self):
+        for _ in range(3):
+            self.assertEqual(self.order().status_code, 302)
+        r = self.order()
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "You already have 3 orders waiting")
+        self.assertEqual(Order.objects.count(), 3)
+
+    def test_can_order_again_once_one_is_accepted(self):
+        for _ in range(3):
+            self.order()
+        Order.objects.filter(pk=Order.objects.first().pk).update(status="confirmed")
+        self.assertEqual(self.order().status_code, 302)
+        self.assertEqual(Order.objects.count(), 4)
+
+    def test_waiting_orders_at_another_restaurant_dont_count(self):
+        for _ in range(3):
+            self.order()
+        self.assertEqual(self.order(sub="other", item=self.other_item).status_code, 302)
+
+    def test_ten_orders_per_address_in_30_minutes(self):
+        from django.test import Client
+        # Each a new browser (as if cookies were cleared), all from one address.
+        for _ in range(10):
+            self.assertEqual(self.order(client=Client()).status_code, 302)
+        r = self.order(client=Client())
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "Too many orders from this connection")
+        self.assertEqual(Order.objects.count(), 10)
+        # Another address is fine, and so is the same address at another restaurant.
+        self.assertEqual(self.order(client=Client(), address="10.0.0.2").status_code, 302)
+        self.assertEqual(self.order(client=Client(), sub="other", item=self.other_item).status_code, 302)
+
+    def test_refused_order_keeps_the_cart(self):
+        for _ in range(3):
+            self.order()
+        self.order()
+        r = self.client.get("/menu/green-bowl/cart/")
+        self.assertContains(r, "Soup")
+
+    def test_message_in_arabic(self):
+        for _ in range(3):
+            self.order(prefix="/ar")
+        r = self.order(prefix="/ar")
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "بانتظار موافقة المطعم")
