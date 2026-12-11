@@ -21,12 +21,17 @@ from django.contrib.auth import views as auth_views
 from django.conf.urls.i18n import i18n_patterns
 from django.urls import path, include
 
+from ordering.login_limits import AdminLoginForm, StaffLoginForm
 from ordering.urls import customer_patterns
 from ordering.views import staff_logout
 
+admin.site.login_form = AdminLoginForm
+
 urlpatterns = [
     path("admin/", admin.site.urls),
-    path("login/", auth_views.LoginView.as_view(template_name="ordering/login.html"), name="login"),
+    # Both login pages slow down password guessing (see ordering/login_limits.py).
+    path("login/", auth_views.LoginView.as_view(template_name="ordering/login.html",
+                                                authentication_form=StaffLoginForm), name="login"),
     path("logout/", staff_logout, name="logout"),
     # Django's built-in language switch: the English / العربية button posts here.
     path("i18n/", include("django.conf.urls.i18n")),
