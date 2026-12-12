@@ -4698,3 +4698,95 @@ class OwnerStaffPageTests(TestCase):
         self.assertFalse(cook_browser.login(username="cook", password="pw12345!"))
         self.client.post(url, {"active": "1"})
         self.assertTrue(cook_browser.login(username="cook", password="pw12345!"))
+
+
+import json
+
+from django.contrib.staticfiles import finders
+
+
+class KitchenAppInstallTests(TestCase):
+    """The kitchen screen can be installed like an app: a manifest per restaurant,
+    icons, a small service worker, and the tags on the kitchen page that point to them."""
+
+    def setUp(self):
+        self.a = Restaurant.objects.create(name="Green Bowl", subdomain="green-bowl", theme_color="#123456")
+        User = get_user_model()
+        self.kitchen = User.objects.create_user("kitchen_gb", password="pw12345!")
+        StaffProfile.objects.create(user=self.kitchen, restaurant=self.a)
+
+    def manifest(self, subdomain="green-bowl"):
+        return self.client.get(reverse("kitchen_manifest", kwargs={"subdomain": subdomain}))
+
+    def test_manifest_describes_this_restaurants_kitchen_app(self):
+        r = self.manifest()
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r["Content-Type"], "application/manifest+json")
+        data = json.loads(r.content)
+        orders = reverse("restaurant_orders", kwargs={"subdomain": "green-bowl"})
+        self.assertEqual(data["name"], "Green Bowl Kitchen")
+        self.assertEqual(data["short_name"], "Green Bowl")
+        self.assertEqual(data["start_url"], orders)
+        self.assertEqual(data["id"], orders)
+        self.assertEqual(data["scope"], "/")
+        self.assertEqual(data["display"], "standalone")
+        self.assertEqual(data["theme_color"], "#123456")
+
+    def test_manifest_needs_no_login(self):
+        # Browsers fetch the manifest without the login cookie.
+        self.assertEqual(self.manifest().status_code, 200)
+
+    def test_unknown_restaurant_has_no_manifest(self):
+        self.assertEqual(self.manifest("nope").status_code, 404)
+
+    def test_long_names_are_shortened_for_the_home_screen(self):
+        self.a.name = "The Very Long Restaurant Name"
+        self.a.save()
+        data = json.loads(self.manifest().content)
+        self.assertEqual(data["short_name"], "The Very Lon")
+        self.assertEqual(data["name"], "The Very Long Restaurant Name Kitchen")
+
+    @override_settings(APP_BRAND_NAME="Bashir Test")
+    def test_brand_name_comes_from_settings(self):
+        data = json.loads(self.manifest().content)
+        self.assertIn("Bashir Test", data["description"])
+
+    def test_icons_exist_with_the_sizes_the_manifest_promises(self):
+        data = json.loads(self.manifest().content)
+        purposes = {icon["purpose"] for icon in data["icons"]}
+        self.assertEqual(purposes, {"any", "maskable"})
+        for icon in data["icons"] + [{"src": "/static/ordering/app/apple-touch-icon.png", "sizes": "180x180"}]:
+            path = finders.find(icon["src"].removeprefix("/static/"))
+            self.assertIsNotNone(path, icon["src"])
+            with Image.open(path) as im:
+                self.assertEqual("%dx%d" % im.size, icon["sizes"])
+
+    def test_service_worker_is_javascript_from_the_site_root(self):
+        r = self.client.get("/kitchen-sw.js")
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r["Content-Type"].startswith("text/javascript"))
+        self.assertIn("no-cache", r["Cache-Control"])
+
+    def test_service_worker_never_stores_orders(self):
+        js = self.client.get("/kitchen-sw.js").content.decode()
+        # Only page openings are handled; the 5-second order refresh goes straight to the server.
+        self.assertIn('event.request.mode !== "navigate"', js)
+        self.assertNotIn("caches.", js)
+
+    def test_kitchen_page_links_the_manifest_and_registers_the_worker(self):
+        self.client.force_login(self.kitchen)
+        r = self.client.get(reverse("restaurant_orders", kwargs={"subdomain": "green-bowl"}))
+        self.assertContains(r, '<link rel="manifest" href="/menu/green-bowl/orders/app.webmanifest">', html=False)
+        self.assertContains(r, '<meta name="theme-color" content="#123456">')
+        self.assertContains(r, 'rel="apple-touch-icon"')
+        self.assertContains(r, 'navigator.serviceWorker.register("/kitchen-sw.js"')
+        self.assertContains(r, 'scope: "/menu/green-bowl/orders/"')
+
+    def test_kitchen_page_still_needs_a_login(self):
+        r = self.client.get(reverse("restaurant_orders", kwargs={"subdomain": "green-bowl"}))
+        self.assertEqual(r.status_code, 302)
+
+    def test_customer_menu_is_not_an_installable_kitchen_app(self):
+        r = self.client.get(reverse("menu", kwargs={"subdomain": "green-bowl"}))
+        self.assertNotContains(r, 'rel="manifest"')
+        self.assertNotContains(r, "kitchen-sw.js")
