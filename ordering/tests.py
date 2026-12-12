@@ -2205,7 +2205,7 @@ class ArabicMenuTextTests(TestCase):
         User = get_user_model()
         boss = User.objects.create_superuser("boss", password="pw12345!")
         self.client.force_login(boss)
-        r = self.client.get(f"/admin/ordering/menuitem/{self.mandi.pk}/change/")
+        r = self.client.get(reverse("admin:ordering_menuitem_change", args=[self.mandi.pk]))
         self.assertContains(r, 'name="name_ar"')
         self.assertContains(r, 'dir="rtl"')
 
@@ -2582,7 +2582,7 @@ class SuperuserLoginTests(TestCase):
         self.assertContains(r, "Pick a restaurant")
         self.assertContains(r, reverse("restaurant_orders", kwargs={"subdomain": "a"}))
         self.assertContains(r, reverse("restaurant_orders", kwargs={"subdomain": "b"}))
-        self.assertContains(r, "/admin/")
+        self.assertContains(r, reverse("admin:index"))
 
     def test_login_form_lands_on_orders(self):
         Restaurant.objects.create(name="A", subdomain="a")
@@ -3022,14 +3022,14 @@ class OwnerSettingsPicturesTests(TestCase):
 
     def test_orders_page_has_no_admin_link_for_owners(self):
         r = self.client.get(reverse("restaurant_orders", kwargs={"subdomain": "a"}))
-        self.assertNotContains(r, 'href="/admin/"')
+        self.assertNotContains(r, f'href="{reverse("admin:index")}"')
         self.assertNotContains(r, "Menu and settings")
 
     def test_superuser_still_has_admin_link(self):
         boss = get_user_model().objects.create_superuser("boss", password="pw12345!")
         self.client.force_login(boss)
         r = self.client.get(reverse("restaurant_orders", kwargs={"subdomain": "a"}))
-        self.assertContains(r, 'href="/admin/"')
+        self.assertContains(r, f'href="{reverse("admin:index")}"')
 
 
 # ---- Hide a dish instead of deleting it ----
@@ -3152,9 +3152,9 @@ class OwnerRoleTests(TestCase):
 
     def test_owner_cannot_open_django_admin(self):
         self.client.force_login(self.owner)
-        r = self.client.get("/admin/")
+        r = self.client.get(reverse("admin:index"))
         self.assertEqual(r.status_code, 302)
-        self.assertIn("/admin/login/", r["Location"])
+        self.assertIn(reverse("admin:login"), r["Location"])
         r = self.client.get(reverse("admin:ordering_menuitem_changelist"))
         self.assertEqual(r.status_code, 302)
 
@@ -3181,7 +3181,7 @@ class OwnerRoleTests(TestCase):
 
     def test_superuser_keeps_admin_and_owner_pages(self):
         self.client.force_login(self.boss)
-        self.assertEqual(self.client.get("/admin/").status_code, 200)
+        self.assertEqual(self.client.get(reverse("admin:index")).status_code, 200)
         self.assertEqual(self.client.get(reverse("restaurant_settings", kwargs={"subdomain": "a"})).status_code, 200)
 
     def test_migration_turns_staff_status_owners_into_owner_role(self):
@@ -3827,7 +3827,7 @@ class LoginLimitTests(TestCase):
         self.assertEqual(self.login("cook", "right-pw-123", address="10.0.0.2").status_code, 302)
 
     def test_admin_login_is_limited_too(self):
-        url = "/admin/login/"
+        url = reverse("admin:login")
         for _ in range(5):
             self.login("boss", "wrong", url=url)
         r = self.login("boss", "boss-pw-123", url=url)
@@ -4698,3 +4698,61 @@ class OwnerStaffPageTests(TestCase):
         self.assertFalse(cook_browser.login(username="cook", password="pw12345!"))
         self.client.post(url, {"active": "1"})
         self.assertTrue(cook_browser.login(username="cook", password="pw12345!"))
+
+
+# ---- The Django admin can live at a hard-to-guess address (DJANGO_ADMIN_URL) ----
+
+import importlib.util
+import sys
+
+from django.core.exceptions import ImproperlyConfigured
+from django.urls import clear_url_caches
+
+from django.conf import settings
+
+from config.settings import clean_admin_url
+
+
+def load_urls_with_admin_at(admin_url):
+    """Load a fresh copy of config/urls.py as if DJANGO_ADMIN_URL were admin_url."""
+    name = "config.urls_moved_admin_test"
+    spec = importlib.util.spec_from_file_location(name, settings.BASE_DIR / "config" / "urls.py")
+    module = importlib.util.module_from_spec(spec)
+    with override_settings(ADMIN_URL=admin_url):
+        spec.loader.exec_module(module)
+    sys.modules[name] = module
+    return name
+
+
+class AdminAddressTests(TestCase):
+    def test_clean_admin_url(self):
+        self.assertEqual(clean_admin_url(None), "admin/")
+        self.assertEqual(clean_admin_url(""), "admin/")
+        self.assertEqual(clean_admin_url("  "), "admin/")
+        self.assertEqual(clean_admin_url("manage-k7q2"), "manage-k7q2/")
+        self.assertEqual(clean_admin_url("/manage-k7q2/"), "manage-k7q2/")
+        self.assertEqual(clean_admin_url("back_office"), "back_office/")
+        for bad in ("a b", "a/b", "a.b", "admin?x", "إدارة"):
+            with self.assertRaises(ImproperlyConfigured):
+                clean_admin_url(bad)
+
+    def test_moved_admin_works_and_old_address_is_gone(self):
+        Restaurant.objects.create(name="A", subdomain="a")
+        boss = get_user_model().objects.create_superuser("boss", password="pw12345!")
+        urlconf = load_urls_with_admin_at("manage-k7q2/")
+        self.addCleanup(clear_url_caches)
+        with override_settings(ROOT_URLCONF=urlconf):
+            clear_url_caches()
+            # Logged out: the new address sends you to its own login page.
+            r = self.client.get("/manage-k7q2/")
+            self.assertEqual(r.status_code, 302)
+            self.assertTrue(r["Location"].startswith("/manage-k7q2/login/"))
+            # The old address is just "not found".
+            self.assertEqual(self.client.get("/admin/").status_code, 404)
+            self.assertEqual(self.client.get("/admin/login/").status_code, 404)
+            # The superuser's links follow the new address.
+            self.client.force_login(boss)
+            self.assertEqual(self.client.get("/manage-k7q2/").status_code, 200)
+            r = self.client.get(reverse("restaurant_orders", kwargs={"subdomain": "a"}))
+            self.assertContains(r, 'href="/manage-k7q2/"')
+            self.assertNotContains(r, 'href="/admin/"')
