@@ -4790,3 +4790,34 @@ class KitchenAppInstallTests(TestCase):
         r = self.client.get(reverse("menu", kwargs={"subdomain": "green-bowl"}))
         self.assertNotContains(r, 'rel="manifest"')
         self.assertNotContains(r, "kitchen-sw.js")
+
+
+class KitchenTabletReliabilityTests(TestCase):
+    """Keep-screen-on switch and the red banner shown while the browser blocks sound."""
+
+    def setUp(self):
+        self.a = Restaurant.objects.create(name="A", subdomain="a")
+        User = get_user_model()
+        self.kitchen = User.objects.create_user("kitchen_awake", password="pw12345!")
+        StaffProfile.objects.create(user=self.kitchen, restaurant=self.a)
+        self.client.force_login(self.kitchen)
+
+    def screen(self):
+        return self.client.get(reverse("restaurant_orders", kwargs={"subdomain": "a"}))
+
+    def test_keep_screen_on_switch_is_there_but_hidden_until_the_browser_supports_it(self):
+        self.assertContains(self.screen(), '<button id="awake" class="hbtn" type="button" hidden>')
+
+    def test_screen_lock_is_asked_for_again_when_the_page_comes_back(self):
+        r = self.screen()
+        self.assertContains(r, 'navigator.wakeLock.request("screen")')
+        self.assertContains(r, 'document.addEventListener("visibilitychange", holdScreen)')
+        self.assertContains(r, 'localStorage.getItem("kitchenAwake")')
+
+    def test_red_sound_banner_shows_whenever_sound_is_blocked(self):
+        r = self.screen()
+        self.assertContains(r, "The browser has blocked sound for new orders. Tap here to turn it back on.")
+        self.assertContains(r, "background: #b00020")
+        # Not only before the first tap: also when sound stops after the tablet slept.
+        self.assertContains(r, 'audioCtx.state === "running"')
+        self.assertContains(r, "audioCtx.onstatechange = renderSound")
