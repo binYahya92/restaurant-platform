@@ -121,6 +121,7 @@
             {% if user.is_superuser %}<a href="/admin/">Django admin</a>{% endif %}
             <a href="{% url 'import_upload' subdomain=restaurant.subdomain %}">Import menu</a>
             <a href="{% url 'dish_photos' subdomain=restaurant.subdomain %}">Dish photos</a>
+            <a href="{% url 'staff_page' subdomain=restaurant.subdomain %}">Staff logins</a>
             <a href="{% url 'log_out_devices' subdomain=restaurant.subdomain %}">Log out all devices</a>
           </div>
         </details>
