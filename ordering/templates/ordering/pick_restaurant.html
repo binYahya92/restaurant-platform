@@ -24,7 +24,7 @@
       {% else %}
         <p>There are no restaurants yet. Add one in Django administration first.</p>
       {% endif %}
-      <a class="muted" href="/admin/">Django administration</a>
+      <a class="muted" href="{% url 'admin:index' %}">Django administration</a>
       <form method="post" action="{% url 'logout' %}">
         {% csrf_token %}
         <button class="btn secondary" type="submit">Log out</button>
