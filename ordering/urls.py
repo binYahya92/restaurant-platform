@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views
+from . import kitchen_app, views
 
 # Pages customers see. config/urls.py serves these twice: in English at /menu/...
 # and in Arabic at /ar/menu/... (Django's i18n_patterns adds the /ar/ part).
@@ -23,6 +23,9 @@ customer_patterns = [
 urlpatterns = [
     path("menu/<slug:subdomain>/orders/", views.restaurant_orders, name="restaurant_orders"),
     path("menu/<slug:subdomain>/orders/partial/", views.orders_partial, name="orders_partial"),
+    # Installing the kitchen screen as an app (see ordering/kitchen_app.py).
+    path("menu/<slug:subdomain>/orders/app.webmanifest", kitchen_app.manifest, name="kitchen_manifest"),
+    path("kitchen-sw.js", kitchen_app.service_worker, name="kitchen_service_worker"),
     path("menu/<slug:subdomain>/orders/<int:order_id>/status/", views.update_order_status, name="update_order_status"),
     path("menu/<slug:subdomain>/orders/<int:order_id>/delay/", views.delay_order, name="delay_order"),
     path("menu/<slug:subdomain>/orders/<int:order_id>/noted/", views.note_cancelled_order, name="note_cancelled_order"),
