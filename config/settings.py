@@ -232,6 +232,10 @@ MAILERS = {
     },
 }
 
+# The product's name, shown in the kitchen app's description (ordering/kitchen_app.py).
+# The English spelling of باشر isn't final yet: change it here only.
+APP_BRAND_NAME = "Baashir"
+
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "staff_home"
 

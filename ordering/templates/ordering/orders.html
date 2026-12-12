@@ -4,6 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ restaurant.name }} Orders</title>
+  {# Lets the kitchen screen be installed like an app (see ordering/kitchen_app.py). #}
+  {% load static %}
+  <link rel="manifest" href="{% url 'kitchen_manifest' subdomain=restaurant.subdomain %}">
+  <meta name="theme-color" content="{{ restaurant.theme_color }}">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="{{ restaurant.name|slice:":12" }}">
+  <link rel="apple-touch-icon" href="{% static 'ordering/app/apple-touch-icon.png' %}">
   <style>
     :root { --accent: {{ restaurant.theme_color }}; --line: #e3e8e5; --muted: #55625b; }
     * { box-sizing: border-box; }
@@ -163,6 +171,12 @@
   </datalist>
 
   <script>
+    /* ---------- installable app: register the service worker (ordering/kitchen_app.py) ---------- */
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("{% url 'kitchen_service_worker' %}",
+        { scope: "{% url 'restaurant_orders' subdomain=restaurant.subdomain %}" }).catch(() => {});
+    }
+
     const PARTIAL_URL = "{% url 'orders_partial' subdomain=restaurant.subdomain %}";
     const STATUS_URL = "{% url 'set_ordering_status' subdomain=restaurant.subdomain %}";
     const BASE_TITLE = document.title;
