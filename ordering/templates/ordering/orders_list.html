@@ -1,7 +1,17 @@
 <div id="orders-data"
      data-switch="{{ switch_status }}" data-switch-note="{{ switch_note }}"
      data-pending-ids="{% for o in pending %}{{ o.id }}{% if not forloop.last %},{% endif %}{% endfor %}"
-     data-future-ids="{% for o in future %}{% if o.status == 'pending' %}{{ o.id }},{% endif %}{% endfor %}">
+     data-future-ids="{% for o in future %}{% if o.status == 'pending' %}{{ o.id }},{% endif %}{% endfor %}"
+     data-urgent-ids="{{ urgent_ids|join:',' }}">
+  {% if waiting %}
+    {# Sticks to the top of the screen while any order still needs Accept or Reject. #}
+    <a id="new-alert" class="new-alert{% if urgent_ids %} urgent{% endif %}" href="#order-{{ waiting.0.id }}">
+      <span aria-hidden="true">&#128276;</span>
+      {% if waiting|length == 1 %}1 new order is waiting{% else %}{{ waiting|length }} new orders are waiting{% endif %}
+      {% if urgent_ids %}· waiting over {{ escalate_minutes }} minutes{% endif %}
+      <span class="new-alert-sub">Tap Accept or Reject to stop the alarm</span>
+    </a>
+  {% endif %}
   {% if not pending and not confirmed and not ready and not just_cancelled %}
     <div class="panel empty">No active orders.</div>
   {% endif %}

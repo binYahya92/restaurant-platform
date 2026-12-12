@@ -18,7 +18,7 @@ from .forms import CategoryForm, CheckoutForm, ClosedDateForm, DayHoursForm, Res
 from . import menu_import, pickup_slots
 from .client_ip import client_ip  # the visitor's real address, also behind Railway's proxy
 from .language import customer_language
-from .models import Restaurant, ClosedDate, DayHours, MenuCategory, MenuItem, StaffProfile, Order, OrderEvent, OrderItem, MenuImport, SCHEDULE_WINDOW_MINUTES
+from .models import Restaurant, ClosedDate, DayHours, MenuCategory, MenuItem, StaffProfile, Order, OrderEvent, OrderItem, MenuImport, SCHEDULE_WINDOW_MINUTES, ALERT_ESCALATE_MINUTES
 from . import staff_sessions
 
 from datetime import date, datetime, time, timedelta
@@ -186,7 +186,13 @@ def orders_context(restaurant):
     # The Open / Paused / Closed switch, sent with every refresh so a Closed that ended
     # by itself overnight shows Open on a screen that was left on.
     switch = pickup_slots.switch_status(restaurant, now)
+    # Every order still waiting for Accept or Reject: the New list plus new scheduled orders
+    # further ahead. The screen keeps ringing while this list is not empty.
+    waiting = list(orders.filter(status="pending").order_by(soonest))
     return {
+        "waiting": waiting,
+        "urgent_ids": [o.pk for o in waiting if o.waiting_too_long],
+        "escalate_minutes": ALERT_ESCALATE_MINUTES,
         "switch_status": switch,
         "switch_note": switch_note(restaurant, switch),
         "restaurant": restaurant,

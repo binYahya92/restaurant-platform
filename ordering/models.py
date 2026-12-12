@@ -11,6 +11,8 @@ from django.utils import timezone
 from django.utils.translation import get_language
 
 SCHEDULE_WINDOW_MINUTES = 60
+# A New order nobody has accepted or rejected after this long gets the louder, faster alarm and a red card.
+ALERT_ESCALATE_MINUTES = 2
 
 # Longest text allowed in the free-text boxes. Without a limit, one form could send
 # megabytes of text that every kitchen screen then downloads every 5 seconds.
@@ -278,6 +280,15 @@ class Order(models.Model):
         return (
             self.pickup_time is not None
             and self.pickup_time > timezone.now() + timedelta(minutes=SCHEDULE_WINDOW_MINUTES)
+        )
+
+    @property
+    def waiting_too_long(self):
+        """Still New (nobody accepted or rejected it) ALERT_ESCALATE_MINUTES after it was placed."""
+        return (
+            self.status == "pending"
+            and self.created_at is not None
+            and self.created_at <= timezone.now() - timedelta(minutes=ALERT_ESCALATE_MINUTES)
         )
 
     @property
