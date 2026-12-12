@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Staff logins - {{ restaurant.name }}</title>
+  <style>
+    :root { --accent: {{ restaurant.theme_color }}; --ink: #16211c; --muted: #4f5d56; --line: #dde4df; --bg: #f6f8f6; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-ui, sans-serif; }
+    .page { max-width: 720px; margin: 0 auto; padding: 24px 16px 80px; }
+    h1 { margin: 8px 0 16px; font-size: 26px; }
+    h2 { margin: 0 0 4px; font-size: 1.1rem; }
+    .panel { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 16px; }
+    .muted { color: var(--muted); font-size: .9rem; margin: 0 0 12px; }
+    .back { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 700; }
+    .msg { background: #eefaf1; border: 1px solid #b7e2c1; color: #1a5e2c; border-radius: 10px; padding: 12px; margin-bottom: 16px; font-weight: 600; }
+    .person { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); }
+    .person:first-of-type { border-top: 0; }
+    .who strong { display: block; }
+    .who span { color: var(--muted); font-size: .9rem; }
+    .off .who strong { text-decoration: line-through; color: var(--muted); }
+    .tag { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #eef1ef; font-size: .8rem; font-weight: 700; margin-inline-start: 6px; }
+    .tag.off { background: #fde7ea; color: #8a0016; }
+    .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+    .acts form { margin: 0; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 14px; border-radius: 10px; border: 2px solid #cfd8d3; background: #fff; color: var(--ink); font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
+    .btn.danger { border-color: #b00020; color: #b00020; }
+    .field { margin-bottom: 14px; }
+    label { display: block; font-weight: 700; margin-bottom: 6px; }
+    input[type=text], input[type=password] { width: 100%; min-height: 48px; padding: 10px 12px; font: inherit; font-size: 1rem; border: 1px solid #b9c6bf; border-radius: 10px; }
+    .help { color: var(--muted); font-size: .85rem; margin: 6px 0 0; }
+    .errorlist { color: #b00020; list-style: none; padding: 0; margin: 6px 0 0; font-weight: 600; }
+    .two { display: grid; grid-template-columns: 1fr; gap: 0 14px; }
+    @media (min-width: 560px) { .two { grid-template-columns: 1fr 1fr; } }
+    button.primary { width: 100%; min-height: 52px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; }
+    .btn:focus-visible, button:focus-visible, .back:focus-visible, input:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+    @media (hover: hover) { button.primary:hover { filter: brightness(1.12); } .btn:hover { background: #f2f5f3; } }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <a class="back" href="{% url 'restaurant_orders' subdomain=restaurant.subdomain %}">&larr; Back to orders</a>
+    <h1>Staff logins</h1>
+    {% for m in messages %}<div class="msg">{{ m }}</div>{% endfor %}
+
+    <div class="panel">
+      <h2>People who can log in</h2>
+      <p class="muted">Give every person their own login, so the order history shows who did what. When someone leaves, switch their login off.</p>
+      {% for row in rows %}
+        {% with p=row.profile u=row.profile.user %}
+        <div class="person{% if not u.is_active %} off{% endif %}">
+          <div class="who">
+            <strong>{{ u.get_full_name|default:u.get_username }}{% if row.is_me %} (you){% endif %}</strong>
+            <span>{{ u.get_username }} · {{ p.get_role_display }}</span>{% if not u.is_active %}<span class="tag off">Switched off</span>{% endif %}
+          </div>
+          {% if row.can_manage %}
+          <div class="acts">
+            <a class="btn" href="{% url 'staff_password' subdomain=restaurant.subdomain pk=p.pk %}">New password</a>
+            {% if not row.is_me %}
+              <form method="post" action="{% url 'staff_set_active' subdomain=restaurant.subdomain pk=p.pk %}">
+                {% csrf_token %}
+                {% if u.is_active %}
+                  <input type="hidden" name="active" value="0"><button class="btn danger" type="submit">Switch off</button>
+                {% else %}
+                  <input type="hidden" name="active" value="1"><button class="btn" type="submit">Switch on</button>
+                {% endif %}
+              </form>
+            {% endif %}
+          </div>
+          {% endif %}
+        </div>
+        {% endwith %}
+      {% endfor %}
+      <p class="muted" style="margin: 12px 0 0">Owner logins are added and changed by the platform operator.</p>
+    </div>
+
+    <div class="panel">
+      <h2>Add a kitchen staff login</h2>
+      <p class="muted">Kitchen staff can run orders and mark dishes sold out. They can't change the menu or settings.</p>
+      <form method="post" novalidate>
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        <div class="two">
+          <div class="field">{{ form.first_name.label_tag }}{{ form.first_name }}{{ form.first_name.errors }}</div>
+          <div class="field">{{ form.last_name.label_tag }}{{ form.last_name }}{{ form.last_name.errors }}</div>
+        </div>
+        <div class="field">{{ form.username.label_tag }}{{ form.username }}<p class="help">{{ form.username.help_text }}</p>{{ form.username.errors }}</div>
+        <div class="two">
+          <div class="field">{{ form.password1.label_tag }}{{ form.password1 }}<p class="help">{{ form.password1.help_text }}</p>{{ form.password1.errors }}</div>
+          <div class="field">{{ form.password2.label_tag }}{{ form.password2 }}{{ form.password2.errors }}</div>
+        </div>
+        <button class="primary" type="submit">Add login</button>
+      </form>
+    </div>
+  </div>
+</body>
+</html>

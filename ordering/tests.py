@@ -4581,3 +4581,120 @@ class NewOrderAlarmTests(TestCase):
         r = self.screen()
         self.assertContains(r, "RING_EVERY_MS = 5000")
         self.assertContains(r, "RING_EVERY_URGENT_MS = 2500")
+
+
+class OwnerStaffPageTests(TestCase):
+    """Owners add kitchen logins, set new passwords and switch logins off, without the admin."""
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from .models import StaffProfile
+
+        User = get_user_model()
+        self.r = Restaurant.objects.create(name="Staff Bowl", subdomain="staff-bowl")
+        self.other = Restaurant.objects.create(name="Other", subdomain="other")
+        self.owner = User.objects.create_user("boss", password="pw12345!")
+        StaffProfile.objects.create(user=self.owner, restaurant=self.r, role="owner")
+        self.co_owner = User.objects.create_user("boss2", password="pw12345!")
+        self.co_owner_profile = StaffProfile.objects.create(user=self.co_owner, restaurant=self.r, role="owner")
+        self.cook = User.objects.create_user("cook", password="pw12345!", first_name="Sam")
+        self.cook_profile = StaffProfile.objects.create(user=self.cook, restaurant=self.r)
+        self.far_cook = User.objects.create_user("farcook", password="pw12345!")
+        self.far_profile = StaffProfile.objects.create(user=self.far_cook, restaurant=self.other)
+        self.url = reverse("staff_page", kwargs={"subdomain": "staff-bowl"})
+
+    def add(self, **extra):
+        data = {"first_name": "Kim", "last_name": "Ng", "username": "kim.ng",
+                "password1": "Bowl-kitchen-77", "password2": "Bowl-kitchen-77"}
+        data.update(extra)
+        return self.client.post(self.url, data)
+
+    def test_owner_sees_the_page_and_menu_link(self):
+        self.client.force_login(self.owner)
+        r = self.client.get(self.url)
+        self.assertContains(r, "Staff logins")
+        self.assertContains(r, "Sam")
+        self.assertNotContains(r, "farcook")
+        orders = self.client.get(reverse("restaurant_orders", kwargs={"subdomain": "staff-bowl"}))
+        self.assertContains(orders, "Staff logins")
+
+    def test_kitchen_staff_cannot_open_it(self):
+        self.client.force_login(self.cook)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(self.add().status_code, 403)
+
+    def test_add_kitchen_login(self):
+        from django.contrib.auth import get_user_model
+        self.client.force_login(self.owner)
+        r = self.add()
+        self.assertEqual(r.status_code, 302)
+        user = get_user_model().objects.get(username="kim.ng")
+        self.assertEqual(user.get_full_name(), "Kim Ng")
+        self.assertEqual(user.staff_profile.restaurant, self.r)
+        self.assertEqual(user.staff_profile.role, "kitchen")
+        self.assertFalse(user.is_staff)
+        self.client.logout()
+        self.assertTrue(self.client.login(username="kim.ng", password="Bowl-kitchen-77"))
+        self.assertEqual(self.client.get(reverse("restaurant_orders", kwargs={"subdomain": "staff-bowl"})).status_code, 200)
+
+    def test_add_refuses_bad_input(self):
+        self.client.force_login(self.owner)
+        self.assertContains(self.add(username="COOK"), "That username is taken", status_code=400)
+        self.assertContains(self.add(username="kim ng"), "no spaces", status_code=400)
+        self.assertContains(self.add(password2="different-77x"), "The two passwords are different", status_code=400)
+        self.assertContains(self.add(password1="12345678", password2="12345678"), "too common", status_code=400)
+        from django.contrib.auth import get_user_model
+        self.assertFalse(get_user_model().objects.filter(username="kim.ng").exists())
+
+    def test_new_password_for_kitchen_staff(self):
+        cook_browser = self.client_class()
+        cook_browser.force_login(self.cook)
+        self.client.force_login(self.owner)
+        url = reverse("staff_password", kwargs={"subdomain": "staff-bowl", "pk": self.cook_profile.pk})
+        self.assertContains(self.client.get(url), "New password for Sam")
+        r = self.client.post(url, {"password1": "Fresh-rice-2027", "password2": "Fresh-rice-2027"})
+        self.assertEqual(r.status_code, 302)
+        self.cook.refresh_from_db()
+        self.assertTrue(self.cook.check_password("Fresh-rice-2027"))
+        # The cook's old login has ended.
+        self.assertEqual(cook_browser.get(reverse("restaurant_orders", kwargs={"subdomain": "staff-bowl"})).status_code, 302)
+
+    def test_owner_changes_own_password_and_stays_logged_in(self):
+        self.client.force_login(self.owner)
+        owner_profile = self.owner.staff_profile
+        url = reverse("staff_password", kwargs={"subdomain": "staff-bowl", "pk": owner_profile.pk})
+        self.client.post(url, {"password1": "Owner-new-pass-9", "password2": "Owner-new-pass-9"})
+        self.owner.refresh_from_db()
+        self.assertTrue(self.owner.check_password("Owner-new-pass-9"))
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+
+    def test_cannot_touch_another_owner_or_another_restaurant(self):
+        self.client.force_login(self.owner)
+        for profile, code in ((self.co_owner_profile, 403), (self.far_profile, 404)):
+            url = reverse("staff_password", kwargs={"subdomain": "staff-bowl", "pk": profile.pk})
+            self.assertEqual(self.client.get(url).status_code, code)
+            url = reverse("staff_set_active", kwargs={"subdomain": "staff-bowl", "pk": profile.pk})
+            self.assertEqual(self.client.post(url, {"active": "0"}).status_code, code)
+        self.co_owner.refresh_from_db()
+        self.assertTrue(self.co_owner.is_active)
+
+    def test_cannot_switch_yourself_off(self):
+        self.client.force_login(self.owner)
+        url = reverse("staff_set_active", kwargs={"subdomain": "staff-bowl", "pk": self.owner.staff_profile.pk})
+        self.assertEqual(self.client.post(url, {"active": "0"}).status_code, 403)
+
+    def test_switch_off_and_on(self):
+        cook_browser = self.client_class()
+        cook_browser.force_login(self.cook)
+        self.client.force_login(self.owner)
+        url = reverse("staff_set_active", kwargs={"subdomain": "staff-bowl", "pk": self.cook_profile.pk})
+        r = self.client.post(url, {"active": "0"}, follow=True)
+        self.assertContains(r, "is switched off")
+        self.assertContains(r, "Switched off")
+        self.cook.refresh_from_db()
+        self.assertFalse(self.cook.is_active)
+        orders = reverse("restaurant_orders", kwargs={"subdomain": "staff-bowl"})
+        self.assertEqual(cook_browser.get(orders).status_code, 302)  # logged out now
+        self.assertFalse(cook_browser.login(username="cook", password="pw12345!"))
+        self.client.post(url, {"active": "1"})
+        self.assertTrue(cook_browser.login(username="cook", password="pw12345!"))
