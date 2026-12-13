@@ -22,6 +22,7 @@ from django.conf.urls.i18n import i18n_patterns
 from django.urls import path, include, re_path
 from django.views.static import serve
 
+from marketing.views import home
 from ordering.login_limits import AdminLoginForm, StaffLoginForm
 from ordering.urls import customer_patterns
 from ordering.views import staff_logout
@@ -40,8 +41,10 @@ urlpatterns = [
 ]
 
 # Customer pages: English at /menu/<restaurant>/..., Arabic at /ar/menu/<restaurant>/...
+# The public home page works the same way: English at /, Arabic at /ar/.
 # Each address always shows one language, so search engines can find both.
 urlpatterns += i18n_patterns(
+    path("", home, name="home"),
     path("", include(customer_patterns)),
     prefix_default_language=False,
 )

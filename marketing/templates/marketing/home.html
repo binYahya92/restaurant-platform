@@ -1,0 +1,289 @@
+{% load i18n static %}<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}" dir="{{ LANGUAGE_BIDI|yesno:'rtl,ltr' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ brand }} · {% translate "QR ordering for small restaurants" %}</title>
+  <meta name="description" content="{% translate "Customers scan a QR code and order from their phone. Your kitchen accepts on a tablet. No phone lines, no missed calls." %}">
+  {# Tell search engines where the English and Arabic versions of this page are. #}
+  <link rel="alternate" hreflang="en" href="{{ request.scheme }}://{{ request.get_host }}{{ request.page_in.en }}">
+  <link rel="alternate" hreflang="ar" href="{{ request.scheme }}://{{ request.get_host }}{{ request.page_in.ar }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700{% if LANGUAGE_BIDI %}&family=IBM+Plex+Sans+Arabic:wght@400;500;700{% endif %}&display=swap" rel="stylesheet">
+  <style>
+    :root { --accent: #0e6b57; --accent-dark: #094c3e; --soft: #e3f2ec; --ink: #16211c; --muted: #4f5d56; --line: #dde4df; --bg: #f6f8f6; --warm: #f4a340; }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: 'DM Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif; font-size: 17px; line-height: 1.55; }
+    img { max-width: 100%; display: block; }
+    a { color: var(--accent); }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+    section { padding: 56px 0; }
+    h1, h2, h3 { line-height: 1.15; margin: 0; }
+    h2 { font-size: 30px; }
+    .lead { color: var(--muted); font-size: 18px; margin: 12px 0 0; max-width: 640px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 24px; border-radius: 999px; font: inherit; font-weight: 700; text-decoration: none; border: 2px solid var(--accent); cursor: pointer; }
+    .btn.primary { background: var(--accent); color: #fff; }
+    .btn.primary:hover { background: var(--accent-dark); border-color: var(--accent-dark); }
+    .btn.ghost { background: transparent; color: var(--accent); }
+    .btn.small { min-height: 40px; padding: 0 16px; font-size: 15px; }
+
+    /* Top bar */
+    .top { position: sticky; top: 0; z-index: 10; background: rgba(246,248,246,.94); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+    .top .wrap { display: flex; align-items: center; gap: 12px; min-height: 64px; }
+    .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font-weight: 700; font-size: 22px; margin-inline-end: auto; }
+    .mark { width: 36px; height: 36px; border-radius: 10px; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 20px; font-family: 'IBM Plex Sans Arabic', 'DM Sans', sans-serif; }
+    .brand small { font-weight: 500; color: var(--muted); font-size: 16px; font-family: 'IBM Plex Sans Arabic', 'DM Sans', sans-serif; }
+    .top .lang button { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+
+    /* Hero */
+    .hero { padding: 40px 0 48px; }
+    .hero .wrap { display: grid; gap: 36px; align-items: center; }
+    .eyebrow { display: inline-block; padding: 6px 12px; border-radius: 999px; background: var(--soft); color: var(--accent-dark); font-weight: 700; font-size: 14px; }
+    .hero h1 { font-size: 38px; margin-top: 16px; }
+    .hero h1 em { font-style: normal; color: var(--accent); }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+    .hero-shot { justify-self: center; width: min(300px, 80vw); }
+    .phone-frame { border: 10px solid #16211c; border-radius: 34px; overflow: hidden; background: #16211c; box-shadow: 0 24px 50px rgba(14,107,87,.25); }
+
+    /* How it works */
+    .steps { display: grid; gap: 16px; margin-top: 28px; padding: 0; list-style: none; counter-reset: step; }
+    .step { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 22px; }
+    .step .num { width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+    .step h3 { font-size: 20px; margin-top: 14px; }
+    .step p { margin: 8px 0 0; color: var(--muted); }
+
+    /* See it live */
+    .live { background: #fff; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .shots { display: grid; gap: 28px; margin-top: 28px; align-items: end; }
+    figure { margin: 0; }
+    figcaption { margin-top: 12px; color: var(--muted); font-size: 15px; text-align: center; }
+    .shot-phone { width: min(260px, 70vw); margin: 0 auto; }
+    .tablet-frame { border: 12px solid #16211c; border-radius: 22px; overflow: hidden; background: #16211c; box-shadow: 0 18px 40px rgba(0,0,0,.18); }
+    .live .actions { justify-content: center; }
+
+    /* Benefits */
+    .benefits { display: grid; gap: 16px; margin-top: 28px; }
+    .benefit { display: flex; gap: 14px; background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
+    .benefit .icon { flex: none; width: 44px; height: 44px; border-radius: 12px; background: var(--soft); display: flex; align-items: center; justify-content: center; font-size: 22px; }
+    .benefit h3 { font-size: 18px; }
+    .benefit p { margin: 4px 0 0; color: var(--muted); font-size: 15px; }
+
+    /* Pricing */
+    .price { background: var(--accent); color: #fff; border-radius: 20px; padding: 32px 24px; text-align: center; }
+    .price .tag { font-size: 15px; font-weight: 700; opacity: .85; }
+    .price h2 { font-size: 34px; margin-top: 8px; }
+    .price p { margin: 12px auto 0; max-width: 520px; opacity: .92; }
+    .price .btn { margin-top: 22px; background: #fff; color: var(--accent); border-color: #fff; }
+
+    /* Demo form */
+    .demo .wrap { display: grid; gap: 28px; }
+    form.card { position: relative; background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 22px; }
+    .field { margin-bottom: 16px; }
+    .field label { display: block; font-weight: 700; margin-bottom: 6px; font-size: 15px; }
+    .field input, .field textarea { width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid #b9c5be; border-radius: 10px; font: inherit; background: #fff; color: var(--ink); }
+    .field textarea { min-height: 96px; resize: vertical; }
+    .field input:focus, .field textarea:focus { outline: 3px solid var(--soft); border-color: var(--accent); }
+    .phone { display: flex; direction: ltr; }
+    .phone .cc { display: flex; align-items: center; padding: 0 12px; border: 1px solid #b9c5be; border-inline-end: 0; border-radius: 10px 0 0 10px; background: var(--bg); color: var(--muted); font-weight: 700; }
+    .phone input { border-radius: 0 10px 10px 0; }
+    .errorlist { list-style: none; margin: 6px 0 0; padding: 0; color: #a3261b; font-size: 14px; font-weight: 600; }
+    .alert { padding: 14px 16px; border-radius: 12px; font-weight: 600; margin-bottom: 16px; }
+    .alert.ok { background: var(--soft); color: var(--accent-dark); }
+    .alert.bad { background: #fde7e4; color: #7d1d14; }
+    .trap { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    form .btn { width: 100%; }
+    .small-print { color: var(--muted); font-size: 14px; margin-top: 12px; }
+
+    /* Footer */
+    footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--muted); font-size: 15px; }
+    footer .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+    footer .lang button { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+    footer .copy { margin-inline-end: auto; }
+    footer a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
+
+    @media (max-width: 420px) {
+      .top .btn.small { display: none; }  /* the hero button is right below */
+      .actions .btn { width: 100%; }
+    }
+    @media (min-width: 720px) {
+      section { padding: 72px 0; }
+      h2 { font-size: 36px; }
+      .steps { grid-template-columns: repeat(3, 1fr); }
+      .benefits { grid-template-columns: repeat(2, 1fr); }
+      .shots { grid-template-columns: 1fr 2fr; }
+      .demo .wrap { grid-template-columns: 1fr 1fr; align-items: start; }
+      .price { padding: 48px; }
+    }
+    @media (min-width: 960px) {
+      .hero { padding: 64px 0 72px; }
+      .hero .wrap { grid-template-columns: 1.3fr 1fr; }
+      .hero h1 { font-size: 54px; }
+      .benefits { grid-template-columns: repeat(3, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="{% url 'home' %}">
+        <span class="mark" aria-hidden="true">{{ brand_mark }}</span>
+        {{ brand }}{% if LANGUAGE_CODE != "ar" and brand_other != brand %} <small lang="ar">{{ brand_other }}</small>{% endif %}
+      </a>
+      {% include "ordering/language_switcher.html" %}
+      <a class="btn primary small" href="#demo">{% translate "Book a demo" %}</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="wrap">
+        <div>
+          <span class="eyebrow">{% translate "QR ordering for small restaurants" %}</span>
+          <h1>{% blocktranslate %}Phone orders, <em>without the phone.</em>{% endblocktranslate %}</h1>
+          <p class="lead">{% translate "Customers scan a QR code and order from their phone. Your kitchen accepts the order on a tablet. No busy phone line, no missed calls, no wrong orders." %}</p>
+          <div class="actions">
+            <a class="btn primary" href="#demo">{% translate "Book a demo" %}</a>
+            <a class="btn ghost" href="{{ demo_menu_url }}">{% translate "Try the demo menu" %}</a>
+          </div>
+        </div>
+        <div class="hero-shot">
+          <div class="phone-frame">
+            <img src="{% if LANGUAGE_CODE == 'ar' %}{% static 'marketing/menu-phone-ar.webp' %}{% else %}{% static 'marketing/menu-phone-en.webp' %}{% endif %}" width="390" height="844" alt="{% translate "A restaurant menu with dish photos on a phone" %}">
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="how">
+      <div class="wrap">
+        <h2>{% translate "How it works" %}</h2>
+        <p class="lead">{% translate "Three steps, and nothing for your customers to download." %}</p>
+        <ol class="steps">
+          <li class="step">
+            <span class="num">1</span>
+            <h3>{% translate "Scan the QR code" %}</h3>
+            <p>{% translate "Put your QR code on the counter, the window, flyers or takeout bags. Customers scan it with their phone camera." %}</p>
+          </li>
+          <li class="step">
+            <span class="num">2</span>
+            <h3>{% translate "Order on the phone" %}</h3>
+            <p>{% translate "They browse your menu with photos, choose as soon as possible or a pickup time, and send the order." %}</p>
+          </li>
+          <li class="step">
+            <span class="num">3</span>
+            <h3>{% translate "Kitchen accepts on a tablet" %}</h3>
+            <p>{% translate "The kitchen tablet chimes. Staff accept with a ready time, and the customer sees it live on their phone." %}</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="live" id="live">
+      <div class="wrap">
+        <h2>{% translate "See it live" %}</h2>
+        <p class="lead">{% translate "This is MoMo, our demo restaurant. Open its menu and look around. You can't break anything." %}</p>
+        <div class="shots">
+          <figure class="shot-phone">
+            <div class="phone-frame">
+              <img src="{% if LANGUAGE_CODE == 'ar' %}{% static 'marketing/checkout-phone-ar.webp' %}{% else %}{% static 'marketing/checkout-phone-en.webp' %}{% endif %}" width="390" height="844" loading="lazy" alt="{% translate "Checkout on a phone, with pickup time choices" %}">
+            </div>
+            <figcaption>{% translate "Customers pick ASAP or a pickup time." %}</figcaption>
+          </figure>
+          <figure>
+            <div class="tablet-frame">
+              <img src="{% static 'marketing/kitchen-tablet.webp' %}" width="1180" height="820" loading="lazy" alt="{% translate "The kitchen screen on a tablet, with new and accepted orders" %}">
+            </div>
+            <figcaption>{% translate "The kitchen screen: new orders, accepted orders and ready times." %}</figcaption>
+          </figure>
+        </div>
+        <div class="actions">
+          <a class="btn primary" href="{{ demo_menu_url }}">{% translate "Open the MoMo demo menu" %}</a>
+        </div>
+      </div>
+    </section>
+
+    <section id="why">
+      <div class="wrap">
+        <h2>{% translate "Better than phone orders" %}</h2>
+        <div class="benefits">
+          <div class="benefit"><span class="icon" aria-hidden="true">📞</span><div>
+            <h3>{% translate "No more busy lines" %}</h3>
+            <p>{% translate "Ten customers can order at once. Nobody waits on hold, and staff stop answering the phone during the rush." %}</p></div></div>
+          <div class="benefit"><span class="icon" aria-hidden="true">✅</span><div>
+            <h3>{% translate "Fewer wrong orders" %}</h3>
+            <p>{% translate "Customers type their own order and notes. No mishearing on a noisy line." %}</p></div></div>
+          <div class="benefit"><span class="icon" aria-hidden="true">📸</span><div>
+            <h3>{% translate "Your menu is your marketing" %}</h3>
+            <p>{% translate "A good-looking menu page with your logo, colors and dish photos that you can share anywhere." %}</p></div></div>
+          <div class="benefit"><span class="icon" aria-hidden="true">🕒</span><div>
+            <h3>{% translate "Pickup on their schedule" %}</h3>
+            <p>{% translate "Customers order now or pick a time later today or this week. You see future orders ahead of time." %}</p></div></div>
+          <div class="benefit"><span class="icon" aria-hidden="true">🌐</span><div>
+            <h3>{% translate "English and Arabic" %}</h3>
+            <p>{% translate "Your customers switch the menu to Arabic with one tap." %}</p></div></div>
+          <div class="benefit"><span class="icon" aria-hidden="true">💵</span><div>
+            <h3>{% translate "Pay at pickup" %}</h3>
+            <p>{% translate "Customers pay at the counter like they do today. No card fees from us." %}</p></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="pricing">
+      <div class="wrap">
+        <div class="price">
+          <div class="tag">{% translate "Pricing" %}</div>
+          <h2>{% translate "Free during the pilot" %}</h2>
+          <p>{% blocktranslate %}We're looking for a few restaurants to use {{ brand }} for free and help us shape it.{% endblocktranslate %}</p>
+          <a class="btn" href="#demo">{% translate "Book a demo" %}</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="demo" id="demo">
+      <div class="wrap">
+        <div>
+          <h2>{% translate "Book a demo" %}</h2>
+          <p class="lead">{% blocktranslate %}Leave your number and we'll call you to set up a time. We can show you {{ brand }} with your own menu.{% endblocktranslate %}</p>
+        </div>
+        <form class="card" method="post" action="{% url 'home' %}#demo" novalidate>
+          {% csrf_token %}
+          {% if sent %}<div class="alert ok" role="status">{% translate "Thank you! We got your request and will call you soon." %}</div>{% endif %}
+          {% if limit_error %}<div class="alert bad" role="alert">{{ limit_error }}</div>{% endif %}
+          {% if form.non_field_errors %}<div class="alert bad" role="alert">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+          <div class="field">
+            <label for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>
+            {{ form.name }}{{ form.name.errors }}
+          </div>
+          <div class="field">
+            <label for="{{ form.restaurant_name.id_for_label }}">{{ form.restaurant_name.label }}</label>
+            {{ form.restaurant_name }}{{ form.restaurant_name.errors }}
+          </div>
+          <div class="field">
+            <label for="{{ form.phone.id_for_label }}">{{ form.phone.label }}</label>
+            {# US only: +1 is fixed, they type the 10-digit number. #}
+            <div class="phone"><span class="cc" aria-hidden="true">+1</span>{{ form.phone }}</div>
+            {{ form.phone.errors }}
+          </div>
+          <div class="field">
+            <label for="{{ form.message.id_for_label }}">{{ form.message.label }}</label>
+            {{ form.message }}{{ form.message.errors }}
+          </div>
+          <div class="trap" aria-hidden="true"><label for="{{ form.website.id_for_label }}">Website</label>{{ form.website }}</div>
+          <button class="btn primary" type="submit">{% translate "Send request" %}</button>
+          <p class="small-print">{% blocktranslate %}We only use your number to call you about {{ brand }}.{% endblocktranslate %}</p>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span class="copy">© {% now "Y" %} {{ brand }}</span>
+      {% include "ordering/language_switcher.html" %}
+      <a href="{{ staff_url }}">{% translate "Staff login" %}</a>
+    </div>
+  </footer>
+</body>
+</html>

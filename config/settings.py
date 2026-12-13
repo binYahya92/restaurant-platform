@@ -73,7 +73,17 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'ordering',
+    # The public website (home page and "Book a demo" form).
+    'marketing',
 ]
+
+# The business name shown on the public home page, in each language. The name isn't
+# final yet: change it here and nowhere else. BRAND_MARK is the letter in the square logo.
+BRAND_NAME = {
+    'en': 'Hadir',
+    'ar': 'حاضر',
+}
+BRAND_MARK = 'ح'
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
