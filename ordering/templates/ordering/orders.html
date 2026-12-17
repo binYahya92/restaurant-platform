@@ -145,7 +145,7 @@
         <details class="manage" id="manage">
           <summary>Manage &#9662;</summary>
           <div class="menu">
-            {% if user.is_superuser %}<a href="/admin/">Django admin</a>{% endif %}
+            {% if user.is_superuser %}<a href="{% url 'admin:index' %}">Django admin</a>{% endif %}
             <a href="{% url 'import_upload' subdomain=restaurant.subdomain %}">Import menu</a>
             <a href="{% url 'dish_photos' subdomain=restaurant.subdomain %}">Dish photos</a>
             <a href="{% url 'staff_page' subdomain=restaurant.subdomain %}">Staff logins</a>

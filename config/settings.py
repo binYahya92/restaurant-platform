@@ -58,6 +58,23 @@ ALLOWED_HOSTS = ["127.0.0.1", "localhost"] + env_list("DJANGO_ALLOWED_HOSTS")
 if os.environ.get("RAILWAY_PUBLIC_DOMAIN"):
     ALLOWED_HOSTS.append(os.environ["RAILWAY_PUBLIC_DOMAIN"])
 
+# Where the Django admin lives. Bots try /admin/ on every site, so the hosted site should use
+# a hard-to-guess address instead, set as the DJANGO_ADMIN_URL variable on Railway, for
+# example "manage-k7q2xw9". Letters, numbers, "-" and "_" only. Laptop default: admin/.
+# This only hides the door; the strong password and the login limits are what lock it.
+def clean_admin_url(value):
+    """Turn "/my-admin", "my-admin/" or "my-admin" into "my-admin/" (the form urls.py needs)."""
+    value = (value or "").strip().strip("/")
+    if not value:
+        return "admin/"
+    if not all(ch.isascii() and (ch.isalnum() or ch in "-_") for ch in value):
+        raise ImproperlyConfigured(
+            'DJANGO_ADMIN_URL may only use letters, numbers, "-" and "_".')
+    return value + "/"
+
+
+ADMIN_URL = clean_admin_url(os.environ.get("DJANGO_ADMIN_URL"))
+
 # Forms posted from these https:// addresses are accepted (Django's CSRF check).
 CSRF_TRUSTED_ORIGINS = [f"https://{host}" for host in ALLOWED_HOSTS
                         if host not in ("127.0.0.1", "localhost")]

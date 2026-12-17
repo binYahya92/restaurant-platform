@@ -92,4 +92,4 @@ class StaffLoginForm(LoginLimitMixin, AuthenticationForm):
 
 
 class AdminLoginForm(LoginLimitMixin, AdminAuthenticationForm):
-    """The Django admin login page (/admin/login/)."""
+    """The Django admin login page (/admin/login/ on your laptop; see ADMIN_URL in settings)."""

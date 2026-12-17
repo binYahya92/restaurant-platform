@@ -29,7 +29,8 @@ from ordering.views import staff_logout
 admin.site.login_form = AdminLoginForm
 
 urlpatterns = [
-    path("admin/", admin.site.urls),
+    # The admin's address comes from DJANGO_ADMIN_URL (see config/settings.py).
+    path(settings.ADMIN_URL, admin.site.urls),
     # Both login pages slow down password guessing (see ordering/login_limits.py).
     path("login/", auth_views.LoginView.as_view(template_name="ordering/login.html",
                                                 authentication_form=StaffLoginForm), name="login"),
