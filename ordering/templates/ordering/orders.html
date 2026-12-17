@@ -49,7 +49,9 @@
     @media (max-width: 600px) { .menu { inset-inline-start: 0; inset-inline-end: auto; } }
     /* The hint floats over the bottom of the screen instead of sitting above the orders.
        When it disappears on the first tap, nothing moves, so that tap still hits its button. */
-    #sound-hint { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: #fff3cd; border-top: 1px solid #e0c36a; padding: 12px 16px; text-align: center; font-weight: 600; box-shadow: 0 -2px 8px rgba(0,0,0,.08); }
+    /* Red, because without sound new orders are easy to miss. Shown whenever the browser is blocking sound:
+       when the page first opens, and again after the tablet slept or the app was in the background. */
+    #sound-hint { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: #b00020; color: #fff; padding: 16px; text-align: center; font-size: 1.15rem; font-weight: 800; box-shadow: 0 -2px 12px rgba(0,0,0,.25); cursor: pointer; }
     button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid #222; outline-offset: 2px; }
 
     /* ---------- order cards ---------- */
@@ -121,6 +123,8 @@
     <h1>{{ restaurant.name }}<small>Orders</small></h1>
     <div class="top-actions">
       <button id="sound" class="hbtn" type="button">Sound: On</button>
+      {# Hidden by the script on browsers that can't keep the screen on. #}
+      <button id="awake" class="hbtn" type="button" hidden>Keep screen on: On</button>
       <form method="post" action="{% url 'logout' %}" style="margin: 0">
         {% csrf_token %}
         <button id="logout" class="hbtn" type="submit">Log out</button>
@@ -156,7 +160,7 @@
     </nav>
   </div>
 
-  <div id="sound-hint">Tap anywhere on this page to start the sound for new orders.</div>
+  <div id="sound-hint" role="alert">&#128263; The browser has blocked sound for new orders. Tap here to turn it back on.</div>
   <form id="csrf-form" style="display:none">{% csrf_token %}</form>
 
   <main>
@@ -195,14 +199,23 @@
     let soundOn = localStorage.getItem("kitchenSound") !== "off";
     let audioCtx = null;
 
+    // Browsers only allow sound after someone taps the page. The context is "running" once
+    // sound is allowed; it can go back to "suspended" or "interrupted" after the tablet sleeps.
+    function soundAllowed() {
+      return !!audioCtx && audioCtx.state === "running";
+    }
+
     function unlockAudio() {
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      audioCtx.resume();
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        audioCtx.onstatechange = renderSound;  // show or hide the red banner when this changes
+      }
+      if (audioCtx.state !== "running") audioCtx.resume().then(renderSound, () => {});
     }
 
     function renderSound() {
       soundBtn.textContent = soundOn ? "Sound: On" : "Sound: Off";
-      hint.style.display = (soundOn && !audioCtx) ? "block" : "none";
+      hint.style.display = (soundOn && !soundAllowed()) ? "block" : "none";
     }
 
     // One chime: three rising notes. "urgent" (an order waiting over 2 minutes) is louder,
@@ -238,10 +251,55 @@
       renderSound();
     });
 
+    // Any tap on the page (including the red banner) turns the sound back on if it was blocked.
     document.addEventListener("pointerdown", () => {
-      if (soundOn && !audioCtx) { unlockAudio(); renderSound(); }
+      if (soundOn && !soundAllowed()) { unlockAudio(); renderSound(); }
     });
+    // Some browsers allow sound straight away (for example a site used every day); then no banner.
+    if (soundOn) { try { unlockAudio(); } catch (e) { /* needs a tap first */ } }
     renderSound();
+    // Check again after the tablet wakes up or the app comes back to the front.
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && soundOn && audioCtx) audioCtx.resume().catch(() => {});
+      renderSound();
+    });
+
+    /* ---------- keep the screen on (on by default, remembered in this browser) ---------- */
+    // Uses the browser's Screen Wake Lock. The browser drops the lock whenever the page is hidden
+    // (another app, or the screen was switched off by hand), so it is asked for again on return.
+    const awakeBtn = document.getElementById("awake");
+    let awakeOn = localStorage.getItem("kitchenAwake") !== "off";
+    let wakeLock = null;
+
+    function renderAwake() {
+      if (!awakeOn) awakeBtn.textContent = "Keep screen on: Off";
+      else awakeBtn.textContent = wakeLock ? "Keep screen on: On" : "Keep screen on: tap page";
+    }
+
+    async function holdScreen() {
+      if (!awakeOn || wakeLock || document.visibilityState !== "visible") return;
+      try {
+        wakeLock = await navigator.wakeLock.request("screen");
+        wakeLock.addEventListener("release", () => { wakeLock = null; renderAwake(); });
+      } catch (e) {
+        wakeLock = null;  // e.g. battery saver, or the browser wants a tap first: tried again on the next tap
+      }
+      renderAwake();
+    }
+
+    if ("wakeLock" in navigator) {
+      awakeBtn.hidden = false;
+      awakeBtn.addEventListener("click", () => {
+        awakeOn = !awakeOn;
+        localStorage.setItem("kitchenAwake", awakeOn ? "on" : "off");
+        if (awakeOn) holdScreen();
+        else if (wakeLock) { wakeLock.release(); wakeLock = null; }
+        renderAwake();
+      });
+      document.addEventListener("visibilitychange", holdScreen);
+      document.addEventListener("pointerdown", holdScreen);
+      holdScreen();
+    }
 
     /* ---------- open / paused / closed ---------- */
     const switchNote = document.getElementById("switch-note");
@@ -303,6 +361,7 @@
 
     setInterval(() => {
       updateTitle();
+      renderSound();  // in case the browser blocked sound without telling us
       if (!seen.size) return;
       const every = urgentCount() > 0 ? RING_EVERY_URGENT_MS : RING_EVERY_MS;
       if (Date.now() - lastRing >= every) ringNow();
