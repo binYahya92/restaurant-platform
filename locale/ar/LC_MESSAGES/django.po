@@ -499,3 +499,145 @@ msgstr "تأكيد الموعد الجديد"
 
 msgid "Thank you. You confirmed the new pickup time."
 msgstr "شكرًا لك. لقد أكدت موعد الاستلام الجديد."
+
+# ---- Public home page (marketing app) ----
+msgid "QR ordering for small restaurants"
+msgstr "الطلب عبر رمز QR للمطاعم الصغيرة"
+
+msgid "Customers scan a QR code and order from their phone. Your kitchen accepts on a tablet. No phone lines, no missed calls."
+msgstr "يمسح الزبائن رمز QR ويطلبون من هواتفهم، ويقبل مطبخك الطلب على جهاز لوحي. بلا خطوط مشغولة ولا مكالمات فائتة."
+
+msgid "Book a demo"
+msgstr "احجز عرضًا تجريبيًا"
+
+msgid "Customers scan a QR code and order from their phone. Your kitchen accepts the order on a tablet. No busy phone line, no missed calls, no wrong orders."
+msgstr "يمسح الزبائن رمز QR ويطلبون من هواتفهم، ويقبل مطبخك الطلب على جهاز لوحي. لا خط هاتف مشغول، ولا مكالمات فائتة، ولا طلبات خاطئة."
+
+msgid "Try the demo menu"
+msgstr "جرّب قائمة الطعام التجريبية"
+
+msgid "A restaurant menu with dish photos on a phone"
+msgstr "قائمة طعام مطعم مع صور الأطباق على هاتف"
+
+msgid "How it works"
+msgstr "كيف يعمل"
+
+msgid "Three steps, and nothing for your customers to download."
+msgstr "ثلاث خطوات، ولا يحتاج زبائنك إلى تنزيل أي تطبيق."
+
+msgid "Scan the QR code"
+msgstr "امسح رمز QR"
+
+msgid "Put your QR code on the counter, the window, flyers or takeout bags. Customers scan it with their phone camera."
+msgstr "ضع رمز QR على الكاونتر أو الواجهة أو المنشورات أو أكياس الطلبات الخارجية، ويمسحه الزبائن بكاميرا الهاتف."
+
+msgid "Order on the phone"
+msgstr "اطلب من الهاتف"
+
+msgid "They browse your menu with photos, choose as soon as possible or a pickup time, and send the order."
+msgstr "يتصفحون قائمتك مع الصور، ويختارون «في أقرب وقت» أو موعدًا للاستلام، ثم يرسلون الطلب."
+
+msgid "Kitchen accepts on a tablet"
+msgstr "المطبخ يقبل على الجهاز اللوحي"
+
+msgid "The kitchen tablet chimes. Staff accept with a ready time, and the customer sees it live on their phone."
+msgstr "يرنّ جهاز المطبخ، فيقبل الموظفون الطلب مع وقت التجهيز، ويراه الزبون مباشرة على هاتفه."
+
+msgid "See it live"
+msgstr "شاهده يعمل"
+
+msgid "This is MoMo, our demo restaurant. Open its menu and look around. You can't break anything."
+msgstr "هذا مطعم MoMo التجريبي. افتح قائمته وتجوّل فيها بحرية، فلن تُفسد شيئًا."
+
+msgid "Checkout on a phone, with pickup time choices"
+msgstr "صفحة إتمام الطلب على هاتف مع خيارات وقت الاستلام"
+
+msgid "Customers pick ASAP or a pickup time."
+msgstr "يختار الزبون «في أقرب وقت» أو موعدًا للاستلام."
+
+msgid "The kitchen screen on a tablet, with new and accepted orders"
+msgstr "شاشة المطبخ على جهاز لوحي، مع الطلبات الجديدة والمقبولة"
+
+msgid "The kitchen screen: new orders, accepted orders and ready times."
+msgstr "شاشة المطبخ: الطلبات الجديدة والمقبولة وأوقات التجهيز."
+
+msgid "Open the MoMo demo menu"
+msgstr "افتح قائمة MoMo التجريبية"
+
+msgid "Better than phone orders"
+msgstr "أفضل من الطلب بالهاتف"
+
+msgid "No more busy lines"
+msgstr "وداعًا للخطوط المشغولة"
+
+msgid "Ten customers can order at once. Nobody waits on hold, and staff stop answering the phone during the rush."
+msgstr "يستطيع عشرة زبائن الطلب في الوقت نفسه. لا أحد ينتظر على الخط، ولا ينشغل الموظفون بالرد على الهاتف وقت الزحمة."
+
+msgid "Fewer wrong orders"
+msgstr "أخطاء أقل في الطلبات"
+
+msgid "Customers type their own order and notes. No mishearing on a noisy line."
+msgstr "يكتب الزبون طلبه وملاحظاته بنفسه، فلا سوء فهم بسبب ضجيج المكالمة."
+
+msgid "Your menu is your marketing"
+msgstr "قائمتك هي إعلانك"
+
+msgid "A good-looking menu page with your logo, colors and dish photos that you can share anywhere."
+msgstr "صفحة قائمة جذابة بشعارك وألوانك وصور أطباقك، يمكنك مشاركتها في أي مكان."
+
+msgid "Pickup on their schedule"
+msgstr "الاستلام في الوقت الذي يناسبهم"
+
+msgid "Customers order now or pick a time later today or this week. You see future orders ahead of time."
+msgstr "يطلب الزبون الآن أو يختار وقتًا لاحقًا اليوم أو خلال الأسبوع، وترى الطلبات القادمة مسبقًا."
+
+msgid "English and Arabic"
+msgstr "بالعربية والإنجليزية"
+
+msgid "Your customers switch the menu to Arabic with one tap."
+msgstr "يحوّل زبائنك القائمة إلى العربية بلمسة واحدة."
+
+msgid "Pay at pickup"
+msgstr "الدفع عند الاستلام"
+
+msgid "Customers pay at the counter like they do today. No card fees from us."
+msgstr "يدفع الزبون عند الكاونتر كما يفعل اليوم، ولا نأخذ أي رسوم على البطاقات."
+
+msgid "Pricing"
+msgstr "الأسعار"
+
+msgid "Free during the pilot"
+msgstr "مجاني خلال الفترة التجريبية"
+
+msgid "Thank you! We got your request and will call you soon."
+msgstr "شكرًا لك! وصلنا طلبك وسنتصل بك قريبًا."
+
+msgid "Send request"
+msgstr "أرسل الطلب"
+
+msgid "Staff login"
+msgstr "دخول الموظفين"
+
+msgid "Restaurant name"
+msgstr "اسم المطعم"
+
+msgid "Anything you'd like us to know? (optional)"
+msgstr "هل تود إخبارنا بشيء؟ (اختياري)"
+
+msgid "Too many requests from this connection. Please try again later."
+msgstr "طلبات كثيرة من هذا الاتصال. يرجى المحاولة لاحقًا."
+
+msgid "Phone orders, <em>without the phone.</em>"
+msgstr "طلبات الهاتف، <em>بلا هاتف.</em>"
+
+#, python-format
+msgid "We're looking for a few restaurants to use %(brand)s for free and help us shape it."
+msgstr "نبحث عن عدد قليل من المطاعم لاستخدام «%(brand)s» مجانًا ومساعدتنا في تطويره."
+
+#, python-format
+msgid "Leave your number and we'll call you to set up a time. We can show you %(brand)s with your own menu."
+msgstr "اترك رقمك وسنتصل بك لتحديد موعد، ويمكننا أن نعرض لك «%(brand)s» بقائمة مطعمك نفسها."
+
+#, python-format
+msgid "We only use your number to call you about %(brand)s."
+msgstr "نستخدم رقمك فقط للاتصال بك بخصوص «%(brand)s»."
