@@ -1,9 +1,9 @@
-<!DOCTYPE html>
-<html lang="en">
+{% load i18n %}<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}" dir="{{ LANGUAGE_BIDI|yesno:'rtl,ltr' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Staff logins - {{ restaurant.name }}</title>
+  <title>{% translate "Staff logins" %} - {{ restaurant.name }}</title>
   <style>
     :root { --accent: {{ restaurant.theme_color }}; --ink: #16211c; --muted: #4f5d56; --line: #dde4df; --bg: #f6f8f6; }
     * { box-sizing: border-box; }
@@ -40,30 +40,30 @@
 </head>
 <body>
   <div class="page">
-    <a class="back" href="{% url 'restaurant_orders' subdomain=restaurant.subdomain %}">&larr; Back to orders</a>
-    <h1>Staff logins</h1>
+    <a class="back" href="{% url 'restaurant_orders' subdomain=restaurant.subdomain %}">{% if LANGUAGE_BIDI %}&rarr;{% else %}&larr;{% endif %} {% translate "Back to orders" %}</a>
+    <h1>{% translate "Staff logins" %}</h1>
     {% for m in messages %}<div class="msg">{{ m }}</div>{% endfor %}
 
     <div class="panel">
-      <h2>People who can log in</h2>
-      <p class="muted">Give every person their own login, so the order history shows who did what. When someone leaves, switch their login off.</p>
+      <h2>{% translate "People who can log in" %}</h2>
+      <p class="muted">{% translate "Give every person their own login, so the order history shows who did what. When someone leaves, switch their login off." %}</p>
       {% for row in rows %}
         {% with p=row.profile u=row.profile.user %}
         <div class="person{% if not u.is_active %} off{% endif %}">
           <div class="who">
-            <strong>{{ u.get_full_name|default:u.get_username }}{% if row.is_me %} (you){% endif %}</strong>
-            <span>{{ u.get_username }} · {{ p.get_role_display }}</span>{% if not u.is_active %}<span class="tag off">Switched off</span>{% endif %}
+            <strong>{{ u.get_full_name|default:u.get_username }}{% if row.is_me %} ({% translate "you" %}){% endif %}</strong>
+            <span>{{ u.get_username }} · {{ p.get_role_display }}</span>{% if not u.is_active %}<span class="tag off">{% translate "Switched off" %}</span>{% endif %}
           </div>
           {% if row.can_manage %}
           <div class="acts">
-            <a class="btn" href="{% url 'staff_password' subdomain=restaurant.subdomain pk=p.pk %}">New password</a>
+            <a class="btn" href="{% url 'staff_password' subdomain=restaurant.subdomain pk=p.pk %}">{% translate "New password" %}</a>
             {% if not row.is_me %}
               <form method="post" action="{% url 'staff_set_active' subdomain=restaurant.subdomain pk=p.pk %}">
                 {% csrf_token %}
                 {% if u.is_active %}
-                  <input type="hidden" name="active" value="0"><button class="btn danger" type="submit">Switch off</button>
+                  <input type="hidden" name="active" value="0"><button class="btn danger" type="submit">{% translate "Switch off" %}</button>
                 {% else %}
-                  <input type="hidden" name="active" value="1"><button class="btn" type="submit">Switch on</button>
+                  <input type="hidden" name="active" value="1"><button class="btn" type="submit">{% translate "Switch on" %}</button>
                 {% endif %}
               </form>
             {% endif %}
@@ -72,12 +72,12 @@
         </div>
         {% endwith %}
       {% endfor %}
-      <p class="muted" style="margin: 12px 0 0">Owner logins are added and changed by the platform operator.</p>
+      <p class="muted" style="margin: 12px 0 0">{% translate "Owner logins are added and changed by the platform operator." %}</p>
     </div>
 
     <div class="panel">
-      <h2>Add a kitchen staff login</h2>
-      <p class="muted">Kitchen staff can run orders and mark dishes sold out. They can't change the menu or settings.</p>
+      <h2>{% translate "Add a kitchen staff login" %}</h2>
+      <p class="muted">{% translate "Kitchen staff can run orders and mark dishes sold out. They can't change the menu or settings." %}</p>
       <form method="post" novalidate>
         {% csrf_token %}
         {{ form.non_field_errors }}
@@ -90,7 +90,7 @@
           <div class="field">{{ form.password1.label_tag }}{{ form.password1 }}<p class="help">{{ form.password1.help_text }}</p>{{ form.password1.errors }}</div>
           <div class="field">{{ form.password2.label_tag }}{{ form.password2 }}{{ form.password2.errors }}</div>
         </div>
-        <button class="primary" type="submit">Add login</button>
+        <button class="primary" type="submit">{% translate "Add login" %}</button>
       </form>
     </div>
   </div>

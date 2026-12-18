@@ -1,9 +1,9 @@
-<!DOCTYPE html>
-<html lang="en">
+{% load i18n %}<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}" dir="{{ LANGUAGE_BIDI|yesno:'rtl,ltr' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Log out all devices - {{ restaurant.name }}</title>
+  <title>{% translate "Log out all devices" %} - {{ restaurant.name }}</title>
   <style>
     :root { --accent: {{ restaurant.theme_color }}; --ink: #16211c; --muted: #4f5d56; --line: #dde4df; --bg: #f6f8f6; }
     * { box-sizing: border-box; }
@@ -23,26 +23,26 @@
 </head>
 <body>
   <div class="page">
-    <a class="back" href="{% url 'restaurant_orders' subdomain=restaurant.subdomain %}">&larr; Back to orders</a>
-    <h1>Log out all devices</h1>
+    <a class="back" href="{% url 'restaurant_orders' subdomain=restaurant.subdomain %}">{% if LANGUAGE_BIDI %}&rarr;{% else %}&larr;{% endif %} {% translate "Back to orders" %}</a>
+    <h1>{% translate "Log out all devices" %}</h1>
     <div class="panel">
-      <p>This logs out everyone at {{ restaurant.name }} on every phone, tablet and computer, except you on this device. They need to log in again with their own password.</p>
-      <p class="muted">Use it when a phone or tablet is lost, someone leaves, or a password may be known by someone who shouldn't have it. If a password was shared, also have it changed, or the person can simply log in again.</p>
+      <p>{% blocktranslate trimmed with name=restaurant.name %}This logs out everyone at {{ name }} on every phone, tablet and computer, except you on this device. They need to log in again with their own password.{% endblocktranslate %}</p>
+      <p class="muted">{% translate "Use it when a phone or tablet is lost, someone leaves, or a password may be known by someone who shouldn't have it. If a password was shared, also have it changed, or the person can simply log in again." %}</p>
       <form method="post">
         {% csrf_token %}
-        <button type="submit">Log out all devices</button>
+        <button type="submit">{% translate "Log out all devices" %}</button>
       </form>
     </div>
     <div class="panel">
-      <p><strong>Accounts at {{ restaurant.name }}</strong></p>
+      <p><strong>{% blocktranslate trimmed with name=restaurant.name %}Accounts at {{ name }}{% endblocktranslate %}</strong></p>
       <ul>
         {% for p in staff %}
-          <li>{{ p.user.get_full_name|default:p.user.get_username }} ({{ p.get_role_display }}){% if p.user == user %} · you{% endif %}{% if not p.user.is_active %} · switched off{% endif %}</li>
+          <li>{{ p.user.get_full_name|default:p.user.get_username }} ({{ p.get_role_display }}){% if p.user == user %} · {% translate "you" %}{% endif %}{% if not p.user.is_active %} · {% translate "switched off" %}{% endif %}</li>
         {% empty %}
-          <li>No accounts yet.</li>
+          <li>{% translate "No accounts yet." %}</li>
         {% endfor %}
       </ul>
-      <p class="muted" style="margin-top: 12px">Every person should have their own account, so the order history shows who did what. Never share one login. Add logins and change passwords on <a href="{% url 'staff_page' subdomain=restaurant.subdomain %}">Staff logins</a>.</p>
+      <p class="muted" style="margin-top: 12px">{% translate "Every person should have their own account, so the order history shows who did what. Never share one login." %} {% url 'staff_page' subdomain=restaurant.subdomain as staff_url %}{% blocktranslate trimmed %}Add logins and change passwords on <a href="{{ staff_url }}">Staff logins</a>.{% endblocktranslate %}</p>
     </div>
   </div>
 </body>

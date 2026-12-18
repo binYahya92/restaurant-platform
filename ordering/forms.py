@@ -480,30 +480,30 @@ class ClosedDateForm(forms.ModelForm):
         return day
 
 
-# ---- Owner: Staff page (English only, like all staff pages) ----
+# ---- Owner: Staff page (in the owner's language, see ordering/staff_language.py) ----
 
 class StaffAddForm(forms.Form):
     """An owner adds a kitchen staff login. Usernames are shared by all restaurants, so they must be unique."""
 
-    first_name = forms.CharField(max_length=150, label="First name")
-    last_name = forms.CharField(max_length=150, required=False, label="Last name (optional)")
+    first_name = forms.CharField(max_length=150, label=gettext_lazy("First name"))
+    last_name = forms.CharField(max_length=150, required=False, label=gettext_lazy("Last name (optional)"))
     username = forms.CharField(
-        max_length=150, label="Username",
-        help_text="What they type to log in. Letters, numbers and . _ - only, for example sam.lee",
+        max_length=150, label=gettext_lazy("Username"),
+        help_text=gettext_lazy("What they type to log in. Letters, numbers and . _ - only, for example sam.lee"),
         widget=forms.TextInput(attrs={"autocapitalize": "none", "autocomplete": "off", "spellcheck": "false"}),
     )
-    password1 = forms.CharField(label="Password", widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
-                                strip=False, help_text="At least 8 characters, not too common, not only numbers.")
-    password2 = forms.CharField(label="Type the password again", strip=False,
+    password1 = forms.CharField(label=gettext_lazy("Password"), widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+                                strip=False, help_text=gettext_lazy("At least 8 characters, not too common, not only numbers."))
+    password2 = forms.CharField(label=gettext_lazy("Type the password again"), strip=False,
                                 widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}))
 
     def clean_username(self):
         from django.contrib.auth import get_user_model
         value = self.cleaned_data["username"].strip()
         if not re.fullmatch(r"[A-Za-z0-9._-]+", value):
-            raise forms.ValidationError("Use only letters, numbers and . _ - (no spaces).")
+            raise forms.ValidationError(_("Use only letters, numbers and . _ - (no spaces)."))
         if get_user_model().objects.filter(username__iexact=value).exists():
-            raise forms.ValidationError("That username is taken. Please choose another, for example add a number.")
+            raise forms.ValidationError(_("That username is taken. Please choose another, for example add a number."))
         return value
 
     def clean(self):
@@ -511,7 +511,7 @@ class StaffAddForm(forms.Form):
         data = super().clean()
         p1, p2 = data.get("password1"), data.get("password2")
         if p1 and p2 and p1 != p2:
-            self.add_error("password2", "The two passwords are different.")
+            self.add_error("password2", _("The two passwords are different."))
         elif p1:
             user = get_user_model()(username=data.get("username", ""), first_name=data.get("first_name", ""),
                                     last_name=data.get("last_name", ""))
@@ -525,10 +525,10 @@ class StaffAddForm(forms.Form):
 class StaffPasswordForm(forms.Form):
     """An owner sets a new password for one of their kitchen staff (or themselves)."""
 
-    password1 = forms.CharField(label="New password", strip=False,
+    password1 = forms.CharField(label=gettext_lazy("New password"), strip=False,
                                 widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
-                                help_text="At least 8 characters, not too common, not only numbers.")
-    password2 = forms.CharField(label="Type it again", strip=False,
+                                help_text=gettext_lazy("At least 8 characters, not too common, not only numbers."))
+    password2 = forms.CharField(label=gettext_lazy("Type it again"), strip=False,
                                 widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}))
 
     def __init__(self, *args, user, **kwargs):
@@ -540,7 +540,7 @@ class StaffPasswordForm(forms.Form):
         data = super().clean()
         p1, p2 = data.get("password1"), data.get("password2")
         if p1 and p2 and p1 != p2:
-            self.add_error("password2", "The two passwords are different.")
+            self.add_error("password2", _("The two passwords are different."))
         elif p1:
             try:
                 password_validation.validate_password(p1, self.user)
