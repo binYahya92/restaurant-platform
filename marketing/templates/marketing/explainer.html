@@ -1,0 +1,367 @@
+{% load i18n %}{% translate "12:45 PM" as ex_ready_time %}
+{% comment %}
+  The 25-second explainer animation on the home page: 5 scenes of 5 seconds, drawn in
+  HTML and CSS (no video file), in the page's language. The business name comes from
+  BRAND_NAME in config/settings.py, like the rest of the page.
+
+  How it works:
+  - The section's data-scene attribute (1 to 5) says which scene shows. The CSS below
+    shows and moves things for each scene; the small script at the bottom moves to the
+    next scene every 5 seconds, loops, and pauses when the animation is off screen.
+  - The drawing (class ex-stage) is hidden from screen readers. They read the 5 captions,
+    which are a normal numbered list; sighted visitors see one caption at a time.
+  - Visitors who ask their device for less motion get no autoplay and no movement:
+    they press Play or tap a scene bar to step through.
+  - Without JavaScript the first scene shows with all 5 captions under it.
+{% endcomment %}
+<style>
+  .ex { background: #fff; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .ex-box { max-width: 900px; margin: 28px auto 0; }
+  .ex-stage { position: relative; container-type: inline-size; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 20px; background: linear-gradient(160deg, var(--soft), #f9fbfa 60%); border: 1px solid var(--line); font-family: 'DM Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif; line-height: 1.25; user-select: none; }
+  .ex-stage * { box-sizing: border-box; }
+  .ex-stage svg { display: block; width: 100%; height: auto; }
+
+  /* Where the phone, tablet and QR sign sit. inset-inline-start mirrors in Arabic. */
+  .ex-phone, .ex-tablet, .ex-tent, .ex-badges, .ex-end { position: absolute; transition: inset-inline-start .7s ease, opacity .5s ease, transform .5s ease; }
+  .ex-phone { inset-inline-start: 10cqw; top: 4cqw; width: 25cqw; height: 54cqw; font-size: 1.56cqw; z-index: 2; }
+  .ex-tablet { inset-inline-start: 41cqw; top: 9cqw; width: 52cqw; height: 38cqw; font-size: 2cqw; opacity: 0; transform: scale(.9); z-index: 1; }
+  .ex-tent { inset-inline-start: 50cqw; top: 9cqw; width: 26cqw; font-size: 2.1cqw; }
+  .ex-badges { inset-inline-start: 66cqw; top: 20cqw; width: 28cqw; font-size: 1.7cqw; opacity: 0; }
+  .ex-end { inset: 0; opacity: 0; z-index: 5; pointer-events: none; }
+  .ex[data-scene="2"] .ex-phone { inset-inline-start: 37.5cqw; }
+  .ex[data-scene="2"] .ex-badges { opacity: 1; transition-delay: .6s; }
+  .ex:not([data-scene="1"]) .ex-tent { opacity: 0; transform: scale(.9); }
+  .ex[data-scene="3"] .ex-tablet, .ex[data-scene="4"] .ex-tablet, .ex[data-scene="5"] .ex-tablet { opacity: 1; transform: none; }
+  .ex[data-scene="3"] .ex-tablet { z-index: 3; }
+
+  /* Phones: the phone and the tablet get bigger and overlap. */
+  @media (max-width: 600px) {
+    .ex-stage { aspect-ratio: 1 / 1; }
+    .ex-phone { inset-inline-start: 4cqw; top: 5cqw; width: 42cqw; height: 89cqw; font-size: 2.62cqw; }
+    .ex-tablet { inset-inline-start: 34cqw; top: 26cqw; width: 63cqw; height: 50cqw; font-size: 2.42cqw; }
+    .ex-tent { inset-inline-start: 52cqw; top: 14cqw; width: 42cqw; font-size: 3.4cqw; }
+    .ex[data-scene="2"] .ex-phone { inset-inline-start: 29cqw; }
+    .ex-badges { display: none; }
+  }
+
+  /* The phone */
+  .ex-phone-body { position: absolute; inset: 0; border: .55em solid #16211c; border-radius: 2.2em; background: #fff; overflow: hidden; box-shadow: 0 1.6em 3em rgba(14,107,87,.25); }
+  .ex-phone-body::before { content: ""; position: absolute; top: .4em; left: 50%; width: 4.5em; height: 1.1em; margin-left: -2.25em; border-radius: 1em; background: #16211c; z-index: 4; }
+  .ex-scr { position: absolute; inset: 0; opacity: 0; transition: opacity .35s ease; }
+  .ex[data-scene="1"] .ex-cam, .ex[data-scene="2"] .ex-menu, .ex[data-scene="3"] .ex-wait, .ex[data-scene="4"] .ex-ok, .ex[data-scene="5"] .ex-ready { opacity: 1; }
+
+  /* Scene 1: camera on the QR code */
+  .ex-cam { background: #20262a; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2em; }
+  .ex-finder { position: relative; width: 10em; padding: 1em; background: #fff; border-radius: .6em; }
+  .ex-finder::after { content: ""; position: absolute; left: -.6em; right: -.6em; top: 0; height: .25em; background: #4fe0b5; box-shadow: 0 0 1em #4fe0b5; animation: ex-scan 1.4s ease-in-out infinite alternate; }
+  .ex-link { padding: .6em 1.2em; border-radius: 2em; background: #fff; color: var(--ink); font-weight: 700; font-size: 1.05em; opacity: 0; position: relative; }
+  .ex[data-scene="1"] .ex-link { animation: ex-pop .4s 2.2s both; }
+
+  /* Scene 2: the menu */
+  .ex-menu { background: var(--bg); }
+  .ex-bar { background: var(--accent); color: #fff; padding: 2.2em 1em .9em; font-weight: 700; font-size: 1.15em; }
+  .ex-dish { position: relative; display: flex; align-items: center; gap: .5em; margin: .7em .6em 0; padding: .5em; background: #fff; border: 1px solid var(--line); border-radius: .8em; }
+  .ex-dish .pic { flex: none; width: 1.7em; height: 1.7em; border-radius: .4em; background: var(--soft); display: flex; align-items: center; justify-content: center; font-size: 1.5em; }
+  .ex-dish .pic + div { flex: 1; min-width: 0; }
+  .ex-dish b { display: block; font-size: .9em; }
+  .ex-dish div span { color: var(--muted); font-size: .85em; }
+  .ex-plus { flex: none; position: relative; width: 1.8em; height: 1.8em; border-radius: 50%; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.1em; }
+  .ex-cart { position: absolute; left: .8em; right: .8em; bottom: 1.2em; display: flex; align-items: center; justify-content: center; gap: .6em; padding: .9em; border-radius: 2em; background: var(--accent); color: #fff; font-weight: 700; font-size: 1.05em; opacity: 0; }
+  .ex-count { position: relative; width: 1.6em; height: 1.6em; border-radius: 50%; background: #fff; color: var(--accent); }
+  .ex-count i { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-style: normal; }
+  .ex[data-scene="2"] .ex-count .one { animation: ex-out .2s 1.9s both; }
+  .ex[data-scene="2"] .ex-count .two { animation: ex-pop .25s 1.9s both; }
+  .ex[data-scene="2"] .ex-cart.go { animation: ex-pop .35s 1.1s both, ex-press .3s 3.1s both; }
+
+  /* Scene 3: waiting */
+  .ex-wait, .ex-ok, .ex-ready { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 1.2em; gap: .8em; }
+  .ex-big { width: 4.5em; height: 4.5em; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.2em; }
+  .ex-wait .ex-big { background: var(--soft); }
+  .ex-big b { font-size: 2.2em; }
+  .ex-wait h4, .ex-ok h4, .ex-ready h4 { margin: 0; font-size: 1.25em; }
+  .ex-wait p, .ex-ok p, .ex-ready p { margin: 0; color: var(--muted); font-size: 1em; }
+  .ex-dots i { display: inline-block; width: .55em; height: .55em; margin: 0 .2em; border-radius: 50%; background: var(--accent); animation: ex-blink 1.2s infinite; }
+  .ex-dots i:nth-child(2) { animation-delay: .2s; }
+  .ex-dots i:nth-child(3) { animation-delay: .4s; }
+
+  /* Scene 4: accepted */
+  .ex-ok .ex-big { background: var(--accent); color: #fff; }
+  .ex[data-scene="4"] .ex-ok .ex-big { animation: ex-pop .5s .3s both; }
+  .ex-time { padding: .7em 1em; border-radius: .8em; background: var(--soft); color: var(--accent-dark); font-weight: 700; font-size: 1.1em; }
+  .ex[data-scene="4"] .ex-time { animation: ex-pop .4s 1s both; }
+
+  /* Scene 5: ready */
+  .ex-ready .ex-big { background: #fff3e0; }
+  .ex-pay { display: flex; align-items: center; gap: .5em; padding: .6em 1em; border: 1px solid var(--line); border-radius: 2em; font-weight: 700; }
+
+  /* The kitchen tablet */
+  .ex-tab-body { position: absolute; inset: 0; border: .5em solid #16211c; border-radius: 1.1em; background: var(--bg); overflow: hidden; box-shadow: 0 1.2em 2.6em rgba(0,0,0,.18); }
+  .ex-tab-top { display: flex; align-items: center; justify-content: space-between; padding: .55em .9em; background: #16211c; color: #fff; font-weight: 700; font-size: .85em; }
+  .ex-bell { position: relative; font-size: 1.25em; line-height: 1; }
+  .ex[data-scene="3"] .ex-bell { animation: ex-ring .25s .5s 6 alternate both; }
+  .ex[data-scene="3"] .ex-bell::after { content: ""; position: absolute; inset: -.3em; border: .12em solid var(--warm); border-radius: 50%; animation: ex-wave .8s .5s 2 both; }
+  .ex-card { position: absolute; left: 1em; right: 1em; top: 3em; padding: .9em 1em; background: #fff; border: .15em solid var(--warm); border-radius: .8em; box-shadow: 0 .4em 1em rgba(0,0,0,.08); }
+  .ex-card .head { display: flex; align-items: center; gap: .5em; font-weight: 700; }
+  .ex-card .tag { margin-inline-start: auto; padding: .15em .6em; border-radius: 1em; background: var(--warm); color: #fff; font-size: .75em; }
+  .ex-card ul { margin: .5em 0 0; padding: 0; list-style: none; color: var(--muted); font-size: .85em; }
+  .ex-btns, .ex-chips { position: relative; display: flex; gap: .5em; margin-top: .8em; }
+  .ex-btns > span, .ex-chips > span { position: relative; flex: 1; padding: .55em; border-radius: .6em; text-align: center; font-weight: 700; font-size: .85em; }
+  .ex-yes { background: var(--accent); color: #fff; }
+  .ex-no { border: .1em solid #b9c5be; color: var(--muted); }
+  .ex-chips { position: absolute; left: 1em; right: 1em; bottom: .9em; opacity: 0; }
+  .ex-chips > span { border: .1em solid var(--accent); color: var(--accent); }
+  .ex[data-scene="3"] .ex-card { animation: ex-pop .45s .2s both; }
+  .ex[data-scene="3"] .ex-btns { animation: ex-out .2s 2.4s both; }
+  .ex[data-scene="3"] .ex-chips { animation: ex-pop .3s 2.5s both; }
+  .ex[data-scene="3"] .ex-chips .pick { animation: ex-chip .3s 3.6s both; }
+  .ex-card.is-ok { border-color: var(--accent); }
+  .ex-card.is-ok .tag { background: var(--accent); }
+  .ex-card.is-done { border-color: var(--line); opacity: .75; }
+  .ex-card.is-done .tag { background: var(--muted); }
+  .ex-tscr { position: absolute; inset: 0; opacity: 0; transition: opacity .35s ease; }
+  .ex[data-scene="3"] .ex-t3, .ex[data-scene="4"] .ex-t4, .ex[data-scene="5"] .ex-t5 { opacity: 1; }
+  .ex-col { position: absolute; top: 3.1em; inset-inline-start: 1em; font-size: .8em; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .ex-t4 .ex-card, .ex-t5 .ex-card { top: 5em; }
+
+  /* Finger taps */
+  .ex-tap { position: absolute; z-index: 3; width: 2.4em; height: 2.4em; margin: -1.2em 0 0 -1.2em; left: 50%; top: 50%; border-radius: 50%; background: rgba(22,33,28,.28); border: .15em solid rgba(255,255,255,.9); opacity: 0; pointer-events: none; }
+  .ex[data-scene="1"] .ex-link .ex-tap { animation: ex-tap .7s 3.2s both; }
+  .ex[data-scene="2"] .t1 .ex-tap { animation: ex-tap .7s .5s both; }
+  .ex[data-scene="2"] .t2 .ex-tap { animation: ex-tap .7s 1.4s both; }
+  .ex[data-scene="2"] .ex-cart .ex-tap { animation: ex-tap .7s 2.8s both; }
+  .ex[data-scene="3"] .ex-yes .ex-tap { animation: ex-tap .7s 1.8s both; }
+  .ex[data-scene="3"] .ex-chips .pick .ex-tap { animation: ex-tap .7s 3.2s both; }
+
+  /* The QR sign on the table (scene 1) */
+  .ex-tent-card { background: #fff; border-radius: .8em; padding: 1em; text-align: center; box-shadow: 0 1em 2.4em rgba(0,0,0,.14); border-top: .45em solid var(--accent); }
+  .ex-tent-card b { display: block; margin-bottom: .6em; font-size: 1.15em; }
+  .ex-tent-base { height: .8em; margin: 0 1.2em; background: #c9d3cd; border-radius: 0 0 .6em .6em; }
+  .ex[data-scene="1"] .ex-tent { animation: ex-pop .5s .1s both; }
+
+  /* Scene 2 side notes */
+  .ex-badges p { display: flex; align-items: center; gap: .6em; margin: 0 0 .9em; padding: .7em 1em; background: #fff; border: 1px solid var(--line); border-radius: 2em; font-weight: 700; }
+
+  /* Last frame: the business name */
+  .ex-end { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.4cqw; background: rgba(246,248,246,.96); text-align: center; font-size: 2cqw; }
+  .ex-end .mark { width: 3.4em; height: 3.4em; border-radius: .8em; font-size: 1.8em; }
+  .ex-end strong { font-size: 2.6em; }
+  .ex-end .line { font-size: 1.5em; color: var(--muted); }
+  .ex-end em { font-style: normal; color: var(--accent); }
+  @media (max-width: 600px) { .ex-end { font-size: 3.2cqw; } }
+  .ex[data-scene="5"] .ex-end { animation: ex-fade .6s 2.6s both; }
+
+  @keyframes ex-scan { from { top: 0; } to { top: 100%; } }
+  @keyframes ex-pop { from { opacity: 0; transform: scale(.7); } 70% { opacity: 1; transform: scale(1.05); } to { opacity: 1; transform: none; } }
+  @keyframes ex-out { to { opacity: 0; transform: scale(.8); } }
+  @keyframes ex-fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes ex-press { 50% { transform: scale(.94); filter: brightness(.85); } to { transform: none; } }
+  @keyframes ex-tap { 0% { opacity: 0; transform: scale(1.7); } 35% { opacity: 1; transform: scale(1); } 60% { opacity: 1; transform: scale(.8); } 100% { opacity: 0; transform: scale(.8); } }
+  @keyframes ex-blink { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+  @keyframes ex-ring { from { transform: rotate(-16deg); } to { transform: rotate(16deg); } }
+  @keyframes ex-wave { from { opacity: 1; transform: scale(.6); } to { opacity: 0; transform: scale(1.8); } }
+  @keyframes ex-chip { to { background: var(--accent); color: #fff; } }
+
+  /* Captions and controls */
+  .ex-controls { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
+  .ex-segs { flex: 1; display: flex; gap: 6px; }
+  .ex-seg { flex: 1; height: 28px; padding: 0; border: 0; background: transparent; cursor: pointer; display: flex; align-items: center; }
+  .ex-seg span { position: relative; display: block; width: 100%; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+  .ex-seg i { position: absolute; inset: 0; background: var(--accent); transform: scaleX(0); transform-origin: left; }
+  [dir="rtl"] .ex-seg i { transform-origin: right; }
+  .ex-seg.done i { transform: none; }
+  .ex-seg.now i { animation: ex-fill 5s linear both; }
+  @keyframes ex-fill { to { transform: none; } }
+  .ex-seg:focus-visible span { outline: 3px solid var(--accent); outline-offset: 3px; }
+  .ex-play { flex: none; min-height: 44px; min-width: 104px; padding: 0 16px; border-radius: 999px; border: 2px solid var(--accent); background: #fff; color: var(--accent); font: inherit; font-weight: 700; font-size: 15px; cursor: pointer; }
+  .ex-caps { position: relative; margin: 14px 0 0; padding: 0; list-style: none; min-height: 6em; font-size: 19px; }
+  .ex-caps li { margin-bottom: 10px; }
+  .ex-caps b { display: block; color: var(--accent); font-size: 14px; text-transform: uppercase; letter-spacing: .05em; }
+  .ex-caps .tagline { display: block; margin-top: 4px; font-weight: 700; }
+  .ex:not(.js) .ex-controls { display: none; }
+  .ex.js .ex-caps li:not(.now) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .ex.js .ex-caps li.now { animation: ex-fade .5s both; }
+
+  .ex.paused .ex-stage *, .ex.paused .ex-stage *::before, .ex.paused .ex-stage *::after, .ex.paused .ex-seg i { animation-play-state: paused !important; }
+  @media (prefers-reduced-motion: reduce) {
+    .ex *, .ex *::before, .ex *::after { animation-duration: 1ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }
+    .ex-tap, .ex-finder::after { display: none; }
+    .ex-seg.now i { transform: none; }
+  }
+</style>
+
+<section class="ex" id="watch" data-scene="1">
+  <div class="wrap">
+    <h2>{% translate "See it in 25 seconds" %}</h2>
+    <p class="lead">{% translate "From the QR code to pickup: what your customers and your kitchen see." %}</p>
+    <div class="ex-box">
+      <div class="ex-stage" aria-hidden="true">
+        <svg width="0" height="0" style="position:absolute"><symbol id="ex-qr" viewBox="0 0 21 21"><path fill="#16211c" d="M0 0h7v1h-7zM8 0h2v1h-2zM11 0h1v1h-1zM14 0h7v1h-7zM0 1h1v1h-1zM6 1h1v1h-1zM8 1h2v1h-2zM11 1h2v1h-2zM14 1h1v1h-1zM20 1h1v1h-1zM0 2h1v1h-1zM2 2h3v1h-3zM6 2h1v1h-1zM8 2h3v1h-3zM12 2h1v1h-1zM14 2h1v1h-1zM16 2h3v1h-3zM20 2h1v1h-1zM0 3h1v1h-1zM2 3h3v1h-3zM6 3h1v1h-1zM8 3h1v1h-1zM12 3h1v1h-1zM14 3h1v1h-1zM16 3h3v1h-3zM20 3h1v1h-1zM0 4h1v1h-1zM2 4h3v1h-3zM6 4h1v1h-1zM9 4h1v1h-1zM11 4h2v1h-2zM14 4h1v1h-1zM16 4h3v1h-3zM20 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM8 5h2v1h-2zM11 5h1v1h-1zM14 5h1v1h-1zM20 5h1v1h-1zM0 6h7v1h-7zM9 6h1v1h-1zM11 6h2v1h-2zM14 6h7v1h-7zM8 7h1v1h-1zM10 7h2v1h-2zM0 8h2v1h-2zM4 8h1v1h-1zM9 8h1v1h-1zM11 8h2v1h-2zM14 8h3v1h-3zM0 9h1v1h-1zM4 9h1v1h-1zM7 9h1v1h-1zM9 9h1v1h-1zM14 9h2v1h-2zM17 9h4v1h-4zM0 10h1v1h-1zM2 10h3v1h-3zM6 10h2v1h-2zM12 10h3v1h-3zM17 10h4v1h-4zM0 11h1v1h-1zM2 11h4v1h-4zM12 11h1v1h-1zM17 11h3v1h-3zM0 12h11v1h-11zM13 12h5v1h-5zM20 12h1v1h-1zM8 13h5v1h-5zM14 13h2v1h-2zM18 13h1v1h-1zM20 13h1v1h-1zM0 14h7v1h-7zM12 14h3v1h-3zM18 14h2v1h-2zM0 15h1v1h-1zM6 15h1v1h-1zM13 15h1v1h-1zM15 15h5v1h-5zM0 16h1v1h-1zM2 16h3v1h-3zM6 16h1v1h-1zM9 16h1v1h-1zM13 16h5v1h-5zM0 17h1v1h-1zM2 17h3v1h-3zM6 17h1v1h-1zM8 17h1v1h-1zM11 17h1v1h-1zM16 17h2v1h-2zM19 17h1v1h-1zM0 18h1v1h-1zM2 18h3v1h-3zM6 18h1v1h-1zM9 18h2v1h-2zM13 18h3v1h-3zM18 18h1v1h-1zM0 19h1v1h-1zM6 19h1v1h-1zM9 19h1v1h-1zM11 19h2v1h-2zM17 19h1v1h-1zM20 19h1v1h-1zM0 20h7v1h-7zM8 20h3v1h-3zM12 20h3v1h-3zM16 20h2v1h-2zM20 20h1v1h-1z"/></symbol></svg>
+
+        {# Scene 1: the QR code sign on the table #}
+        <div class="ex-tent">
+          <div class="ex-tent-card"><b>{% translate "Scan to order" %}</b><svg viewBox="0 0 21 21"><use href="#ex-qr"/></svg></div>
+          <div class="ex-tent-base"></div>
+        </div>
+
+        {# Scene 2: notes beside the phone #}
+        <div class="ex-badges">
+          <p><span>📲</span>{% translate "No app to download" %}</p>
+          <p><span>📵</span>{% translate "No phone call" %}</p>
+        </div>
+
+        {# The customer's phone: one screen per scene #}
+        <div class="ex-phone"><div class="ex-phone-body">
+          <div class="ex-scr ex-cam">
+            <div class="ex-finder"><svg viewBox="0 0 21 21"><use href="#ex-qr"/></svg></div>
+            <div class="ex-link">{% translate "Open menu" %}<span class="ex-tap"></span></div>
+          </div>
+          <div class="ex-scr ex-menu">
+            <div class="ex-bar">MoMo</div>
+            <div class="ex-dish"><span class="pic">🥟</span><div><b>{% translate "Chicken momo" %}</b><span>$11.00</span></div><span class="ex-plus t1">+<span class="ex-tap"></span></span></div>
+            <div class="ex-dish"><span class="pic">🍚</span><div><b>{% translate "Veggie fried rice" %}</b><span>$10.50</span></div><span class="ex-plus">+</span></div>
+            <div class="ex-dish"><span class="pic">🥭</span><div><b>{% translate "Mango lassi" %}</b><span>$5.00</span></div><span class="ex-plus t2">+<span class="ex-tap"></span></span></div>
+            <div class="ex-cart go"><span class="ex-count"><i class="one">1</i><i class="two" style="opacity:0">2</i></span>{% translate "Place pickup order" %}<span class="ex-tap"></span></div>
+          </div>
+          <div class="ex-scr ex-wait">
+            <div class="ex-big"><b>🧾</b></div>
+            <h4>{% blocktranslate with number="1042" %}Order #{{ number }}{% endblocktranslate %}</h4>
+            <p>{% translate "Waiting for the restaurant to accept your order." %}</p>
+            <div class="ex-dots"><i></i><i></i><i></i></div>
+          </div>
+          <div class="ex-scr ex-ok">
+            <div class="ex-big"><b>✓</b></div>
+            <h4>{% translate "Accepted" %}</h4>
+            <div class="ex-time">{% blocktranslate with time=ex_ready_time %}Ready at about {{ time }}{% endblocktranslate %}</div>
+          </div>
+          <div class="ex-scr ex-ready">
+            <div class="ex-big"><b>🛍️</b></div>
+            <h4>{% translate "Ready for pickup!" %}</h4>
+            <div class="ex-pay"><span>💵</span>{% translate "Pay at pickup" %} · $16.00</div>
+          </div>
+        </div></div>
+
+        {# The kitchen tablet: scenes 3 to 5 #}
+        <div class="ex-tablet"><div class="ex-tab-body">
+          <div class="ex-tab-top"><span>{% translate "Kitchen" %} · MoMo</span><span class="ex-bell">🔔</span></div>
+          <div class="ex-tscr ex-t3">
+            <div class="ex-card">
+              <div class="head">#1042 · Sam <span class="tag">{% translate "New order" %}</span></div>
+              <ul><li>1 × {% translate "Chicken momo" %}</li><li>1 × {% translate "Mango lassi" %}</li><li>{% translate "As soon as possible" %}</li></ul>
+              <div class="ex-btns"><span class="ex-yes">{% translate "Accept" %}<span class="ex-tap"></span></span><span class="ex-no">{% translate "Reject" %}</span></div>
+            </div>
+            <div class="ex-chips"><span class="pick">{% blocktranslate with n=15 %}{{ n }} min{% endblocktranslate %}<span class="ex-tap"></span></span><span>{% blocktranslate with n=30 %}{{ n }} min{% endblocktranslate %}</span><span>{% blocktranslate with n=45 %}{{ n }} min{% endblocktranslate %}</span></div>
+          </div>
+          <div class="ex-tscr ex-t4">
+            <div class="ex-col">{% translate "Accepted" %}</div>
+            <div class="ex-card is-ok">
+              <div class="head">#1042 · Sam <span class="tag">{{ ex_ready_time }}</span></div>
+              <ul><li>1 × {% translate "Chicken momo" %}</li><li>1 × {% translate "Mango lassi" %}</li></ul>
+            </div>
+          </div>
+          <div class="ex-tscr ex-t5">
+            <div class="ex-col">{% translate "Collected" %}</div>
+            <div class="ex-card is-done">
+              <div class="head">#1042 · Sam <span class="tag">✓ {% translate "Collected" %}</span></div>
+              <ul><li>1 × {% translate "Chicken momo" %}</li><li>1 × {% translate "Mango lassi" %}</li></ul>
+            </div>
+          </div>
+        </div></div>
+
+        {# Last frame #}
+        <div class="ex-end">
+          <span class="mark">{{ brand_mark }}</span>
+          <strong>{{ brand }}</strong>
+          <span class="line">{% blocktranslate %}Phone orders, <em>without the phone.</em>{% endblocktranslate %}</span>
+        </div>
+      </div>
+
+      <div class="ex-controls" role="group" aria-label="{% translate "Animation controls" %}">
+        <div class="ex-segs">
+          <button class="ex-seg" type="button" aria-label="1. {% translate "Scan" %}"><span><i></i></span></button>
+          <button class="ex-seg" type="button" aria-label="2. {% translate "Order" %}"><span><i></i></span></button>
+          <button class="ex-seg" type="button" aria-label="3. {% translate "Kitchen" %}"><span><i></i></span></button>
+          <button class="ex-seg" type="button" aria-label="4. {% translate "Ready time" %}"><span><i></i></span></button>
+          <button class="ex-seg" type="button" aria-label="5. {% translate "Pickup" %}"><span><i></i></span></button>
+        </div>
+        <button class="ex-play" type="button" data-play="{% translate "Play" %}" data-pause="{% translate "Pause" %}">{% translate "Play" %}</button>
+      </div>
+
+      <ol class="ex-caps">
+        <li class="now"><b>{% translate "Scan" %}</b>{% translate "Your customer scans the QR code on the table, the window or a flyer." %}</li>
+        <li><b>{% translate "Order" %}</b>{% translate "They choose dishes from your menu and order from their own phone, with no app and no phone call." %}</li>
+        <li><b>{% translate "Kitchen" %}</b>{% translate "Your kitchen tablet chimes, and staff tap Accept and set a ready time." %}</li>
+        <li><b>{% translate "Ready time" %}</b>{% translate "The customer sees right away that the order is accepted and when it will be ready." %}</li>
+        <li><b>{% translate "Pickup" %}</b>{% translate "They pick it up and pay at the counter." %} <span class="tagline">{% blocktranslate %}{{ brand }}: phone orders, without the phone.{% endblocktranslate %}</span></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<script>
+  (function () {
+    var ex = document.getElementById("watch");
+    if (!ex) return;
+    var SCENES = 5, SCENE_MS = 5000;
+    var segs = ex.querySelectorAll(".ex-seg");
+    var caps = ex.querySelectorAll(".ex-caps li");
+    var btn = ex.querySelector(".ex-play");
+    var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var scene = 1, timer = null, endsAt = 0, left = SCENE_MS;
+    var playing = false, wanted = !calm, onScreen = false;
+
+    ex.classList.add("js");
+
+    function show(n) {
+      scene = n;
+      ex.setAttribute("data-scene", n);
+      for (var i = 0; i < SCENES; i++) {
+        segs[i].classList.toggle("done", i < n - 1);
+        segs[i].classList.remove("now");
+        caps[i].classList.toggle("now", i === n - 1);
+        if (i === n - 1) segs[i].setAttribute("aria-current", "step"); else segs[i].removeAttribute("aria-current");
+      }
+      void segs[n - 1].offsetWidth;  // restart the progress bar's fill
+      segs[n - 1].classList.add("now");
+      left = SCENE_MS;
+    }
+    function wait() {
+      clearTimeout(timer);
+      endsAt = Date.now() + left;
+      timer = setTimeout(function () { show(scene % SCENES + 1); if (playing) wait(); }, left);
+    }
+    function play() {
+      if (playing) return;
+      playing = true;
+      ex.classList.remove("paused");
+      wait();
+      btn.textContent = btn.getAttribute("data-pause");
+    }
+    function pause() {
+      if (playing) left = Math.max(0, endsAt - Date.now());
+      playing = false;
+      clearTimeout(timer);
+      if (!calm) ex.classList.add("paused");
+      btn.textContent = btn.getAttribute("data-play");
+    }
+    // Plays only while the visitor wants it, it is on screen and the tab is open.
+    function sync() { if (wanted && onScreen && !document.hidden) play(); else pause(); }
+
+    btn.addEventListener("click", function () { wanted = !playing; sync(); if (wanted && !playing) play(); });
+    segs.forEach(function (seg, i) {
+      seg.addEventListener("click", function () {
+        show(i + 1);
+        if (!calm) wanted = true;
+        if (playing) wait(); else sync();
+      });
+    });
+    document.addEventListener("visibilitychange", sync);
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver(function (entries) { onScreen = entries[0].isIntersecting; sync(); }, { threshold: 0.4 })
+        .observe(ex.querySelector(".ex-stage"));
+    } else {
+      onScreen = true;
+    }
+    show(1);
+    sync();
+  })();
+</script>
