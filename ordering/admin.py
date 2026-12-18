@@ -3,7 +3,7 @@ from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import UserAdmin
 
-from .models import MenuCategory, MenuItem, Restaurant, StaffProfile
+from .models import MenuCategory, MenuItem, OptionChoice, OptionGroup, Restaurant, StaffProfile
 
 
 def staff_restaurant_id(user):
@@ -146,6 +146,43 @@ class MenuItemAdmin(OwnerScopedMixin, admin.ModelAdmin):
                 restaurant_id=staff_restaurant_id(request.user)
             )
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+
+class OptionGroupAdminForm(forms.ModelForm):
+    class Meta:
+        model = OptionGroup
+        fields = "__all__"
+        widgets = {"name_ar": forms.TextInput(attrs=ARABIC_INPUT)}
+
+    def clean(self):
+        cleaned = super().clean()
+        restaurant = cleaned.get("restaurant")
+        items = cleaned.get("items")
+        if restaurant and items:
+            other = [i.name for i in items if i.category.restaurant_id != restaurant.pk]
+            if other:
+                self.add_error("items", "These dishes belong to another restaurant: " + ", ".join(other))
+        return cleaned
+
+
+class OptionChoiceInline(admin.TabularInline):
+    model = OptionChoice
+    extra = 3
+    fields = ("name", "name_ar", "price", "available", "sort_order")
+
+    def get_fields(self, request, obj=None):
+        return without_arabic(request, self.fields)
+
+
+@admin.register(OptionGroup)
+class OptionGroupAdmin(OwnerScopedMixin, admin.ModelAdmin):
+    """Add-ons and options. Owners use their own Options page; this is for the platform operator."""
+    form = OptionGroupAdminForm
+    list_display = ("name", "restaurant", "required", "max_choices", "sort_order")
+    list_filter = ("restaurant",)
+    search_fields = ("name", "name_ar")
+    filter_horizontal = ("items",)
+    inlines = [OptionChoiceInline]
 
 
 class StaffProfileInline(admin.StackedInline):

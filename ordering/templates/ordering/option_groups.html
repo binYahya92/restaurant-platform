@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Options - {{ restaurant.name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --accent: {{ restaurant.theme_color }}; --ink: #16211c; --muted: #4f5d56; --line: #dde4df; --bg: #f6f8f6; --pad: 16px; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: 'DM Sans', system-ui, sans-serif; }
+    header { background: var(--accent); color: #fff; padding: 14px var(--pad); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    header h1 { margin: 0; font-size: 1.3rem; }
+    header a { color: #fff; font-weight: 700; display: inline-flex; align-items: center; min-height: 44px; }
+    .page { max-width: 960px; margin: 0 auto; padding: 0 var(--pad) 40px; }
+    .hint { color: var(--muted); margin: 14px 0 0; line-height: 1.5; }
+    .ok { background: #dff1e7; color: #0b5a47; padding: 12px 16px; border-radius: 10px; font-weight: 700; margin-top: 14px; }
+    .err { background: #fdecea; color: #b00020; padding: 12px 16px; border-radius: 10px; font-weight: 700; margin-top: 14px; }
+    .tools { margin: 14px 0; }
+    .add { min-height: 48px; padding: 0 16px; display: inline-flex; align-items: center; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 700; text-decoration: none; }
+    .grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+    .group { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; scroll-margin-top: 16px; }
+    .group:target { background: #fff8d6; }
+    .group-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px 12px; flex-wrap: wrap; }
+    .group h2 { margin: 0; font-size: 1.1rem; overflow-wrap: anywhere; }
+    .rule { color: var(--muted); font-size: .9rem; margin-top: 2px; }
+    .ar { color: var(--muted); font-size: .9rem; }
+    .group-tools { display: flex; gap: 6px; flex-wrap: wrap; }
+    .group-tools form { margin: 0; }
+    .small { min-height: 44px; min-width: 44px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; border: 2px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); font: inherit; font-weight: 700; font-size: .9rem; text-decoration: none; cursor: pointer; }
+    .small:disabled { opacity: .35; cursor: default; }
+    .small.danger { color: #b00020; border-color: #e0b4ba; }
+    ul.choices { list-style: none; margin: 10px 0 0; padding: 0; }
+    ul.choices li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+    ul.choices li.sold span:first-child { color: var(--muted); text-decoration: line-through; }
+    .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #fdecea; color: #b00020; font-size: .8rem; font-weight: 700; text-decoration: none; }
+    .price { font-weight: 700; white-space: nowrap; }
+    .dishes { margin-top: 10px; font-size: .9rem; color: var(--muted); line-height: 1.5; }
+    .dishes strong { color: var(--ink); }
+    .empty { background: #fff; border: 1px dashed #b9c6bf; border-radius: 14px; padding: 18px; color: var(--muted); line-height: 1.5; }
+    a:focus-visible, button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+    @media (min-width: 720px) { :root { --pad: 24px; } .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>{{ restaurant.name }} &middot; Options</h1>
+    <a href="{% url 'menu_availability' subdomain=restaurant.subdomain %}">&larr; Back to menu</a>
+  </header>
+
+  <div class="page">
+    {% for m in messages %}<div class="{% if m.level_tag == 'error' %}err{% else %}ok{% endif %}" role="status">{{ m }}</div>{% endfor %}
+    <p class="hint">Option groups are questions a dish can ask, like <strong>Spice level</strong> (pick one) or <strong>Extras</strong> (pick a few, each with its own price). Make a group once and tick every dish that should ask it. Dishes without groups are ordered as before.</p>
+
+    <div class="tools">
+      <a class="add" href="{% url 'option_group_add' subdomain=restaurant.subdomain %}">+ Add option group</a>
+    </div>
+
+    {% if groups %}
+      <div class="grid">
+        {% for group in groups %}
+          <section class="group" id="group-{{ group.pk }}">
+            <div class="group-head">
+              <div>
+                <h2>{{ group.name }}</h2>
+                {% if restaurant.arabic_enabled and group.name_ar %}<div class="ar" dir="rtl" lang="ar">{{ group.name_ar }}</div>{% endif %}
+                <div class="rule">{{ group.rule_label }}</div>
+              </div>
+              <div class="group-tools">
+                <form method="post" action="{% url 'option_group_move' subdomain=restaurant.subdomain pk=group.pk %}">
+                  {% csrf_token %}<button type="submit" name="direction" value="up" class="small" aria-label="Move {{ group.name }} up" {% if group.first %}disabled{% endif %}>&uarr;</button>
+                </form>
+                <form method="post" action="{% url 'option_group_move' subdomain=restaurant.subdomain pk=group.pk %}">
+                  {% csrf_token %}<button type="submit" name="direction" value="down" class="small" aria-label="Move {{ group.name }} down" {% if group.last %}disabled{% endif %}>&darr;</button>
+                </form>
+                <a class="small" href="{% url 'option_group_edit' subdomain=restaurant.subdomain pk=group.pk %}" aria-label="Edit {{ group.name }}">Edit</a>
+                <form method="post" action="{% url 'option_group_delete' subdomain=restaurant.subdomain pk=group.pk %}"
+                      onsubmit="return confirm('Delete the option group {{ group.name|escapejs }}? It comes off every dish. Past orders keep their choices.')">
+                  {% csrf_token %}<button type="submit" class="small danger">Delete</button>
+                </form>
+              </div>
+            </div>
+
+            <ul class="choices">
+              {% for choice in group.choices.all %}
+                <li{% if not choice.available %} class="sold"{% endif %}>
+                  <span>{{ choice.name }}{% if restaurant.arabic_enabled and choice.name_ar %} <span class="ar">· <bdi dir="rtl" lang="ar">{{ choice.name_ar }}</bdi></span>{% endif %}{% if not choice.available %} <span class="tag">Sold out</span>{% endif %}</span>
+                  <span class="price">{% if choice.price %}{{ choice.price_display }}{% else %}Free{% endif %}</span>
+                </li>
+              {% endfor %}
+            </ul>
+
+            <div class="dishes">
+              {% if group.dish_names %}
+                <strong>On {{ group.dish_names|length }} dish{{ group.dish_names|length|pluralize:"es" }}:</strong> {{ group.dish_names|join:", " }}
+              {% else %}
+                <strong>Not on any dish yet.</strong> Tap Edit and tick the dishes that should ask this.
+              {% endif %}
+            </div>
+          </section>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty">No option groups yet. Tap <strong>+ Add option group</strong> to make your first one, for example "Spice level" with Mild, Medium and Hot.</div>
+    {% endif %}
+  </div>
+</body>
+</html>
