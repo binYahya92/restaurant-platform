@@ -22,6 +22,7 @@
     .thumb { flex: none; width: 64px; height: 64px; object-fit: cover; border-radius: 10px; }
     .info { flex: 1; min-width: 0; }
     .name { font-size: 16px; font-weight: 700; }
+    .choices { margin-top: 2px; font-size: 13px; color: var(--ink); line-height: 1.4; overflow-wrap: anywhere; }
     .unit { margin-top: 2px; font-size: 13px; color: var(--muted); }
     .controls { margin-top: 10px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .controls form { margin: 0; }
@@ -78,24 +79,25 @@
               {% endif %}
               <div class="info">
                 <div class="name">{{ line.item.display_name }}</div>
-                <div class="unit">{% blocktranslate with price=line.item.price_display %}{{ price }} each{% endblocktranslate %}</div>
+                {% if line.choices %}<div class="choices">{% for c in line.choices %}{{ c.display_name }}{% if c.price %} (+${{ c.price|floatformat:"2u" }}){% endif %}{% if not forloop.last %}{% if LANGUAGE_BIDI %}، {% else %}, {% endif %}{% endif %}{% endfor %}</div>{% endif %}
+                <div class="unit">{% blocktranslate with price=line.unit_price_display %}{{ price }} each{% endblocktranslate %}</div>
                 <div class="controls">
                   <form method="post" action="{% url 'update_cart' subdomain=restaurant.subdomain %}">
                     {% csrf_token %}
-                    <input type="hidden" name="item_id" value="{{ line.item.pk }}">
+                    <input type="hidden" name="key" value="{{ line.key }}">
                     <input type="hidden" name="quantity" value="{{ line.quantity|add:'-1' }}">
                     <button class="circle minus" type="submit" aria-label="{% blocktranslate with name=line.item.display_name %}Remove one {{ name }}{% endblocktranslate %}">&minus;</button>
                   </form>
                   <span class="qty">{{ line.quantity }}</span>
                   <form method="post" action="{% url 'update_cart' subdomain=restaurant.subdomain %}">
                     {% csrf_token %}
-                    <input type="hidden" name="item_id" value="{{ line.item.pk }}">
+                    <input type="hidden" name="key" value="{{ line.key }}">
                     <input type="hidden" name="quantity" value="{{ line.quantity|add:'1' }}">
                     <button class="circle" type="submit" aria-label="{% blocktranslate with name=line.item.display_name %}Add one {{ name }}{% endblocktranslate %}">+</button>
                   </form>
                   <form method="post" action="{% url 'update_cart' subdomain=restaurant.subdomain %}">
                     {% csrf_token %}
-                    <input type="hidden" name="item_id" value="{{ line.item.pk }}">
+                    <input type="hidden" name="key" value="{{ line.key }}">
                     <input type="hidden" name="quantity" value="0">
                     <button class="remove" type="submit">{% translate "Remove" %}</button>
                   </form>
