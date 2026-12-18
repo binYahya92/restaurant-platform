@@ -39,6 +39,29 @@ class HomePageTests(TestCase):
         self.assertContains(arabic, "<title>اسم ·")
         self.assertContains(arabic, "بخصوص «اسم»")
 
+    def test_explainer_animation_in_english(self):
+        response = self.client.get("/")
+        self.assertContains(response, 'id="watch"')
+        self.assertContains(response, "See it in 25 seconds")
+        self.assertContains(response, "Your customer scans the QR code on the table, the window or a flyer.")
+        self.assertContains(response, "They pick it up and pay at the counter.")
+        self.assertContains(response, "Hadir: phone orders, without the phone.")
+        self.assertContains(response, 'class="ex-seg"', count=5)  # one bar per scene
+
+    def test_explainer_animation_in_arabic(self):
+        response = self.client.get("/ar/")
+        self.assertContains(response, "شاهده خلال 25 ثانية")
+        self.assertContains(response, "يمسح الزبون رمز QR على الطاولة أو الواجهة أو المنشور.")
+        self.assertContains(response, "ترنّ شاشة المطبخ، فيضغط الموظف «قبول» ويحدد وقت التجهيز.")
+        self.assertContains(response, "حاضر: طلبات الهاتف، بلا هاتف.")
+        self.assertContains(response, "جاهز تقريبًا الساعة 12:45 م")
+        self.assertNotContains(response, "Place pickup order")  # the drawing is translated too
+
+    @override_settings(BRAND_NAME={"en": "Testname", "ar": "اسم"}, BRAND_MARK="T")
+    def test_explainer_uses_business_name_from_settings(self):
+        self.assertContains(self.client.get("/"), "Testname: phone orders, without the phone.")
+        self.assertContains(self.client.get("/ar/"), "اسم: طلبات الهاتف، بلا هاتف.")
+
     def test_language_button_points_to_other_language(self):
         self.assertContains(self.client.get("/"), 'name="next" value="/ar/"')
         self.assertContains(self.client.get("/ar/"), 'name="next" value="/"')

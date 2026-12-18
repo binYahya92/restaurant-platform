@@ -642,6 +642,92 @@ msgstr "اترك رقمك وسنتصل بك لتحديد موعد، ويمكنن
 msgid "We only use your number to call you about %(brand)s."
 msgstr "نستخدم رقمك فقط للاتصال بك بخصوص «%(brand)s»."
 
+# Home page explainer animation (marketing/templates/marketing/explainer.html)
+msgid "12:45 PM"
+msgstr "12:45 م"
+
+msgid "See it in 25 seconds"
+msgstr "شاهده خلال 25 ثانية"
+
+msgid "From the QR code to pickup: what your customers and your kitchen see."
+msgstr "من رمز QR إلى الاستلام: ما يراه زبائنك وما يراه مطبخك."
+
+msgid "Scan to order"
+msgstr "امسح للطلب"
+
+msgid "No app to download"
+msgstr "بلا تطبيق للتنزيل"
+
+msgid "No phone call"
+msgstr "بلا مكالمة هاتفية"
+
+msgid "Open menu"
+msgstr "افتح القائمة"
+
+msgid "Chicken momo"
+msgstr "مومو دجاج"
+
+msgid "Veggie fried rice"
+msgstr "أرز مقلي بالخضار"
+
+msgid "Mango lassi"
+msgstr "لاسي مانجو"
+
+msgid "Kitchen"
+msgstr "المطبخ"
+
+msgid "New order"
+msgstr "طلب جديد"
+
+msgid "Accept"
+msgstr "قبول"
+
+msgid "Reject"
+msgstr "رفض"
+
+#, python-format
+msgid "%(n)s min"
+msgstr "%(n)s دقيقة"
+
+msgid "Animation controls"
+msgstr "التحكم في العرض"
+
+msgid "Scan"
+msgstr "المسح"
+
+msgid "Order"
+msgstr "الطلب"
+
+msgid "Ready time"
+msgstr "وقت التجهيز"
+
+msgid "Pickup"
+msgstr "الاستلام"
+
+msgid "Play"
+msgstr "تشغيل"
+
+msgid "Pause"
+msgstr "إيقاف مؤقت"
+
+msgid "Your customer scans the QR code on the table, the window or a flyer."
+msgstr "يمسح الزبون رمز QR على الطاولة أو الواجهة أو المنشور."
+
+msgid "They choose dishes from your menu and order from their own phone, with no app and no phone call."
+msgstr "يختار أطباقه من قائمتك ويطلب من جواله، بلا تطبيق وبلا مكالمة."
+
+msgid "Your kitchen tablet chimes, and staff tap Accept and set a ready time."
+msgstr "ترنّ شاشة المطبخ، فيضغط الموظف «قبول» ويحدد وقت التجهيز."
+
+msgid "The customer sees right away that the order is accepted and when it will be ready."
+msgstr "يرى الزبون فورًا أن طلبه قُبل ومتى سيكون جاهزًا."
+
+msgid "They pick it up and pay at the counter."
+msgstr "يستلم طلبه ويدفع عند الاستلام."
+
+#, python-format
+msgid "%(brand)s: phone orders, without the phone."
+msgstr "%(brand)s: طلبات الهاتف، بلا هاتف."
 # Dish add-ons and options (menu choices panel, cart checks)
 msgid "Sold out"
 msgstr "نفدت الكمية"
