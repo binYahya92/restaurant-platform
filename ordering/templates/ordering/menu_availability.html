@@ -90,6 +90,7 @@
       <button type="button" class="chip" id="only-sold" aria-pressed="false">Sold out only</button>
       {% if is_owner and has_categories %}<a class="add" href="{% url 'dish_add' subdomain=restaurant.subdomain %}">+ Add dish</a>{% endif %}
       {% if is_owner %}<a class="add second" href="{% url 'category_add' subdomain=restaurant.subdomain %}">+ Add category</a>{% endif %}
+      {% if is_owner %}<a class="add second" href="{% url 'option_groups' subdomain=restaurant.subdomain %}">Options</a>{% endif %}
     </div>
 
     {% for s in sections %}
@@ -135,6 +136,7 @@
               <div class="text">
                 <div class="name">{{ item.name }}</div>
                 <div class="price">{{ item.price_display }}{% if is_owner and not item.taxable %} <span class="tag">No tax</span>{% endif %}</div>
+                {% if is_owner and item.option_groups.all %}<div class="muted-note">Options: {% for g in item.option_groups.all %}{{ g.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
               </div>
               <div class="ctl">
                 <span class="state">{% if item.available %}Available{% else %}Sold out{% endif %}</span>

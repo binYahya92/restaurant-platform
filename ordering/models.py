@@ -203,6 +203,80 @@ class MenuItem(models.Model):
     
 
 
+# ---- Add-ons and options (for example "Spice level" or "Extras") ----
+# A group belongs to one restaurant and can be attached to any of its dishes.
+# A dish with no groups is ordered exactly as before.
+
+MAX_GROUP_CHOICES = 20  # the most choices "pick up to" can allow
+
+
+class OptionGroup(models.Model):
+    restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="option_groups")
+    name = models.CharField(max_length=80, help_text='What customers are choosing, for example "Spice level" or "Extras".')
+    name_ar = models.CharField("name (Arabic)", max_length=80, blank=True,
+                               help_text="Optional. If blank, the English name shows.")
+    # Required: the customer must pick at least one choice before adding the dish.
+    # Optional: they can skip the group.
+    required = models.BooleanField(default=False)
+    # The most choices a customer can pick in this group. 1 = one choice only (round buttons).
+    max_choices = models.PositiveSmallIntegerField(
+        "pick up to", default=1, help_text="The most choices a customer can pick. 1 means one choice only.")
+    # Customers see a dish's groups in this order (the same order on every dish).
+    sort_order = models.PositiveIntegerField(default=0)
+    items = models.ManyToManyField(MenuItem, related_name="option_groups", blank=True,
+                                   help_text="The dishes that ask this question.")
+
+    class Meta:
+        ordering = ["sort_order", "pk"]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def display_name(self):
+        return in_customer_language(self.name, self.name_ar)
+
+    @property
+    def single(self):
+        """Only one choice allowed: shown as round buttons instead of tick boxes."""
+        return self.max_choices <= 1
+
+    @property
+    def rule_label(self):
+        """For staff pages: "Required, pick 1" or "Optional, up to 3"."""
+        kind = "Required" if self.required else "Optional"
+        if self.single:
+            return f"{kind}, pick 1"
+        return f"{kind}, up to {self.max_choices}"
+
+
+class OptionChoice(models.Model):
+    group = models.ForeignKey(OptionGroup, on_delete=models.CASCADE, related_name="choices")
+    name = models.CharField(max_length=80)
+    name_ar = models.CharField("name (Arabic)", max_length=80, blank=True,
+                               help_text="Optional. If blank, the English name shows.")
+    # Added to the dish price for each dish ordered. 0 for a free choice like "Mild".
+    price = models.DecimalField("extra price", max_digits=8, decimal_places=2, default=0)
+    # The day-to-day sold out switch for one choice (the dish itself stays on the menu).
+    available = models.BooleanField(default=True)
+    sort_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["sort_order", "pk"]
+
+    def __str__(self):
+        return f"{self.group.name}: {self.name}"
+
+    @property
+    def display_name(self):
+        return in_customer_language(self.name, self.name_ar)
+
+    @property
+    def price_display(self):
+        """ "+$1.50", or "" when the choice is free."""
+        return f"+${self.price:.2f}" if self.price else ""
+
+
 class Order(models.Model):
     STATUS_CHOICES = [
         ("pending", "Pending"),

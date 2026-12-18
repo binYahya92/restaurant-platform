@@ -28,6 +28,10 @@
     .check { display: flex; gap: 10px; align-items: center; min-height: 44px; font-weight: 700; }
     .check input { width: 24px; height: 24px; flex: none; accent-color: var(--accent); }
     .check label { margin: 0; }
+    .options div > div, .options > div > label { margin: 0; }
+    .options label { display: flex; gap: 10px; align-items: center; min-height: 44px; font-weight: 500; margin: 0; }
+    .card .sub a { color: var(--accent); font-weight: 700; }
+    .options input { width: 24px; height: 24px; flex: none; accent-color: var(--accent); }
     .photo { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
     .photo img, .photo .ph { flex: none; width: 112px; height: 112px; border-radius: 12px; object-fit: cover; background: #eef2ef; }
     .photo .ph { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; border: 1px dashed #b9c6bf; }
@@ -86,6 +90,17 @@
         </div>
       </div>
       {% if saved_photo_url %}<div class="field check">{{ form.remove_photo }}{{ form.remove_photo.label_tag }}</div>{% endif %}
+    </div>
+
+    <div class="card">
+      <h2>Options</h2>
+      {% url 'option_groups' subdomain=restaurant.subdomain as options_url %}
+      {% if has_option_groups %}
+        <p class="sub">Questions customers answer when they add this dish, like Spice level or Extras. Leave all unticked for a dish with no choices. <a href="{{ options_url }}">Manage option groups</a></p>
+        <div class="field options">{{ form.option_groups }}{{ form.option_groups.errors }}</div>
+      {% else %}
+        <p class="sub" style="margin:0">No option groups yet. To let customers pick things like Spice level or Extras, <a href="{{ options_url }}">set up option groups</a> first. (Save this dish before you leave, or your changes here are lost.)</p>
+      {% endif %}
     </div>
 
     {% if restaurant.arabic_enabled %}

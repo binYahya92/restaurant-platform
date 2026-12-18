@@ -14,11 +14,14 @@ from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import render, get_object_or_404, redirect
 from django.views.decorators.http import require_http_methods
 
-from .forms import CategoryForm, CheckoutForm, ClosedDateForm, DayHoursForm, RestaurantSettingsForm, DishForm, FindOrderForm, StaffAddForm, StaffPasswordForm
+from .forms import (
+    CategoryForm, CheckoutForm, ClosedDateForm, DayHoursForm, RestaurantSettingsForm, DishForm, FindOrderForm,
+    OptionChoiceFormSet, OptionGroupForm, StaffAddForm, StaffPasswordForm,
+)
 from . import menu_import, pickup_slots
 from .client_ip import client_ip  # the visitor's real address, also behind Railway's proxy
 from .language import customer_language
-from .models import Restaurant, ClosedDate, DayHours, MenuCategory, MenuItem, StaffProfile, Order, OrderEvent, OrderItem, MenuImport, SCHEDULE_WINDOW_MINUTES, ALERT_ESCALATE_MINUTES
+from .models import Restaurant, ClosedDate, DayHours, MenuCategory, MenuItem, OptionGroup, StaffProfile, Order, OrderEvent, OrderItem, MenuImport, SCHEDULE_WINDOW_MINUTES, ALERT_ESCALATE_MINUTES
 from . import staff_sessions
 
 from datetime import date, datetime, time, timedelta
@@ -1080,7 +1083,7 @@ def staff_home(request):
 def menu_availability(request, subdomain):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     owner = is_owner(request.user)
-    categories = list(restaurant.categories.order_by("sort_order", "pk").prefetch_related("items"))
+    categories = list(restaurant.categories.order_by("sort_order", "pk").prefetch_related("items__option_groups"))
     sections = []
     for i, category in enumerate(categories):
         # Hidden dishes are the owner's business: kitchen staff don't see them at all.
@@ -1291,7 +1294,10 @@ def save_dish_form(request, restaurant, item):
             new_upload = "photo" in request.FILES
             if form.cleaned_data.get("remove_photo") and not new_upload:
                 dish.photo = None
-            dish.save()
+            with transaction.atomic():
+                dish.save()
+                if "option_groups" in form.cleaned_data:
+                    dish.option_groups.set(form.cleaned_data["option_groups"])
             # Delete the old photo file only after the new one is safely saved.
             if old_photo and (new_upload or not dish.photo):
                 dish.photo.storage.delete(old_photo)
@@ -1303,6 +1309,7 @@ def save_dish_form(request, restaurant, item):
     return render(request, "ordering/dish_form.html", {
         "restaurant": restaurant,
         "form": form,
+        "has_option_groups": restaurant.option_groups.exists(),
         "item_pk": item.pk,
         "saved_name": saved_name,
         "saved_photo_url": saved_photo_url,
@@ -1346,6 +1353,131 @@ def dish_edit(request, subdomain, pk):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     item = get_object_or_404(MenuItem, pk=pk, category__restaurant=restaurant)
     return save_dish_form(request, restaurant, item)
+
+
+# ---- Add-ons and options: the owner's "Options" pages ----
+
+def options_url(subdomain, group=None):
+    url = reverse("option_groups", kwargs={"subdomain": subdomain})
+    return f"{url}#group-{group.pk}" if group else url
+
+
+@never_cache
+@owner_required
+def option_groups(request, subdomain):
+    """Every option group of this restaurant, with its choices and the dishes that use it."""
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    groups = list(restaurant.option_groups.prefetch_related("choices", "items"))
+    for i, group in enumerate(groups):
+        group.first, group.last = i == 0, i == len(groups) - 1
+        group.dish_names = sorted(item.name for item in group.items.all())
+    return render(request, "ordering/option_groups.html", {"restaurant": restaurant, "groups": groups})
+
+
+def dish_sections_for(restaurant, selected_ids):
+    """The restaurant's dishes by category, each marked ticked or not, for the group page's tick list."""
+    sections = []
+    for category in restaurant.categories.order_by("sort_order", "pk").prefetch_related("items"):
+        items = sorted(category.items.all(), key=lambda item: item.name.lower())
+        if items:
+            sections.append({
+                "category": category,
+                "items": [{"item": item, "checked": str(item.pk) in selected_ids} for item in items],
+            })
+    return sections
+
+
+def option_group_page(request, restaurant, group):
+    """Shared by "Add option group" and "Edit option group": the group, its choices and its dishes."""
+    saved_name = group.name
+    if request.method == "POST":
+        form = OptionGroupForm(request.POST, instance=group, restaurant=restaurant)
+        choices = OptionChoiceFormSet(request.POST, instance=group, prefix="choices",
+                                      form_kwargs={"restaurant": restaurant})
+        if form.is_valid() and choices.is_valid():
+            with transaction.atomic():
+                group = form.save(commit=False)
+                if group.pk is None:
+                    group.restaurant = restaurant
+                    last = restaurant.option_groups.order_by("-sort_order").first()
+                    group.sort_order = (last.sort_order + 1) if last else 1
+                group.save()
+                form.save_m2m()  # the ticked dishes
+                choices.instance = group
+                choices.save()
+                # Keep the choices in the order of the rows on the page.
+                position = 0
+                for row in choices.forms:
+                    choice = row.instance
+                    if choice.pk and row not in choices.deleted_forms:
+                        position += 1
+                        if choice.sort_order != position:
+                            choice.sort_order = position
+                            choice.save(update_fields=["sort_order"])
+            messages.success(request, f"Saved {group.name}.")
+            return redirect(options_url(restaurant.subdomain, group))
+        selected = set(request.POST.getlist("items"))
+    else:
+        form = OptionGroupForm(instance=group, restaurant=restaurant)
+        choices = OptionChoiceFormSet(instance=group, prefix="choices", form_kwargs={"restaurant": restaurant})
+        selected = {str(pk) for pk in group.items.values_list("pk", flat=True)} if group.pk else set()
+    return render(request, "ordering/option_group_form.html", {
+        "restaurant": restaurant,
+        "form": form,
+        "choices": choices,
+        "dish_sections": dish_sections_for(restaurant, selected),
+        "group_pk": group.pk,
+        "saved_name": saved_name,
+        "is_new": group.pk is None,
+    })
+
+
+@never_cache
+@owner_required
+def option_group_add(request, subdomain):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    return option_group_page(request, restaurant, OptionGroup())
+
+
+@never_cache
+@owner_required
+def option_group_edit(request, subdomain, pk):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    group = get_object_or_404(OptionGroup, pk=pk, restaurant=restaurant)
+    return option_group_page(request, restaurant, group)
+
+
+@require_POST
+@owner_required
+def option_group_delete(request, subdomain, pk):
+    """Deletes the group and its choices, and takes it off every dish.
+
+    Safe for old orders: they keep their own copy of the choice names and prices.
+    """
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    group = get_object_or_404(OptionGroup, pk=pk, restaurant=restaurant)
+    group.delete()
+    messages.success(request, f"Deleted {group.name}.")
+    return redirect(options_url(subdomain))
+
+
+@require_POST
+@owner_required
+def option_group_move(request, subdomain, pk):
+    """Move a group one place up or down. Customers see a dish's groups in this order."""
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    group = get_object_or_404(OptionGroup, pk=pk, restaurant=restaurant)
+    with transaction.atomic():
+        ordered = list(restaurant.option_groups.select_for_update().order_by("sort_order", "pk"))
+        i = next(n for n, g in enumerate(ordered) if g.pk == group.pk)
+        j = i - 1 if request.POST.get("direction") == "up" else i + 1
+        if 0 <= j < len(ordered):
+            ordered[i], ordered[j] = ordered[j], ordered[i]
+        for n, g in enumerate(ordered, start=1):
+            if g.sort_order != n:
+                g.sort_order = n
+                g.save(update_fields=["sort_order"])
+    return redirect(options_url(subdomain, group))
 
 
 @staff_required
