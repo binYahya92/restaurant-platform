@@ -499,6 +499,8 @@ class MenuImport(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     filename = models.CharField(max_length=200)
     rows = models.JSONField(default=list)
+    # The Excel file's "Options" sheet (add-ons), one dict per choice. Empty for CSV files.
+    option_rows = models.JSONField(default=list, blank=True)
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="draft")
     summary = models.CharField(max_length=200, blank=True)
 

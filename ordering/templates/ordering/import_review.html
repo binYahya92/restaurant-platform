@@ -39,6 +39,15 @@
     .primary:disabled { background: #b9c6bf; color: #4f5d56; cursor: not-allowed; }
     .ghost { border: 2px solid var(--accent); background: #fff; color: var(--accent); }
     button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+      input[name^=options_] { min-width: 170px; }
+    .opt-title { font-size: 1.1rem; margin: 24px 0 4px; }
+    .opt-groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-bottom: 16px; }
+    @media (min-width: 720px) { .opt-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .opt-group { background: #fff; border: 1px solid #dde4df; border-radius: 12px; padding: 12px 14px; }
+    .opt-group.error { border-color: #b00020; background: #fff6f6; }
+    .opt-group .rule { display: block; color: #4f5d56; font-size: .9rem; margin-top: 2px; }
+    .opt-group ul { margin: 8px 0 0; padding-inline-start: 18px; }
+    .opt-group .p { color: #4f5d56; }
   </style>
 </head>
 <body>
@@ -53,6 +62,8 @@
 
     {% if rows|length == 0 %}
       <div class="summary bad">There are no items left. Add rows below, or start over.</div>
+    {% elif option_errors %}
+      <div class="summary bad">The Options sheet has {{ option_errors }} problem{{ option_errors|pluralize }} (listed below). Fix the file and upload it again.</div>
     {% elif error_count %}
       <div class="summary bad">{{ error_count }} row{{ error_count|pluralize }} need fixing before you can confirm. Fix them, then press "Check changes".</div>
     {% else %}
@@ -60,12 +71,31 @@
     {% endif %}
     <p class="help">Edit anything in the table. Tick Remove to drop a row. Use the empty rows at the bottom to add items. Items that already exist (same category and name) are updated, and nothing is deleted.{% if restaurant.arabic_enabled %} The Arabic columns are optional; a blank Arabic cell keeps any Arabic text already saved.{% endif %}</p>
 
+    {% if show_options %}<p class="help">Option groups: type the groups a dish asks, separated by commas, for example "Spice level, Extras". A blank cell keeps the dish's current groups.</p>
+    <datalist id="groups">{% for g in option_groups %}<option value="{{ g.name }}">{% endfor %}{% for n in existing_group_names %}<option value="{{ n }}">{% endfor %}</datalist>{% endif %}
     <datalist id="cats">{% for c in restaurant.categories.all %}<option value="{{ c.name }}">{% endfor %}</datalist>
+
+    {% if option_groups %}
+      <h2 class="opt-title">Options sheet: {{ option_groups|length }} group{{ option_groups|length|pluralize }}</h2>
+      <p class="help">Groups with the same name as one you already have are updated; new ones are added. Choices are matched by name. Nothing is deleted.</p>
+      <div class="opt-groups">
+        {% for g in option_groups %}
+          <div class="opt-group{% if g.errors %} error{% endif %}">
+            <strong>{{ g.name|default:"(no group name)" }}</strong>{% if restaurant.arabic_enabled and g.name_ar %} · <bdi dir="rtl" lang="ar">{{ g.name_ar }}</bdi>{% endif %}
+            <span class="rule">{% if g.required %}Required{% else %}Optional{% endif %}, {% if g.max == 1 %}pick 1{% else %}up to {{ g.max }}{% endif %}</span>
+            <ul>
+              {% for c in g.choices %}<li>{{ c.name|default:"(no name)" }}{% if restaurant.arabic_enabled and c.name_ar %} · <bdi dir="rtl" lang="ar">{{ c.name_ar }}</bdi>{% endif %}{% if c.price %} <span class="p">+${{ c.price|floatformat:2 }}</span>{% endif %}</li>{% endfor %}
+            </ul>
+            {% for e in g.errors %}<div class="why">{{ e }}</div>{% endfor %}
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
 
     <div class="wrap">
       <table>
         <thead>
-          <tr><th>#</th><th>Category</th><th>Name</th><th>Description</th>{% if restaurant.arabic_enabled %}<th>Category (Arabic)</th><th>Name (Arabic)</th><th>Description (Arabic)</th>{% endif %}<th>Price</th><th>Available</th><th>Remove</th><th>Notes</th></tr>
+          <tr><th>#</th><th>Category</th><th>Name</th><th>Description</th>{% if restaurant.arabic_enabled %}<th>Category (Arabic)</th><th>Name (Arabic)</th><th>Description (Arabic)</th>{% endif %}{% if show_options %}<th>Option groups</th>{% endif %}<th>Price</th><th>Available</th><th>Remove</th><th>Notes</th></tr>
         </thead>
         <tbody>
           {% for r in rows %}{% include "ordering/import_row.html" %}{% endfor %}
@@ -78,7 +108,7 @@
       <label><input type="checkbox" name="mark_missing" {% if mark_missing %}checked{% endif %}> Mark items that aren't in this file as sold out</label>
       <div class="btns">
         <button type="submit" name="action" value="check" class="ghost">Check changes</button>
-        <button type="submit" name="action" value="confirm" class="primary" {% if error_count or rows|length == 0 %}disabled{% endif %}>Confirm import</button>
+        <button type="submit" name="action" value="confirm" class="primary" {% if error_count or option_errors or rows|length == 0 %}disabled{% endif %}>Confirm import</button>
       </div>
     </div>
   </form>

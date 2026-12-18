@@ -57,6 +57,7 @@ urlpatterns = [
     path("menu/<slug:subdomain>/orders/menu/options/<int:pk>/move/", views.option_group_move, name="option_group_move"),
     path("menu/<slug:subdomain>/orders/import/", views.import_upload, name="import_upload"),
     path("menu/<slug:subdomain>/orders/import/template.csv", views.import_template, name="import_template"),
+    path("menu/<slug:subdomain>/orders/import/template.xlsx", views.import_template_xlsx, name="import_template_xlsx"),
     path("menu/<slug:subdomain>/orders/import/<int:pk>/", views.import_review, name="import_review"),
     path("menu/<slug:subdomain>/orders/photos/", views.dish_photos, name="dish_photos"),
     path("menu/<slug:subdomain>/orders/photos/<int:pk>/", views.dish_photo_set, name="dish_photo_set"),

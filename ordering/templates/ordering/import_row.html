@@ -8,6 +8,7 @@
   <td><input type="text" name="name_ar_{{ r.i }}" value="{{ r.name_ar|default:'' }}" dir="rtl" lang="ar" aria-label="Name (Arabic)"></td>
   <td><input type="text" name="description_ar_{{ r.i }}" value="{{ r.description_ar|default:'' }}" dir="rtl" lang="ar" aria-label="Description (Arabic)"></td>
   {% endif %}
+  {% if show_options %}<td><input type="text" name="options_{{ r.i }}" value="{{ r.options|default:'' }}" list="groups" aria-label="Option groups" placeholder="none"></td>{% endif %}
   <td><input type="text" class="price" name="price_{{ r.i }}" value="{{ r.price }}" inputmode="decimal" aria-label="Price"></td>
   <td class="c"><input type="checkbox" name="available_{{ r.i }}" {% if r.available %}checked{% endif %} aria-label="Available"></td>
   <td class="c"><input type="checkbox" name="remove_{{ r.i }}" aria-label="Remove this row"></td>

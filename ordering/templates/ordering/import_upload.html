@@ -42,7 +42,8 @@
       {% if restaurant.arabic_enabled %}
       <p>Optional Arabic columns: <strong>category (arabic), name (arabic), description (arabic)</strong>. Customers who pick Arabic see these; blank cells fall back to English.</p>
       {% endif %}
-      <p><a href="{% url 'import_template' subdomain=restaurant.subdomain %}">Download a template</a></p>
+      <p><a href="{% url 'import_template' subdomain=restaurant.subdomain %}">Download a template</a> (CSV) &middot; <a href="{% url 'import_template_xlsx' subdomain=restaurant.subdomain %}">Download an Excel template with options</a></p>
+      <p><strong>Options (add-ons), optional:</strong> add an <strong>options</strong> column naming each dish's option groups, separated by commas (for example "Spice level, Extras"). In an Excel file, a second sheet called <strong>Options</strong> lists the groups, one choice per row, with the columns <strong>group, rule, up to, choice, price</strong>{% if restaurant.arabic_enabled %}, and optionally <strong>group (arabic), choice (arabic)</strong>{% endif %}. Rule is "required" or "optional". Leave the group blank to continue the group above. A CSV file can name groups you already made on the Options page.</p>
       <p class="muted">Sizes: put each size on its own line, for example "Pizza (Small)" and "Pizza (Large)".</p>
     </div>
 
