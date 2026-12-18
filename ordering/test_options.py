@@ -2,6 +2,7 @@
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
 
@@ -368,3 +369,282 @@ class OptionModelTests(TestCase):
         self.assertTrue(group.single)
         self.assertEqual(OptionChoice(group=group, name="Egg", price=Decimal("1.5")).price_display, "+$1.50")
         self.assertEqual(OptionChoice(group=group, name="Mild").price_display, "")
+
+
+from datetime import time  # noqa: E402
+
+from .dish_options import make_key, parse_key  # noqa: E402
+from .models import Order, OrderItemOption  # noqa: E402
+
+
+class CartKeyTests(TestCase):
+    def test_keys(self):
+        self.assertEqual(make_key(12), "12")
+        self.assertEqual(make_key(12, [14, 5, 9, 5]), "12:5.9.14")
+        self.assertEqual(parse_key("12"), (12, []))
+        self.assertEqual(parse_key("12:5.9.14"), (12, [5, 9, 14]))
+        for bad in ("x", "12:a", "12:5.5", ""):
+            with self.subTest(bad=bad):
+                self.assertIsNone(parse_key(bad))
+
+
+class CustomerOptionsTests(TestCase):
+    """Customers pick choices, the cart and order keep them, the kitchen sees them."""
+
+    def setUp(self):
+        # Checkouts count toward the per-address order limit, kept in the cache. Start and end
+        # clean, so these orders don't use up the limit for other tests.
+        cache.clear()
+        self.addCleanup(cache.clear)
+        # Open 24 hours, so "as soon as possible" works whatever time the tests run.
+        self.r = Restaurant.objects.create(name="MoMo", subdomain="momo", opens_at=time(0, 0), closes_at=time(0, 0),
+                                           tax_rate=Decimal("10"))
+        self.other = Restaurant.objects.create(name="B", subdomain="b", opens_at=time(0, 0), closes_at=time(0, 0))
+        cat = MenuCategory.objects.create(restaurant=self.r, name="Momo")
+        self.momo = MenuItem.objects.create(category=cat, name="Chicken Momo", price="10.00")
+        self.lassi = MenuItem.objects.create(category=cat, name="Mango Lassi", price="4.00")
+        self.spice = OptionGroup.objects.create(restaurant=self.r, name="Spice level", name_ar="الحرارة",
+                                                required=True, max_choices=1, sort_order=1)
+        self.mild = OptionChoice.objects.create(group=self.spice, name="Mild", name_ar="خفيف", sort_order=1)
+        self.hot = OptionChoice.objects.create(group=self.spice, name="Hot", name_ar="حار", sort_order=2)
+        self.extras = OptionGroup.objects.create(restaurant=self.r, name="Extras", max_choices=2, sort_order=2)
+        self.chutney = OptionChoice.objects.create(group=self.extras, name="Chutney", price="0.75", sort_order=1)
+        self.egg = OptionChoice.objects.create(group=self.extras, name="Egg", price="1.50", sort_order=2)
+        self.cheese = OptionChoice.objects.create(group=self.extras, name="Cheese", price="1.00", sort_order=3)
+        self.spice.items.add(self.momo)
+        self.extras.items.add(self.momo)
+        other_group = OptionGroup.objects.create(restaurant=self.other, name="Theirs")
+        self.their_choice = OptionChoice.objects.create(group=other_group, name="Secret")
+
+    def url(self, name, sub="momo"):
+        return reverse(name, kwargs={"subdomain": sub})
+
+    def add(self, item, choices=(), quantity=1):
+        data = {"item_id": item.pk, "quantity": quantity, "choice": [c.pk for c in choices]}
+        return self.client.post(self.url("cart_add_with_options"), data)
+
+    def cart(self):
+        return self.client.session["cart"]["momo"]
+
+    def checkout(self):
+        return self.client.post(self.url("checkout"), {"customer_name": "Sam", "phone_number": "3135550100"})
+
+    # The menu
+
+    def test_menu_sends_the_questions_and_marks_the_dish(self):
+        r = self.client.get(self.url("menu"))
+        self.assertContains(r, 'data-options="1"')
+        self.assertContains(r, 'id="dish-options"')
+        self.assertContains(r, "Spice level")
+        self.assertContains(r, "Choices available")
+        self.assertNotContains(r, "Secret")
+
+    def test_menu_without_options_has_no_panel(self):
+        OptionGroup.objects.filter(restaurant=self.r).delete()
+        r = self.client.get(self.url("menu"))
+        self.assertNotContains(r, 'id="dish-options"')
+        self.assertNotContains(r, 'data-options="1"')
+
+    def test_menu_in_arabic_uses_arabic_choice_names(self):
+        self.r.arabic_enabled = True
+        self.r.save()
+        r = self.client.get("/ar" + self.url("menu"))
+        self.assertContains(r, "\\u0627\\u0644\\u062d\\u0631\\u0627\\u0631\\u0629")  # الحرارة, escaped in the JSON
+
+    def test_required_group_all_sold_out_makes_dish_unorderable(self):
+        OptionChoice.objects.filter(group=self.spice).update(available=False)
+        r = self.client.get(self.url("menu"))
+        self.assertContains(r, '<div class="soldout">Sold out</div>', html=True)
+        self.assertEqual(self.add(self.momo, [self.mild]).status_code, 400)
+
+    # Adding
+
+    def test_add_with_choices_makes_a_line_with_the_right_price(self):
+        r = self.add(self.momo, [self.hot, self.egg, self.chutney], quantity=2)
+        self.assertEqual(r.status_code, 200)
+        data = r.json()
+        self.assertEqual(data["item_quantity"], 2)
+        self.assertEqual(data["total"], "24.50")  # (10 + 1.50 + 0.75) x 2
+        key = make_key(self.momo.pk, [self.hot.pk, self.egg.pk, self.chutney.pk])
+        self.assertEqual(self.cart(), {key: 2})
+
+    def test_same_choices_add_up_and_different_choices_make_new_lines(self):
+        self.add(self.momo, [self.hot])
+        self.add(self.momo, [self.hot])
+        self.add(self.momo, [self.mild])
+        r = self.add(self.momo, [self.mild, self.cheese])
+        self.assertEqual(len(self.cart()), 3)
+        self.assertEqual(r.json()["item_quantity"], 4)
+        self.assertEqual(self.cart()[make_key(self.momo.pk, [self.hot.pk])], 2)
+
+    def test_server_refuses_bad_choices(self):
+        cases = [
+            ([], "Please choose: Spice level."),
+            ([self.mild, self.hot], "Spice level: choose up to 1."),
+            ([self.mild, self.egg, self.chutney, self.cheese], "Extras: choose up to 2."),
+            ([self.mild, self.their_choice], "One of your choices is no longer available."),
+        ]
+        for choices, message in cases:
+            with self.subTest(message=message):
+                r = self.add(self.momo, choices)
+                self.assertEqual(r.status_code, 400)
+                self.assertIn(message, " ".join(r.json()["errors"]))
+        self.assertEqual(self.client.session.get("cart", {}).get("momo", {}), {})
+
+    def test_sold_out_choice_is_refused(self):
+        self.egg.available = False
+        self.egg.save()
+        r = self.add(self.momo, [self.mild, self.egg])
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("Egg is sold out", r.json()["errors"][0])
+
+    def test_choice_for_a_dish_without_options_is_refused(self):
+        r = self.add(self.lassi, [self.egg])
+        self.assertEqual(r.status_code, 400)
+
+    def test_plain_dish_still_uses_the_old_way(self):
+        r = self.client.post(self.url("cart_set"), {"item_id": self.lassi.pk, "quantity": 3})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.cart(), {str(self.lassi.pk): 3})
+
+    def test_dish_with_options_cannot_skip_the_panel(self):
+        r = self.client.post(self.url("cart_set"), {"item_id": self.momo.pk, "quantity": 1})
+        self.assertEqual(r.status_code, 400)
+        self.client.post(self.url("add_to_cart"), {"item_id": self.momo.pk, "quantity": 1})
+        self.assertEqual(self.client.session.get("cart", {}).get("momo", {}), {})
+
+    def test_cannot_add_another_restaurants_dish(self):
+        their = MenuItem.objects.create(category=MenuCategory.objects.create(restaurant=self.other, name="M"),
+                                        name="Stew", price="5")
+        self.assertEqual(self.add(their).status_code, 404)
+
+    # The cart
+
+    def test_cart_page_shows_choices_and_unit_price(self):
+        self.add(self.momo, [self.hot, self.egg])
+        r = self.client.get(self.url("cart"))
+        self.assertContains(r, "Hot, Egg (+$1.50)")
+        self.assertContains(r, "$11.50 each")
+        key = make_key(self.momo.pk, [self.hot.pk, self.egg.pk])
+        self.assertContains(r, f'name="key" value="{key}"')
+
+    def test_cart_buttons_change_one_line_only(self):
+        self.add(self.momo, [self.hot])
+        self.add(self.momo, [self.mild])
+        hot_key = make_key(self.momo.pk, [self.hot.pk])
+        mild_key = make_key(self.momo.pk, [self.mild.pk])
+        self.client.post(self.url("update_cart"), {"key": hot_key, "quantity": 3})
+        self.client.post(self.url("update_cart"), {"key": mild_key, "quantity": 0})
+        self.assertEqual(self.cart(), {hot_key: 3})
+
+    def test_old_cart_buttons_with_item_id_still_work(self):
+        self.client.post(self.url("cart_set"), {"item_id": self.lassi.pk, "quantity": 1})
+        self.client.post(self.url("update_cart"), {"item_id": self.lassi.pk, "quantity": 4})
+        self.assertEqual(self.cart(), {str(self.lassi.pk): 4})
+
+    def test_line_drops_when_choice_sells_out_or_dish_gets_a_new_required_question(self):
+        self.client.post(self.url("cart_set"), {"item_id": self.lassi.pk, "quantity": 1})
+        self.add(self.momo, [self.hot, self.egg])
+        self.egg.available = False
+        self.egg.save()
+        r = self.client.get(self.url("cart"))
+        self.assertNotContains(r, "Chicken Momo")
+        self.assertContains(r, "Mango Lassi")
+        # A plain dish that is then given a required question can't be ordered without answering it.
+        self.spice.items.add(self.lassi)
+        r = self.client.get(self.url("cart"))
+        self.assertContains(r, "Your cart is empty.")
+
+    def test_price_change_after_adding_uses_the_new_price(self):
+        self.add(self.momo, [self.hot, self.egg])
+        self.egg.price = Decimal("2.00")
+        self.egg.save()
+        r = self.client.get(self.url("cart"))
+        self.assertContains(r, "$12.00 each")
+
+    # Checkout and the order
+
+    def test_checkout_saves_choices_as_they_were(self):
+        self.add(self.momo, [self.egg, self.hot], quantity=2)
+        self.client.post(self.url("cart_set"), {"item_id": self.lassi.pk, "quantity": 1})
+        self.checkout()
+        order = Order.objects.get()
+        momo_line = order.items.get(menu_item=self.momo)
+        self.assertEqual(momo_line.unit_price, Decimal("11.50"))
+        self.assertEqual(momo_line.line_total, Decimal("23.00"))
+        self.assertEqual([(o.group_name, o.name, o.price) for o in momo_line.options.all()],
+                         [("Spice level", "Hot", Decimal("0.00")), ("Extras", "Egg", Decimal("1.50"))])
+        self.assertEqual(momo_line.options_text, "Hot, Egg")
+        self.assertFalse(order.items.get(menu_item=self.lassi).options.exists())
+        self.assertEqual(order.subtotal, Decimal("27.00"))
+        self.assertEqual(order.tax_amount, Decimal("2.70"))
+        self.assertEqual(order.total_price, Decimal("29.70"))
+        # Editing or deleting the menu later doesn't change the order.
+        self.spice.delete()
+        self.egg.name = "Duck egg"
+        self.egg.save()
+        self.assertEqual(momo_line.options.count(), 2)
+        self.assertEqual(OrderItemOption.objects.filter(name="Egg").count(), 1)
+
+    def test_extras_are_not_taxed_on_an_untaxed_dish(self):
+        self.momo.taxable = False
+        self.momo.save()
+        self.add(self.momo, [self.hot, self.egg])
+        self.checkout()
+        order = Order.objects.get()
+        self.assertEqual(order.subtotal, Decimal("11.50"))
+        self.assertEqual(order.tax_amount, Decimal("0.00"))
+
+    def test_order_status_page_and_kitchen_card_show_choices(self):
+        self.add(self.momo, [self.hot, self.egg])
+        r = self.client.post(self.url("checkout"), {"customer_name": "Sam", "phone_number": "3135550100"}, follow=True)
+        self.assertContains(r, "Hot, Egg")
+        User = get_user_model()
+        kitchen = User.objects.create_user("k", password="pw12345!")
+        StaffProfile.objects.create(user=kitchen, restaurant=self.r)
+        self.client.force_login(kitchen)
+        r = self.client.get(self.url("restaurant_orders"))
+        self.assertContains(r, "Spice level: <strong>Hot</strong>", html=False)
+        self.assertContains(r, "Extras: <strong>Egg</strong> (+$1.50)", html=False)
+        Order.objects.update(status="collected")  # history lists finished orders
+        r = self.client.get(self.url("order_history"))
+        self.assertContains(r, "Spice level: <strong>Hot</strong>", html=False)
+
+    def test_arabic_order_status_shows_arabic_choice_names(self):
+        self.r.arabic_enabled = True
+        self.r.save()
+        self.add(self.momo, [self.hot])
+        r = self.client.post("/ar" + self.url("checkout"), {"customer_name": "Sam", "phone_number": "3135550100"},
+                             follow=True)
+        self.assertContains(r, "حار")
+
+    def test_past_orders_show_choices(self):
+        self.add(self.momo, [self.hot])
+        self.checkout()
+        Order.objects.update(status="collected")
+        r = self.client.get(self.url("past_orders"))
+        self.assertContains(r, '<small class="choices">Hot</small>', html=True)
+
+    # The kitchen's sold out switch for one choice
+
+    def test_kitchen_marks_a_choice_sold_out(self):
+        User = get_user_model()
+        kitchen = User.objects.create_user("k", password="pw12345!")
+        StaffProfile.objects.create(user=kitchen, restaurant=self.r)
+        self.client.force_login(kitchen)
+        r = self.client.get(self.url("menu_availability"))
+        self.assertContains(r, "Option: Extras")
+        self.assertContains(r, f'data-choice="{self.egg.pk}"')
+        r = self.client.post(self.url("set_choice_availability"), {"choice_id": self.egg.pk, "available": "0"})
+        self.assertEqual(r.json(), {"available": False})
+        self.egg.refresh_from_db()
+        self.assertFalse(self.egg.available)
+        # Not another restaurant's choice.
+        r = self.client.post(self.url("set_choice_availability"), {"choice_id": self.their_choice.pk, "available": "0"})
+        self.assertEqual(r.status_code, 404)
+
+    def test_choice_switch_needs_staff(self):
+        r = self.client.post(self.url("set_choice_availability"), {"choice_id": self.egg.pk, "available": "0"})
+        self.assertEqual(r.status_code, 302)
+        self.egg.refresh_from_db()
+        self.assertTrue(self.egg.available)

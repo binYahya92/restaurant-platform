@@ -38,6 +38,7 @@
     a { color: {{ restaurant.theme_color }}; }
     /* Top "Back to menu": a big tap target right under the header. The arrow flips in Arabic through the translation. */
     .back { color: {{ restaurant.theme_color }}; text-decoration: none; font-weight: 700; display: inline-block; min-height: 44px; line-height: 44px; }
+    small.choices { display: block; margin-top: 2px; color: #4f5d56; font-size: 13px; font-weight: 400; }
   </style>
 </head>
 <body>
@@ -100,7 +101,7 @@
       <strong>{% blocktranslate with number=order.id %}Order #{{ number }}{% endblocktranslate %}</strong>
       {% for line in order.items.all %}
         <div class="item-row">
-          <span>{{ line.quantity }} &times; {{ line.menu_item.display_name }}</span>
+          <span>{{ line.quantity }} &times; {{ line.menu_item.display_name }}{% if line.options.all %}<small class="choices">{{ line.display_options_text }}</small>{% endif %}</span>
           <span>${{ line.line_total|floatformat:"2u" }}</span>
         </div>
       {% endfor %}

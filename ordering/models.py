@@ -388,6 +388,46 @@ class OrderItem(models.Model):
     def line_total_display(self):
         return f"${self.line_total:.2f}"
 
+    @property
+    def options_text(self):
+        """ "Hot, Extra chutney" for the kitchen (English names)."""
+        return ", ".join(o.name for o in self.options.all())
+
+    @property
+    def display_options_text(self):
+        """The same for customer pages, in Arabic on Arabic pages."""
+        return "، ".join(o.display_name for o in self.options.all()) if get_language() == "ar" else \
+            ", ".join(o.display_name for o in self.options.all())
+
+class OrderItemOption(models.Model):
+    """A choice the customer picked for one order line, for example "Spice level: Hot".
+
+    Names and the price are copied from the menu when the order is placed, so later
+    menu edits (or deleting the option group) never change what an old order says.
+    """
+    order_item = models.ForeignKey(OrderItem, on_delete=models.CASCADE, related_name="options")
+    group_name = models.CharField(max_length=80)
+    name = models.CharField(max_length=80)
+    name_ar = models.CharField(max_length=80, blank=True)
+    price = models.DecimalField(max_digits=8, decimal_places=2, default=0)
+    sort_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["sort_order", "pk"]
+
+    def __str__(self):
+        return f"{self.group_name}: {self.name}"
+
+    @property
+    def display_name(self):
+        """For customer pages: the Arabic name on Arabic pages, when there is one."""
+        return in_customer_language(self.name, self.name_ar)
+
+    @property
+    def price_display(self):
+        return f"+${self.price:.2f}" if self.price else ""
+
+
 class StaffProfile(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="staff_profile")
     restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="staff")
