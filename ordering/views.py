@@ -1,6 +1,7 @@
 from decimal import Decimal, ROUND_HALF_UP
 
 import csv
+from io import BytesIO
 
 
 from django.contrib.auth import get_user_model, logout, update_session_auth_hash
@@ -1607,13 +1608,13 @@ def import_upload(request, subdomain):
             error = "Please choose a file."
         else:
             try:
-                rows = menu_import.read_rows(upload.read(menu_import.MAX_BYTES + 1), upload.name)
+                rows, option_rows = menu_import.read_file(upload.read(menu_import.MAX_BYTES + 1), upload.name)
             except menu_import.ImportFileError as exc:
                 error = str(exc)
             else:
                 draft = MenuImport.objects.create(
                     restaurant=restaurant, created_by=request.user,
-                    filename=upload.name[:200], rows=rows,
+                    filename=upload.name[:200], rows=rows, option_rows=option_rows,
                 )
                 return redirect("import_review", subdomain=subdomain, pk=draft.pk)
 
@@ -1631,22 +1632,29 @@ def import_review(request, subdomain, pk):
     draft = get_object_or_404(MenuImport, pk=pk, restaurant=restaurant, status="draft")
     mark_missing = False
     rows = draft.rows
+    # The Options sheet is shown, not edited here: to change it, fix the file and upload again.
+    option_groups = menu_import.option_groups_from_rows(draft.option_rows)
+    option_errors = sum(len(g["errors"]) for g in option_groups)
+    # Dishes may name groups from the file or groups the restaurant already has.
+    known_groups = {g["name"].lower() for g in option_groups} | {
+        name.lower() for name in restaurant.option_groups.values_list("name", flat=True)}
 
     if request.method == "POST":
         rows = menu_import.rows_from_post(request.POST)
         mark_missing = request.POST.get("mark_missing") == "on"
         draft.rows = rows
         draft.save(update_fields=["rows"])
-        results = menu_import.validate_rows(rows)
-        if request.POST.get("action") == "confirm" and rows and not any(r["errors"] for r in results):
-            stats = menu_import.apply_rows(restaurant, rows, mark_missing)
+        results = menu_import.validate_rows(rows, known_groups)
+        if (request.POST.get("action") == "confirm" and rows and not option_errors
+                and not any(r["errors"] for r in results)):
+            stats = menu_import.apply_rows(restaurant, rows, mark_missing, option_groups)
             draft.status = "applied"
             draft.summary = stats["text"]
             draft.save(update_fields=["status", "summary"])
             messages.success(request, "Menu imported: " + stats["text"] + ".")
             return redirect("import_upload", subdomain=subdomain)
     else:
-        results = menu_import.validate_rows(rows)
+        results = menu_import.validate_rows(rows, known_groups)
 
     view_rows = [
         dict(row, i=i, errors=res["errors"], warnings=res["warnings"])
@@ -1654,7 +1662,7 @@ def import_review(request, subdomain, pk):
     ]
     extra_rows = [
         {"i": len(rows) + k, "category": "", "name": "", "description": "", "price": "",
-         "category_ar": "", "name_ar": "", "description_ar": "",
+         "category_ar": "", "name_ar": "", "description_ar": "", "options": "",
          "available": True, "errors": [], "warnings": []}
         for k in range(5)
     ]
@@ -1666,6 +1674,12 @@ def import_review(request, subdomain, pk):
         "count": len(rows) + len(extra_rows),
         "error_count": sum(1 for r in results if r["errors"]),
         "mark_missing": mark_missing,
+        "option_groups": option_groups,
+        "option_errors": option_errors,
+        # Show the Options column when the file had it, or the restaurant uses options.
+        "show_options": bool(option_groups) or any(r.get("options") for r in rows)
+        or restaurant.option_groups.exists(),
+        "existing_group_names": sorted(restaurant.option_groups.values_list("name", flat=True)),
     })
 
 
@@ -1682,6 +1696,11 @@ def import_template(request, subdomain):
         ["Mains", "Falafel Wrap", "Crisp falafel, tahini", "9.50"],
         ["Drinks", "Mint Lemonade", "", "3.50"],
     ]
+    groups = list(restaurant.option_groups.values_list("name", flat=True)[:2])
+    if groups:
+        # Only when the restaurant has option groups: a CSV file can name groups that already exist.
+        example = ", ".join(groups)
+        rows = [row + [extra] for row, extra in zip(rows, ["options", example, "", ""])]
     if restaurant.arabic_enabled:
         # Optional Arabic versions; leave them blank to show English.
         arabic = [
@@ -1693,6 +1712,57 @@ def import_template(request, subdomain):
         rows = [row + extra for row, extra in zip(rows, arabic)]
     writer.writerows(rows)
     return response
+
+@owner_required
+def import_template_xlsx(request, subdomain):
+    """An Excel template with a Menu sheet and an Options sheet (add-ons)."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    arabic = restaurant.arabic_enabled
+    book = Workbook()
+    menu = book.active
+    menu.title = "Menu"
+    menu_rows = [
+        ["category", "name", "description", "price", "options"],
+        ["Mains", "Chicken Rice Bowl", "Grilled chicken, herb rice", "12.99", "Spice level, Extras"],
+        ["Mains", "Falafel Wrap", "Crisp falafel, tahini", "9.50", "Spice level"],
+        ["Drinks", "Mint Lemonade", "", "3.50", ""],
+    ]
+    if arabic:
+        extra = [["category (arabic)", "name (arabic)", "description (arabic)"],
+                 ["الأطباق الرئيسية", "صحن رز بالدجاج", "دجاج مشوي مع رز بالأعشاب"],
+                 ["", "لفافة فلافل", "فلافل مقرمشة مع طحينة"], ["", "", ""]]
+        menu_rows = [row + more for row, more in zip(menu_rows, extra)]
+    options = book.create_sheet("Options")
+    option_rows = [
+        ["group", "rule", "up to", "choice", "price"],
+        ["Spice level", "required", 1, "Mild", 0],
+        ["", "", "", "Medium", 0],
+        ["", "", "", "Hot", 0],
+        ["Extras", "optional", 2, "Extra cheese", 1.00],
+        ["", "", "", "Add egg", 1.50],
+        ["", "", "", "Extra sauce", 0.50],
+    ]
+    if arabic:
+        extra = [["group (arabic)", "choice (arabic)"], ["درجة الحرارة", "خفيف"], ["", "وسط"], ["", "حار"],
+                 ["إضافات", "جبنة إضافية"], ["", "بيضة"], ["", "صوص إضافي"]]
+        option_rows = [row + more for row, more in zip(option_rows, extra)]
+    for sheet, rows in ((menu, menu_rows), (options, option_rows)):
+        for row in rows:
+            sheet.append(row)
+        for cell in sheet[1]:
+            cell.font = Font(bold=True)
+        for column in sheet.columns:
+            sheet.column_dimensions[column[0].column_letter].width = 22
+    buf = BytesIO()
+    book.save(buf)
+    response = HttpResponse(buf.getvalue(),
+                            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    response["Content-Disposition"] = 'attachment; filename="menu-template.xlsx"'
+    return response
+
 
 MAX_DISH_PHOTO = 10 * 1024 * 1024
 

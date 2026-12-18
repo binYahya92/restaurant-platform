@@ -19,7 +19,25 @@ ALIASES = {
     "category_ar": {"category ar", "category (arabic)", "arabic category", "القسم بالعربي", "القسم بالعربية"},
     "name_ar": {"name ar", "name (arabic)", "arabic name", "الاسم بالعربي", "الاسم بالعربية"},
     "description_ar": {"description ar", "description (arabic)", "arabic description", "الوصف بالعربي", "الوصف بالعربية"},
+    # Optional: the option groups this dish asks, by name, separated by commas ("Spice level, Extras").
+    "options": {"options", "option groups", "add ons", "addons", "الخيارات", "الإضافات"},
 }
+
+# The optional second sheet of an Excel file, named "Options": one row per choice.
+OPTION_SHEET_NAMES = {"options", "option groups", "add ons", "addons", "الخيارات", "الإضافات"}
+OPTION_ALIASES = {
+    "group": {"group", "option group", "question", "المجموعة"},
+    "rule": {"rule", "required", "type", "مطلوب", "النوع"},
+    "max": {"up to", "max", "pick up to", "choose up to", "حتى", "الحد"},
+    "choice": {"choice", "option", "name", "الخيار", "الاختيار"},
+    "price": {"price", "extra price", "extra", "السعر"},
+    "group_ar": {"group ar", "group (arabic)", "arabic group", "المجموعة بالعربي", "المجموعة بالعربية"},
+    "choice_ar": {"choice ar", "choice (arabic)", "arabic choice", "الخيار بالعربي", "الخيار بالعربية"},
+}
+MAX_OPTION_ROWS = 500
+MAX_GROUP_CHOICES = 20  # same as models.MAX_GROUP_CHOICES
+REQUIRED_WORDS = {"required", "yes", "y", "must", "true", "1", "مطلوب", "نعم"}
+OPTIONAL_WORDS = {"optional", "no", "n", "false", "0", "", "اختياري", "لا"}
 
 # The text fields of a row. Arabic ones are optional and may be missing from older drafts.
 ARABIC_FIELDS = ("category_ar", "name_ar", "description_ar")
@@ -72,23 +90,44 @@ def _csv_table(data):
     return [list(r) for r in csv.reader(io.StringIO(text), dialect)]
 
 
-def _xlsx_table(data):
+def _sheet_rows(sheet, limit):
+    table = []
+    for row in sheet.iter_rows(values_only=True):
+        table.append(["" if c is None else _cell_text(c) for c in row])
+        if len(table) > limit + 10:
+            break
+    return table
+
+
+def _cell_text(value):
+    # Excel keeps 1 as 1.0 or 1; show whole numbers without ".0".
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
+def _xlsx_tables(data):
+    """(the first sheet's rows, the Options sheet's rows or None)."""
     try:
         from openpyxl import load_workbook
     except ImportError:
         raise ImportFileError("Excel files aren't supported on this server yet. Please save the file as CSV.")
     try:
         book = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
-        sheet = book.worksheets[0]
-        table = []
-        for row in sheet.iter_rows(values_only=True):
-            table.append(["" if c is None else str(c) for c in row])
-            if len(table) > MAX_ROWS + 10:
+        table = _sheet_rows(book.worksheets[0], MAX_ROWS)
+        options = None
+        for sheet in book.worksheets[1:]:
+            if _title(sheet.title) in OPTION_SHEET_NAMES:
+                options = _sheet_rows(sheet, MAX_OPTION_ROWS)
                 break
         book.close()
     except Exception:
         raise ImportFileError("We couldn't read that Excel file. Try saving it again, or save it as CSV.")
-    return table
+    return table, options
+
+
+def _xlsx_table(data):
+    return _xlsx_tables(data)[0]
 
 
 def _clean(text):
@@ -137,6 +176,7 @@ def _rows_from_table(table):
             "category_ar": _clean(cell(raw, "category_ar")),
             "name_ar": _clean(cell(raw, "name_ar")),
             "description_ar": cell(raw, "description_ar"),
+            "options": _clean(cell(raw, "options")),
         })
     if not rows:
         raise ImportFileError("No menu items were found below the column titles.")
@@ -146,16 +186,142 @@ def _rows_from_table(table):
 
 
 def read_rows(data, filename):
+    return read_file(data, filename)[0]
+
+
+def read_file(data, filename):
+    """(dish rows, option rows). Option rows come from an Excel file's "Options" sheet; [] otherwise."""
     if len(data) > MAX_BYTES:
         raise ImportFileError("The file is larger than 2 MB.")
     lowered = (filename or "").lower()
+    options = None
     if lowered.endswith(".csv"):
         table = _csv_table(data)
     elif lowered.endswith(".xlsx"):
-        table = _xlsx_table(data)
+        table, options = _xlsx_tables(data)
     else:
         raise ImportFileError("Please upload a .csv or .xlsx file.")
-    return _rows_from_table(table)
+    return _rows_from_table(table), _option_rows_from_table(options) if options else []
+
+
+def _option_rows_from_table(table):
+    """One dict per choice. A blank group cell continues the group above (like categories)."""
+    table = [r for r in table if any(str(c).strip() for c in r)]
+    if len(table) < 2:
+        return []
+    header = [_title(c) for c in table[0]]
+    index = {}
+    for field, names in OPTION_ALIASES.items():
+        for pos, title in enumerate(header):
+            if title in names and pos not in index.values():
+                index[field] = pos
+                break
+    missing = [f for f in ("group", "choice") if f not in index]
+    if missing:
+        raise ImportFileError(
+            'The Options sheet\'s first row must hold the column titles: group, rule, up to, choice, price. Missing: '
+            + ", ".join(missing) + "."
+        )
+
+    def cell(row, field):
+        pos = index.get(field)
+        return str(row[pos]).strip() if pos is not None and pos < len(row) else ""
+
+    rows = []
+    last = {"group": "", "rule": "", "max": "", "group_ar": ""}
+    for raw in table[1:]:
+        group = _clean(cell(raw, "group"))
+        if group:
+            # A new group starts: its rule and "up to" come from this row.
+            last = {"group": group, "rule": cell(raw, "rule"), "max": cell(raw, "max"),
+                    "group_ar": _clean(cell(raw, "group_ar"))}
+        rows.append({
+            "group": last["group"],
+            "rule": last["rule"],
+            "max": last["max"],
+            "group_ar": last["group_ar"],
+            "choice": _clean(cell(raw, "choice")),
+            "price": cell(raw, "price"),
+            "choice_ar": _clean(cell(raw, "choice_ar")),
+        })
+    if len(rows) > MAX_OPTION_ROWS:
+        raise ImportFileError(f"The Options sheet has more than {MAX_OPTION_ROWS} rows. Please split it into smaller files.")
+    return rows
+
+
+def split_group_names(text):
+    """ "Spice level, Extras" -> ["Spice level", "Extras"]. Arabic commas and semicolons work too."""
+    parts = re.split(r"[,،;؛]", text or "")
+    names = []
+    for part in parts:
+        name = _clean(part)
+        if name and name.lower() not in {n.lower() for n in names}:
+            names.append(name)
+    return names
+
+
+def option_groups_from_rows(option_rows):
+    """Group the Options sheet's rows: [{name, name_ar, required, max, choices: [...], errors: [...]}].
+
+    Errors are written in the owner's words; a group with errors blocks the import.
+    """
+    groups = {}
+    for row in option_rows:
+        name = row["group"]
+        key = name.lower()
+        if key not in groups:
+            groups[key] = {"name": name, "name_ar": row.get("group_ar", ""), "rule": row.get("rule", ""),
+                           "max": row.get("max", ""), "choices": [], "errors": []}
+        group = groups[key]
+        choice_errors = []
+        if not row["choice"]:
+            choice_errors.append("Choice name is missing.")
+        elif len(row["choice"]) > 80:
+            choice_errors.append("Choice name is longer than 80 characters.")
+        elif row["choice"].lower() in {c["name"].lower() for c in group["choices"]}:
+            choice_errors.append(f'"{row["choice"]}" is listed twice.')
+        raw_price = str(row.get("price", "")).strip()
+        price = parse_price(raw_price) if raw_price else Decimal("0.00")
+        if price is None:
+            choice_errors.append(f'Price "{raw_price}" isn\'t a valid amount.')
+        if len(row.get("choice_ar", "")) > 80:
+            choice_errors.append("Arabic choice name is longer than 80 characters.")
+        group["choices"].append({"name": row["choice"], "name_ar": row.get("choice_ar", ""),
+                                 "price": price, "price_text": raw_price, "errors": choice_errors})
+
+    result = []
+    for group in groups.values():
+        errors = group["errors"]
+        if not group["name"]:
+            errors.append("Group name is missing on the first row.")
+        elif len(group["name"]) > 80:
+            errors.append("Group name is longer than 80 characters.")
+        if len(group["name_ar"]) > 80:
+            errors.append("Arabic group name is longer than 80 characters.")
+        rule = _title(group["rule"])
+        if rule in REQUIRED_WORDS:
+            required = True
+        elif rule in OPTIONAL_WORDS:
+            required = False
+        else:
+            required = False
+            errors.append(f'Rule "{group["rule"]}" should be "required" or "optional".')
+        count = len(group["choices"])
+        max_text = str(group["max"]).strip().translate(DIGITS)
+        if not max_text:
+            # Blank: pick one when required, any number when optional.
+            max_choices = 1 if required else max(1, min(count, MAX_GROUP_CHOICES))
+        elif max_text.isdigit() and 1 <= int(max_text) <= MAX_GROUP_CHOICES:
+            max_choices = int(max_text)
+        else:
+            max_choices = 1
+            errors.append(f'"Up to" should be a whole number from 1 to {MAX_GROUP_CHOICES}.')
+        for choice in group["choices"]:
+            for e in choice["errors"]:
+                errors.append(f'{choice["name"] or "(no name)"}: {e}')
+        result.append({"name": group["name"], "name_ar": group["name_ar"], "required": required,
+                       "max": max_choices, "choices": group["choices"], "errors": errors})
+    return result
 
 
 def rows_from_post(post):
@@ -177,6 +343,7 @@ def rows_from_post(post):
             "category_ar": _clean(post.get(f"category_ar_{i}", "")),
             "name_ar": _clean(post.get(f"name_ar_{i}", "")),
             "description_ar": post.get(f"description_ar_{i}", "").strip(),
+            "options": _clean(post.get(f"options_{i}", "")),
         }
         if not (row["category"] or row["name"] or row["description"] or row["price"]
                 or row["name_ar"] or row["description_ar"]):
@@ -185,12 +352,19 @@ def rows_from_post(post):
     return rows
 
 
-def validate_rows(rows):
+def validate_rows(rows, known_groups=None):
+    """known_groups: lower-case names of option groups the dishes may name (the restaurant's
+    groups plus the file's Options sheet). None skips that check."""
     results = []
     seen = {}
     for pos, row in enumerate(rows):
         errors = []
         warnings = []
+        if known_groups is not None:
+            for group_name in split_group_names(row.get("options", "")):
+                if group_name.lower() not in known_groups:
+                    errors.append(f'Unknown option group "{group_name}". Add it to the Options sheet, '
+                                  "or on the Options page first.")
         name = row["name"].strip()
         category = row["category"].strip()
         if not name:
@@ -232,15 +406,68 @@ def validate_rows(rows):
     return results
 
 
-def apply_rows(restaurant, rows, mark_missing=False):
-    """Add new items and update existing ones. Nothing is ever deleted."""
+def apply_option_groups(restaurant, groups):
+    """Add new option groups and choices, update existing ones (matched by name). Nothing is deleted.
+
+    Returns (added, updated) counts of groups. Call inside a transaction.
+    """
+    from .models import OptionChoice, OptionGroup
+
+    arabic = restaurant.arabic_enabled
+    added = updated = 0
+    existing = {g.name.lower(): g for g in restaurant.option_groups.all()}
+    next_sort = max([g.sort_order for g in existing.values()], default=0) + 1
+    for data in groups:
+        group = existing.get(data["name"].lower())
+        if group is None:
+            group = OptionGroup.objects.create(
+                restaurant=restaurant, name=data["name"], name_ar=data["name_ar"] if arabic else "",
+                required=data["required"], max_choices=data["max"], sort_order=next_sort,
+            )
+            next_sort += 1
+            existing[group.name.lower()] = group
+            added += 1
+        else:
+            group.required = data["required"]
+            group.max_choices = data["max"]
+            if arabic and data["name_ar"]:
+                group.name_ar = data["name_ar"]  # a blank cell keeps Arabic already saved
+            group.save()
+            updated += 1
+        choices = {c.name.lower(): c for c in group.choices.all()}
+        next_choice = max([c.sort_order for c in choices.values()], default=0) + 1
+        for c in data["choices"]:
+            choice = choices.get(c["name"].lower())
+            if choice is None:
+                OptionChoice.objects.create(group=group, name=c["name"], name_ar=c["name_ar"] if arabic else "",
+                                            price=c["price"], sort_order=next_choice)
+                next_choice += 1
+            else:
+                choice.price = c["price"]
+                if arabic and c["name_ar"]:
+                    choice.name_ar = c["name_ar"]
+                choice.save()
+    return added, updated
+
+
+def apply_rows(restaurant, rows, mark_missing=False, option_groups=()):
+    """Add new items and update existing ones. Nothing is ever deleted.
+
+    option_groups: the file's Options sheet, from option_groups_from_rows (already checked).
+    A dish row's options cell, when filled in, sets exactly which groups that dish asks;
+    a blank cell leaves the dish's groups as they are.
+    """
     from django.db import transaction
 
     from .models import MenuCategory, MenuItem
 
     added = updated = marked = 0
+    groups_added = groups_updated = 0
     seen_ids = set()
     with transaction.atomic():
+        if option_groups:
+            groups_added, groups_updated = apply_option_groups(restaurant, option_groups)
+        groups_by_name = {g.name.lower(): g for g in restaurant.option_groups.all()}
         categories = {c.name.lower(): c for c in restaurant.categories.all()}
         next_sort = max([c.sort_order for c in categories.values()], default=0) + 1
         for row in rows:
@@ -286,6 +513,9 @@ def apply_rows(restaurant, rows, mark_missing=False):
                 )
                 added += 1
             seen_ids.add(item.pk)
+            names = split_group_names(row.get("options", ""))
+            if names:
+                item.option_groups.set([groups_by_name[n.lower()] for n in names if n.lower() in groups_by_name])
 
         if mark_missing:
             marked = (
@@ -297,4 +527,7 @@ def apply_rows(restaurant, rows, mark_missing=False):
     text = f"{added} added, {updated} updated"
     if mark_missing:
         text += f", {marked} marked sold out"
-    return {"added": added, "updated": updated, "marked": marked, "text": text}
+    if groups_added or groups_updated:
+        text += f"; option groups: {groups_added} added, {groups_updated} updated"
+    return {"added": added, "updated": updated, "marked": marked, "text": text,
+            "groups_added": groups_added, "groups_updated": groups_updated}

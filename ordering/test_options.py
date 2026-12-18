@@ -648,3 +648,225 @@ class CustomerOptionsTests(TestCase):
         self.assertEqual(r.status_code, 302)
         self.egg.refresh_from_db()
         self.assertTrue(self.egg.available)
+
+
+from io import BytesIO  # noqa: E402
+
+from django.core.files.uploadedfile import SimpleUploadedFile  # noqa: E402
+
+from . import menu_import  # noqa: E402
+from .models import MenuImport  # noqa: E402
+
+
+def xlsx_file(menu_rows, option_rows=None, sheet_name="Options"):
+    from openpyxl import Workbook
+    book = Workbook()
+    book.active.title = "Menu"
+    for row in menu_rows:
+        book.active.append(row)
+    if option_rows is not None:
+        sheet = book.create_sheet(sheet_name)
+        for row in option_rows:
+            sheet.append(row)
+    buf = BytesIO()
+    book.save(buf)
+    return buf.getvalue()
+
+
+MENU = [
+    ["category", "name", "price", "options"],
+    ["Momo", "Chicken Momo", "11.99", "Spice level, Extras"],
+    ["", "Beef Momo", "12.99", "Spice level"],
+    ["Drinks", "Mango Lassi", "4.50", ""],
+]
+OPTIONS = [
+    ["group", "rule", "up to", "choice", "price", "group (arabic)", "choice (arabic)"],
+    ["Spice level", "required", 1, "Mild", 0, "الحرارة", "خفيف"],
+    ["", "", "", "Hot", "", "", "حار"],
+    ["Extras", "optional", 2, "Cheese", 1, "", ""],
+    ["", "", "", "Egg", "$1.50", "", ""],
+]
+
+
+class ImportOptionsParsingTests(TestCase):
+    def test_reads_options_column_and_sheet(self):
+        rows, option_rows = menu_import.read_file(xlsx_file(MENU, OPTIONS), "menu.xlsx")
+        self.assertEqual([r["options"] for r in rows], ["Spice level, Extras", "Spice level", ""])
+        self.assertEqual(len(option_rows), 4)
+        self.assertEqual(option_rows[1]["group"], "Spice level")  # blank group continues the one above
+        self.assertEqual(option_rows[1]["rule"], "required")
+        groups = menu_import.option_groups_from_rows(option_rows)
+        self.assertEqual([(g["name"], g["required"], g["max"]) for g in groups],
+                         [("Spice level", True, 1), ("Extras", False, 2)])
+        self.assertEqual([c["price"] for c in groups[1]["choices"]], [Decimal("1.00"), Decimal("1.50")])
+        self.assertEqual(groups[0]["name_ar"], "الحرارة")
+        self.assertFalse(any(g["errors"] for g in groups))
+
+    def test_no_options_sheet_and_csv(self):
+        rows, option_rows = menu_import.read_file(xlsx_file(MENU), "menu.xlsx")
+        self.assertEqual(option_rows, [])
+        csv_data = "category,name,price,options\nMomo,Chicken Momo,11.99,Spice level\n".encode()
+        rows, option_rows = menu_import.read_file(csv_data, "menu.csv")
+        self.assertEqual(rows[0]["options"], "Spice level")
+        self.assertEqual(option_rows, [])
+
+    def test_arabic_sheet_name_works(self):
+        _rows, option_rows = menu_import.read_file(xlsx_file(MENU, OPTIONS, sheet_name="الخيارات"), "menu.xlsx")
+        self.assertEqual(len(option_rows), 4)
+
+    def test_blank_up_to_defaults(self):
+        groups = menu_import.option_groups_from_rows([
+            {"group": "Sauce", "rule": "required", "max": "", "choice": "Red", "price": ""},
+            {"group": "Extras", "rule": "", "max": "", "choice": "A", "price": ""},
+            {"group": "Extras", "rule": "", "max": "", "choice": "B", "price": ""},
+            {"group": "Extras", "rule": "", "max": "", "choice": "C", "price": ""},
+        ])
+        self.assertEqual([(g["required"], g["max"]) for g in groups], [(True, 1), (False, 3)])
+
+    def test_option_sheet_errors(self):
+        groups = menu_import.option_groups_from_rows([
+            {"group": "Sauce", "rule": "maybe", "max": "40", "choice": "Red", "price": "abc"},
+            {"group": "Sauce", "rule": "maybe", "max": "40", "choice": "red", "price": ""},
+            {"group": "Sauce", "rule": "maybe", "max": "40", "choice": "", "price": ""},
+        ])
+        text = " ".join(groups[0]["errors"])
+        self.assertIn('Rule "maybe" should be', text)
+        self.assertIn('"Up to" should be a whole number', text)
+        self.assertIn("isn't a valid amount", text)
+        self.assertIn("listed twice", text)
+        self.assertIn("Choice name is missing", text)
+
+    def test_options_sheet_needs_titles(self):
+        with self.assertRaises(menu_import.ImportFileError):
+            menu_import.read_file(xlsx_file(MENU, [["foo", "bar"], ["a", "b"]]), "menu.xlsx")
+
+    def test_group_names_split(self):
+        self.assertEqual(menu_import.split_group_names(" Spice level ,Extras;  extras، صوص"),
+                         ["Spice level", "Extras", "صوص"])
+
+    def test_unknown_group_is_an_error_only_when_checked(self):
+        rows = [{"category": "M", "name": "A", "description": "", "price": "1", "available": True, "options": "Nope"}]
+        self.assertEqual(menu_import.validate_rows(rows)[0]["errors"], [])
+        self.assertIn('Unknown option group "Nope"', menu_import.validate_rows(rows, set())[0]["errors"][0])
+
+
+class ImportOptionsFlowTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.r = Restaurant.objects.create(name="A", subdomain="a")
+        self.owner = User.objects.create_user("owner", password="pw12345!")
+        StaffProfile.objects.create(user=self.owner, restaurant=self.r, role="owner")
+        self.client.force_login(self.owner)
+
+    def url(self, name, **kw):
+        return reverse(name, kwargs={"subdomain": "a", **kw})
+
+    def upload(self, data, name="menu.xlsx"):
+        r = self.client.post(self.url("import_upload"), {"file": SimpleUploadedFile(name, data)})
+        draft = MenuImport.objects.latest("pk")
+        self.assertRedirects(r, self.url("import_review", pk=draft.pk))
+        return draft
+
+    def post_review(self, draft, action="confirm"):
+        data = {"count": len(draft.rows), "action": action}
+        for i, row in enumerate(draft.rows):
+            for field in ("category", "name", "description", "price", "options"):
+                data[f"{field}_{i}"] = row.get(field, "")
+            data[f"available_{i}"] = "on"
+        return self.client.post(self.url("import_review", pk=draft.pk), data)
+
+    def test_full_import_creates_groups_choices_and_links(self):
+        draft = self.upload(xlsx_file(MENU, OPTIONS))
+        r = self.client.get(self.url("import_review", pk=draft.pk))
+        self.assertContains(r, "Options sheet: 2 groups")
+        self.assertContains(r, "Required, pick 1")
+        self.assertContains(r, 'value="Spice level, Extras"')
+        r = self.post_review(draft)
+        self.assertRedirects(r, self.url("import_upload"))
+        spice = OptionGroup.objects.get(name="Spice level")
+        self.assertEqual((spice.required, spice.max_choices), (True, 1))
+        self.assertEqual([c.name for c in spice.choices.all()], ["Mild", "Hot"])
+        self.assertEqual(spice.name_ar, "")  # Arabic is off for this restaurant
+        extras = OptionGroup.objects.get(name="Extras")
+        self.assertEqual([(c.name, c.price) for c in extras.choices.all()],
+                         [("Cheese", Decimal("1.00")), ("Egg", Decimal("1.50"))])
+        chicken = MenuItem.objects.get(name="Chicken Momo")
+        self.assertEqual({g.name for g in chicken.option_groups.all()}, {"Spice level", "Extras"})
+        self.assertEqual([g.name for g in MenuItem.objects.get(name="Beef Momo").option_groups.all()], ["Spice level"])
+        self.assertFalse(MenuItem.objects.get(name="Mango Lassi").option_groups.exists())
+        self.assertIn("option groups: 2 added, 0 updated", MenuImport.objects.get(pk=draft.pk).summary)
+
+    def test_second_import_updates_and_never_deletes(self):
+        self.post_review(self.upload(xlsx_file(MENU, OPTIONS)))
+        spice = OptionGroup.objects.get(name="Spice level")
+        OptionChoice.objects.create(group=spice, name="Medium")  # added by hand, not in the file
+        options = [OPTIONS[0], ["spice level", "optional", 1, "Hot", "0.25", "", ""]]
+        menu = [MENU[0], ["Momo", "Chicken Momo", "11.99", "Spice level"], ["Momo", "Beef Momo", "12.99", ""]]
+        self.post_review(self.upload(xlsx_file(menu, options)))
+        spice.refresh_from_db()
+        self.assertFalse(spice.required)
+        self.assertEqual(OptionGroup.objects.filter(name__iexact="spice level").count(), 1)
+        self.assertEqual({(c.name, c.price) for c in spice.choices.all()},
+                         {("Mild", Decimal("0.00")), ("Hot", Decimal("0.25")), ("Medium", Decimal("0.00"))})
+        self.assertTrue(OptionGroup.objects.filter(name="Extras").exists())
+        # A filled cell sets exactly these groups; a blank cell keeps what the dish had.
+        self.assertEqual([g.name for g in MenuItem.objects.get(name="Chicken Momo").option_groups.all()], ["Spice level"])
+        self.assertEqual([g.name for g in MenuItem.objects.get(name="Beef Momo").option_groups.all()], ["Spice level"])
+
+    def test_csv_can_name_existing_groups(self):
+        group = OptionGroup.objects.create(restaurant=self.r, name="Sauce")
+        OptionChoice.objects.create(group=group, name="Red")
+        draft = self.upload("category,name,price,options\nMomo,Chicken Momo,11.99,sauce\n".encode(), "menu.csv")
+        self.post_review(draft)
+        self.assertEqual(list(MenuItem.objects.get(name="Chicken Momo").option_groups.all()), [group])
+
+    def test_unknown_group_blocks_confirm(self):
+        draft = self.upload("category,name,price,options\nMomo,Chicken Momo,11.99,Nope\n".encode(), "menu.csv")
+        r = self.post_review(draft)
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "Unknown option group")
+        self.assertFalse(MenuItem.objects.exists())
+
+    def test_bad_options_sheet_blocks_confirm(self):
+        bad = [OPTIONS[0], ["Spice level", "sometimes", 1, "Mild", 0, "", ""]]
+        draft = self.upload(xlsx_file(MENU[:2] + [["", "Beef Momo", "12.99", ""]], bad))
+        r = self.post_review(draft)
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "The Options sheet has 1 problem")
+        self.assertFalse(MenuItem.objects.exists())
+        self.assertFalse(OptionGroup.objects.exists())
+
+    def test_arabic_names_saved_when_arabic_is_on(self):
+        self.r.arabic_enabled = True
+        self.r.save()
+        self.post_review(self.upload(xlsx_file(MENU, OPTIONS)))
+        spice = OptionGroup.objects.get(name="Spice level")
+        self.assertEqual(spice.name_ar, "الحرارة")
+        self.assertEqual([c.name_ar for c in spice.choices.all()], ["خفيف", "حار"])
+
+    def test_other_restaurants_groups_are_not_used(self):
+        other = Restaurant.objects.create(name="B", subdomain="b")
+        OptionGroup.objects.create(restaurant=other, name="Sauce")
+        draft = self.upload("category,name,price,options\nMomo,Chicken Momo,11.99,Sauce\n".encode(), "menu.csv")
+        r = self.post_review(draft)
+        self.assertContains(r, "Unknown option group")
+
+    def test_excel_template_has_both_sheets(self):
+        from openpyxl import load_workbook
+        r = self.client.get(self.url("import_template_xlsx"))
+        self.assertEqual(r.status_code, 200)
+        book = load_workbook(BytesIO(r.content))
+        self.assertEqual(book.sheetnames, ["Menu", "Options"])
+        # The template itself imports cleanly.
+        rows, option_rows = menu_import.read_file(r.content, "menu-template.xlsx")
+        groups = menu_import.option_groups_from_rows(option_rows)
+        self.assertFalse(any(g["errors"] for g in groups))
+        known = {g["name"].lower() for g in groups}
+        self.assertFalse(any(res["errors"] for res in menu_import.validate_rows(rows, known)))
+
+    def test_kitchen_staff_cannot_get_template(self):
+        User = get_user_model()
+        k = User.objects.create_user("k", password="pw12345!")
+        StaffProfile.objects.create(user=k, restaurant=self.r)
+        self.client.force_login(k)
+        self.assertEqual(self.client.get(self.url("import_template_xlsx")).status_code, 403)
