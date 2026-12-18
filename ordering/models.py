@@ -8,7 +8,7 @@ from django.conf import settings
 from datetime import time, timedelta
 
 from django.utils import timezone
-from django.utils.translation import get_language
+from django.utils.translation import get_language, gettext_lazy as _
 
 SCHEDULE_WINDOW_MINUTES = 60
 # A New order nobody has accepted or rejected after this long gets the louder, faster alarm and a red card.
@@ -278,17 +278,18 @@ class OptionChoice(models.Model):
 
 
 class Order(models.Model):
+    # _() (gettext_lazy) shows these in Arabic on the kitchen screen for staff who chose Arabic.
     STATUS_CHOICES = [
-        ("pending", "Pending"),
-        ("confirmed", "Confirmed"),
-        ("ready", "Ready for pickup"),
-        ("collected", "Collected"),
-        ("cancelled", "Cancelled"),
-        ("no_show", "No-show"),
+        ("pending", _("Pending")),
+        ("confirmed", _("Confirmed")),
+        ("ready", _("Ready for pickup")),
+        ("collected", _("Collected")),
+        ("cancelled", _("Cancelled")),
+        ("no_show", _("No-show")),
     ]
     PAYMENT_STATUS_CHOICES = [
-        ("unpaid", "Unpaid"),
-        ("paid", "Paid"),
+        ("unpaid", _("Unpaid")),
+        ("paid", _("Paid")),
     ]
 
     CANCELLED_BY_CUSTOMER = "Cancelled by the customer"
@@ -443,6 +444,12 @@ class StaffProfile(models.Model):
     # Each login remembers the number it started with (see ordering/staff_sessions.py).
     session_version = models.PositiveIntegerField(default=0, editable=False)
 
+    # The language of the kitchen and owner pages for this person, set with the
+    # English / العربية button on those pages (see ordering/staff_language.py).
+    LANGUAGE_CHOICES = [("en", "English"), ("ar", "العربية")]
+    language = models.CharField(max_length=5, choices=LANGUAGE_CHOICES, default="en", blank=True,
+                                help_text="Language of the kitchen and owner pages for this person.")
+
     def __str__(self):
         return f"{self.user} at {self.restaurant} ({self.get_role_display()})"
 
@@ -466,16 +473,16 @@ class OrderEvent(models.Model):
     CUSTOMER_CANCELLED = "customer_cancelled"
     CUSTOMER_CONFIRMED_TIME = "customer_confirmed_time"
     ACTION_CHOICES = [
-        (ACCEPTED, "Accepted"),
-        (REJECTED, "Rejected"),
-        (READY, "Marked ready"),
-        (COLLECTED, "Collected"),
-        (NO_SHOW, "Marked no-show"),
-        (DELAYED, "Added 10 min"),
-        (TIME_CHANGED, "Changed pickup time"),
-        (NOTED, "Noted the cancel"),
-        (CUSTOMER_CANCELLED, "Cancelled"),
-        (CUSTOMER_CONFIRMED_TIME, "Confirmed the new time"),
+        (ACCEPTED, _("Accepted")),
+        (REJECTED, _("Rejected")),
+        (READY, _("Marked ready")),
+        (COLLECTED, _("Collected")),
+        (NO_SHOW, _("Marked no-show")),
+        (DELAYED, _("Added 10 min")),
+        (TIME_CHANGED, _("Changed pickup time")),
+        (NOTED, _("Noted the cancel")),
+        (CUSTOMER_CANCELLED, _("Cancelled")),
+        (CUSTOMER_CONFIRMED_TIME, _("Confirmed the new time")),
     ]
 
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="events")

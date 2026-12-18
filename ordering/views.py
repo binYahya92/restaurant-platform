@@ -24,11 +24,13 @@ from .client_ip import client_ip  # the visitor's real address, also behind Rail
 from .language import customer_language
 from .models import Restaurant, ClosedDate, DayHours, MenuCategory, MenuItem, OptionChoice, OptionGroup, OrderItemOption, StaffProfile, Order, OrderEvent, OrderItem, MenuImport, SCHEDULE_WINDOW_MINUTES, ALERT_ESCALATE_MINUTES
 from . import staff_sessions
+from . import staff_language as staff_lang
+from django.utils.http import url_has_allowed_host_and_scheme
 
 from datetime import date, datetime, time, timedelta
 from django.utils.formats import date_format
 from django.core.cache import cache
-from django.utils import timezone
+from django.utils import timezone, translation
 from django.views.decorators.cache import never_cache
 from functools import wraps
 from django.utils.translation import gettext as _, gettext_lazy, ngettext
@@ -86,17 +88,18 @@ ALLOWED_WAIT_MINUTES = set(WAIT_MINUTES_QUICK + WAIT_MINUTES_MORE)
 
 
 def wait_label(minutes):
-    """15 -> "15 min", 60 -> "1 hour", 90 -> "1 h 30 min", 120 -> "2 hours"."""
+    """15 -> "15 min", 60 -> "1 hour", 90 -> "1 h 30 min", 120 -> "2 hours" (in the page's language)."""
     hours, mins = divmod(minutes, 60)
     if not hours:
-        return f"{mins} min"
+        return _("%(n)s min") % {"n": mins}
     if not mins:
-        return "1 hour" if hours == 1 else f"{hours} hours"
-    return f"{hours} h {mins} min"
+        return ngettext("%(n)s hour", "%(n)s hours", hours) % {"n": hours}
+    return _("%(h)s h %(m)s min") % {"h": hours, "m": mins}
 
 
-WAIT_CHOICES_QUICK = [(m, wait_label(m)) for m in WAIT_MINUTES_QUICK]
-WAIT_CHOICES_MORE = [(m, wait_label(m)) for m in WAIT_MINUTES_MORE]
+def wait_choices(minutes_list):
+    """[(15, "15 min"), ...] worked out on each page, so the labels follow the staff member's language."""
+    return [(m, wait_label(m)) for m in minutes_list]
 
 
 def promised_ready_time(now, wait_minutes):
@@ -113,6 +116,11 @@ MAX_WAIT_MINUTES = 180  # a promise can never be pushed further than 3 hours fro
 def clock(value):
     """A datetime as a local clock time like "6:45 PM"."""
     return date_format(timezone.localtime(value), "g:i A")
+
+def staff_when(value):
+    """A pickup time for staff pages, like "Tue, Dec 8 at 7:00 PM" (in the staff member's language)."""
+    return _("%(date)s at %(time)s") % {"date": date_format(timezone.localtime(value), "D, M j"), "time": clock(value)}
+
 
 def make_order_token(order):
     return signing.dumps(order.pk, salt=ORDER_TOKEN_SALT)
@@ -200,8 +208,8 @@ def orders_context(restaurant):
         "switch_status": switch,
         "switch_note": switch_note(restaurant, switch),
         "restaurant": restaurant,
-        "wait_quick": WAIT_CHOICES_QUICK,
-        "wait_more": WAIT_CHOICES_MORE,
+        "wait_quick": wait_choices(WAIT_MINUTES_QUICK),
+        "wait_more": wait_choices(WAIT_MINUTES_MORE),
         "just_cancelled": just_cancelled,
         "future": orders.filter(status__in=["pending", "confirmed"], pickup_time__gt=due_by).order_by("pickup_time"),
         "pending": orders.filter(due_now, status="pending").order_by(soonest),
@@ -247,7 +255,7 @@ def staff_required(view):
         # An owner pressed "Log out all devices" after this login started.
         if not staff_sessions.session_is_current(request):
             logout(request)
-            messages.info(request, "You were logged out because the owner logged out all devices. Please log in again.")
+            messages.info(request, _("You were logged out because the owner logged out all devices. Please log in again."))
             return redirect_to_login(request.get_full_path())
         if not user_can_manage(request.user, restaurant):
             raise PermissionDenied
@@ -690,7 +698,8 @@ def update_order_status(request, subdomain, order_id):
     if Order.objects.filter(pk=order.pk, status=order.status).update(**changes):
         detail = ""
         if new_status == "confirmed" and "ready_at" in changes:
-            detail = f"ready in {wait_label(wait)}"
+            with translation.override("en"):  # the saved history line stays in English
+                detail = f"ready in {wait_label(wait)}"
         elif new_status == "cancelled":
             detail = reason
         action = {
@@ -722,7 +731,9 @@ def delay_order(request, subdomain, order_id):
     if Order.objects.filter(pk=order.pk, status="confirmed", ready_at=order.ready_at).update(
         ready_at=new_ready_at, updated_at=now,
     ):
-        record_event(order, OrderEvent.DELAYED, request.user, f"now ready at {clock(new_ready_at)}")
+        with translation.override("en"):  # the saved history line stays in English
+            detail = f"now ready at {clock(new_ready_at)}"
+        record_event(order, OrderEvent.DELAYED, request.user, detail)
     return back
 
 
@@ -757,7 +768,8 @@ def change_pickup_time(request, subdomain, order_id):
     order = get_object_or_404(Order, pk=order_id, restaurant=restaurant)
     back = redirect("restaurant_orders", subdomain=subdomain)
     if order.status not in CAN_CHANGE_PICKUP:
-        messages.error(request, f"Order #{order.pk} is {order.get_status_display().lower()}, so its pickup time can't be changed.")
+        messages.error(request, _("Order #%(number)s is %(status)s, so its pickup time can't be changed.")
+                       % {"number": order.pk, "status": order.get_status_display().lower()})
         return back
 
     now = timezone.now()
@@ -768,7 +780,7 @@ def change_pickup_time(request, subdomain, order_id):
         try:
             # Empty or "asap" isn't allowed here: staff must pick a real time.
             if chosen in ("", pickup_slots.ASAP):
-                raise forms.ValidationError("Please choose a new pickup time.")
+                raise forms.ValidationError(_("Please choose a new pickup time."))
             new_time = pickup_slots.parse_pickup_choice(restaurant, chosen, now, staff=True)
         except forms.ValidationError as e:
             error = e.messages[0]
@@ -782,23 +794,25 @@ def change_pickup_time(request, subdomain, order_id):
                      # The customer must now confirm the new time or cancel.
                      time_change_asked_at=now, time_change_confirmed_at=None)
             if changed:
-                when = f"{date_format(timezone.localtime(new_time), 'D, M j')} at {clock(new_time)}"
+                with translation.override("en"):  # the saved history line stays in English
+                    when = f"{date_format(timezone.localtime(new_time), 'D, M j')} at {clock(new_time)}"
                 record_event(order, OrderEvent.TIME_CHANGED, request.user, f"to {when}")
-                messages.success(request, f"Order #{order.pk} ({order.customer_name}): pickup is now {when}.")
+                messages.success(request, _("Order #%(number)s (%(name)s): pickup is now %(when)s.") % {
+                    "number": order.pk, "name": order.customer_name, "when": staff_when(new_time)})
             else:
-                messages.error(request, f"Order #{order.pk} changed on another screen, so the pickup time "
-                                        "was not saved. Please check it and try again.")
+                messages.error(request, _("Order #%(number)s changed on another screen, so the pickup time "
+                                          "was not saved. Please check it and try again.") % {"number": order.pk})
             return back
 
     days = pickup_slots.schedule_days(restaurant, now, staff=True)
     chosen_day = next((d["key"] for d in days if any(s["value"] == chosen for s in d["slots"])),
                       days[0]["key"] if days else "")
     if order.pickup_time:
-        current = f"{date_format(timezone.localtime(order.pickup_time), 'D, M j')} at {clock(order.pickup_time)}"
+        current = staff_when(order.pickup_time)
     elif order.ready_at:
-        current = f"As soon as possible, promised for {clock(order.ready_at)}"
+        current = _("As soon as possible, promised for %(time)s") % {"time": clock(order.ready_at)}
     else:
-        current = "As soon as possible"
+        current = _("As soon as possible")
     return render(request, "ordering/pickup_time.html", {
         "restaurant": restaurant,
         "order": order,
@@ -884,14 +898,15 @@ def set_ordering_status(request, subdomain):
 
 
 def switch_note(restaurant, status):
-    """The small line under the kitchen's Open / Paused / Closed switch (staff pages are English)."""
+    """The small line under the kitchen's Open / Paused / Closed switch, in the staff member's language."""
     if status == "paused":
-        return "No orders for today until you press Open. Customers can still book later days."
+        return _("No orders for today until you press Open. Customers can still book later days.")
     if status == "closed":
         if restaurant.closed_until is None:
-            return "Closed until you press Open. Customers can still book later days."
+            return _("Closed until you press Open. Customers can still book later days.")
         until = timezone.localtime(restaurant.closed_until)
-        return f"Closed for today. Opens again by itself {date_format(until, 'D')} at {clock(until)}."
+        return _("Closed for today. Opens again by itself %(day)s at %(time)s.") % {
+            "day": date_format(until, "D"), "time": clock(until)}
     return ""
 
 @require_http_methods(["POST"])
@@ -1051,7 +1066,7 @@ def staff_logout(request):
     """
     if request.method == "POST":
         logout(request)
-        messages.success(request, "You've logged out.")
+        messages.success(request, _("You've logged out."))
         return redirect("login")
     if not request.user.is_authenticated:
         return redirect("login")
@@ -1148,6 +1163,33 @@ def log_out_devices(request, subdomain):
         return redirect("restaurant_orders", subdomain=subdomain)
     staff = restaurant.staff.select_related("user").order_by("role", "user__username")
     return render(request, "ordering/log_out_devices.html", {"restaurant": restaurant, "staff": staff})
+
+
+@require_POST
+def set_staff_language(request):
+    """The English / العربية button on the kitchen and owner pages (and the login page).
+
+    Saves the choice for this staff member (or this superuser's session) and in this
+    browser, then goes back to the same page. See ordering/staff_language.py.
+    """
+    language = request.POST.get("language")
+    back = request.POST.get("next", "")
+    if not url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()},
+                                           require_https=request.is_secure()):
+        back = reverse("staff_home")
+    response = redirect(back)
+    if language not in staff_lang.SUPPORTED:
+        return response
+    user = request.user
+    if user.is_authenticated:
+        profile = getattr(user, "staff_profile", None)
+        if profile is not None:
+            StaffProfile.objects.filter(pk=profile.pk).update(language=language)
+        else:
+            request.session[staff_lang.SESSION_KEY] = language
+    response.set_cookie(staff_lang.COOKIE_NAME, language, max_age=staff_lang.COOKIE_AGE,
+                        secure=request.is_secure(), httponly=True, samesite="Lax")
+    return response
 
 
 @login_required
@@ -1857,9 +1899,9 @@ def dish_photo_set(request, subdomain, pk):
 def day_label(day, today):
     full = date_format(day, "l, F j, Y")
     if day == today:
-        return "Today · " + full
+        return _("Today") + " · " + full
     if day == today - timedelta(days=1):
-        return "Yesterday · " + full
+        return _("Yesterday") + " · " + full
     return full
 
 
@@ -1924,8 +1966,8 @@ def order_history(request, subdomain):
     truncated = len(orders) > HISTORY_LIMIT
     orders = orders[:HISTORY_LIMIT]
 
-    quick = [("Today", today, today), ("Last 7 days", today - timedelta(days=6), today),
-             ("Last 30 days", today - timedelta(days=29), today)]
+    quick = [(_("Today"), today, today), (_("Last 7 days"), today - timedelta(days=6), today),
+             (_("Last 30 days"), today - timedelta(days=29), today)]
     return render(request, "ordering/order_history.html", {
         "restaurant": restaurant,
         "groups": group_orders_by_day(orders),

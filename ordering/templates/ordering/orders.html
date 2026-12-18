@@ -1,9 +1,9 @@
-<!DOCTYPE html>
-<html lang="en">
+{% load i18n %}<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}" dir="{{ LANGUAGE_BIDI|yesno:'rtl,ltr' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ restaurant.name }} Orders</title>
+  <title>{% blocktranslate trimmed with name=restaurant.name %}{{ name }} Orders{% endblocktranslate %}</title>
   {# Lets the kitchen screen be installed like an app (see ordering/kitchen_app.py). #}
   {% load static %}
   <link rel="manifest" href="{% url 'kitchen_manifest' subdomain=restaurant.subdomain %}">
@@ -56,12 +56,12 @@
 
     /* ---------- order cards ---------- */
     .panel { background: white; border: 1px solid #e5e5e5; border-radius: 12px; padding: 16px; margin-bottom: 12px; }
-    .panel.pending { border-left: 8px solid #e08a00; }
-    .panel.confirmed { border-left: 8px solid #1a73e8; }
-    .panel.ready { border-left: 8px solid #1a8f3c; }
-    .panel.no_show { border-left: 8px solid #8a5a00; }
+    .panel.pending { border-inline-start: 8px solid #e08a00; }
+    .panel.confirmed { border-inline-start: 8px solid #1a73e8; }
+    .panel.ready { border-inline-start: 8px solid #1a8f3c; }
+    .panel.no_show { border-inline-start: 8px solid #8a5a00; }
     .panel.collected, .panel.cancelled, .panel.no_show { opacity: .7; }
-    .fresh-cancel .panel { opacity: 1; border-left: 8px solid #b00020; background: #fdecea; }
+    .fresh-cancel .panel { opacity: 1; border-inline-start: 8px solid #b00020; background: #fdecea; }
     .panel.scheduled { border-top: 4px solid #6b4fd8; }
     .sched { display: inline-block; margin-top: 8px; padding: 6px 10px; border-radius: 8px; background: #efe8ff; color: #3d2a8a; }
     .time-confirm { margin-top: 8px; padding: 6px 10px; border-radius: 8px; font-weight: 700; }
@@ -71,7 +71,7 @@
     .log li { margin: 2px 0; }
     .hint { color: #55625b; font-size: .95rem; }  
     .order-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
-    .time { color: #666; font-size: .9rem; margin-left: 6px; }
+    .time { color: #666; font-size: .9rem; margin-inline-start: 6px; }
     .badge { padding: 6px 10px; border-radius: 999px; background: #f0f0f0; font-size: .85rem; font-weight: 600; white-space: nowrap; }
     .notes { background: #fff7e0; padding: 8px; border-radius: 8px; margin-top: 8px; }
     .items { margin: 10px 0; }
@@ -106,7 +106,7 @@
     @keyframes alert-pulse { 50% { filter: brightness(1.25); transform: scale(1.01); } }
     /* New order cards flash orange; after 2 minutes they turn red and flash faster. */
     .panel.alerting { animation: card-flash 1.2s ease-in-out infinite; }
-    .panel.alerting.urgent { border-left-color: #b00020; background: #fdecea; animation: card-flash-red .6s ease-in-out infinite; }
+    .panel.alerting.urgent { border-inline-start-color: #b00020; background: #fdecea; animation: card-flash-red .6s ease-in-out infinite; }
     @keyframes card-flash { 50% { background: #ffe9c2; box-shadow: 0 0 0 4px #e08a00; } }
     @keyframes card-flash-red { 50% { background: #f8c9c4; box-shadow: 0 0 0 4px #b00020; } }
     .urgent-note { margin: -4px 0 10px; padding: 8px 10px; border-radius: 8px; background: #b00020; color: #fff; font-weight: 800; }
@@ -121,47 +121,48 @@
 </head>
 <body>
   <header class="top">
-    <h1>{{ restaurant.name }}<small>Orders</small></h1>
+    <h1>{{ restaurant.name }}<small>{% translate "Orders" %}</small></h1>
     <div class="top-actions">
-      <button id="sound" class="hbtn" type="button">Sound: On</button>
+      <button id="sound" class="hbtn" type="button">{% translate "Sound: On" %}</button>
       {# Hidden by the script on browsers that can't keep the screen on. #}
-      <button id="awake" class="hbtn" type="button" hidden>Keep screen on: On</button>
+      <button id="awake" class="hbtn" type="button" hidden>{% translate "Keep screen on: On" %}</button>
+      {% include "ordering/staff_language_switcher.html" with button_class="hbtn" %}
       <form method="post" action="{% url 'logout' %}" style="margin: 0">
         {% csrf_token %}
-        <button id="logout" class="hbtn" type="submit">Log out</button>
+        <button id="logout" class="hbtn" type="submit">{% translate "Log out" %}</button>
       </form>
     </div>
   </header>
 
   <div class="toolbar">
     <div class="seg" id="ordering-status" data-current="{{ switch_status }}">
-      <span class="label">Taking orders:</span>
+      <span class="label">{% translate "Taking orders:" %}</span>
       <span class="group">
-        <button type="button" data-value="open">Open</button>
-        <button type="button" data-value="paused">Paused</button>
-        <button type="button" data-value="closed">Closed</button>
+        <button type="button" data-value="open">{% translate "Open" %}</button>
+        <button type="button" data-value="paused">{% translate "Paused" %}</button>
+        <button type="button" data-value="closed">{% translate "Closed" %}</button>
       </span>
       <span class="switch-note" id="switch-note">{{ switch_note }}</span>
     </div>
-    <nav class="nav" aria-label="Pages">
-      <a class="navlink" href="{% url 'order_history' subdomain=restaurant.subdomain %}">Order history</a>
-      <a class="navlink" href="{% url 'menu_availability' subdomain=restaurant.subdomain %}">Menu</a>
+    <nav class="nav" aria-label="{% translate 'Pages' %}">
+      <a class="navlink" href="{% url 'order_history' subdomain=restaurant.subdomain %}">{% translate "Order history" %}</a>
+      <a class="navlink" href="{% url 'menu_availability' subdomain=restaurant.subdomain %}">{% translate "Menu" %}</a>
       {% if is_owner %}
         <details class="manage" id="manage">
-          <summary>Manage &#9662;</summary>
+          <summary>{% translate "Manage" %} &#9662;</summary>
           <div class="menu">
             {% if user.is_superuser %}<a href="{% url 'admin:index' %}">Django admin</a>{% endif %}
-            <a href="{% url 'import_upload' subdomain=restaurant.subdomain %}">Import menu</a>
-            <a href="{% url 'dish_photos' subdomain=restaurant.subdomain %}">Dish photos</a>
-            <a href="{% url 'staff_page' subdomain=restaurant.subdomain %}">Staff logins</a>
-            <a href="{% url 'log_out_devices' subdomain=restaurant.subdomain %}">Log out all devices</a>
+            <a href="{% url 'import_upload' subdomain=restaurant.subdomain %}">{% translate "Import menu" %}</a>
+            <a href="{% url 'dish_photos' subdomain=restaurant.subdomain %}">{% translate "Dish photos" %}</a>
+            <a href="{% url 'staff_page' subdomain=restaurant.subdomain %}">{% translate "Staff logins" %}</a>
+            <a href="{% url 'log_out_devices' subdomain=restaurant.subdomain %}">{% translate "Log out all devices" %}</a>
           </div>
         </details>
       {% endif %}
     </nav>
   </div>
 
-  <div id="sound-hint" role="alert">&#128263; The browser has blocked sound for new orders. Tap here to turn it back on.</div>
+  <div id="sound-hint" role="alert">&#128263; {% translate "The browser has blocked sound for new orders. Tap here to turn it back on." %}</div>
   <form id="csrf-form" style="display:none">{% csrf_token %}</form>
 
   <main>
@@ -170,9 +171,10 @@
   </main>
 
   <datalist id="reasons">
-    <option value="Sold out">
-    <option value="Too busy right now">
-    <option value="Closing soon">
+    {# The reason is shown to the customer, so it stays in English; the label shows staff what it means. #}
+    <option value="Sold out" label="{% translate 'Sold out' %}">
+    <option value="Too busy right now" label="{% translate 'Too busy right now' %}">
+    <option value="Closing soon" label="{% translate 'Closing soon' %}">
   </datalist>
 
   <script>
@@ -185,6 +187,15 @@
     const PARTIAL_URL = "{% url 'orders_partial' subdomain=restaurant.subdomain %}";
     const STATUS_URL = "{% url 'set_ordering_status' subdomain=restaurant.subdomain %}";
     const BASE_TITLE = document.title;
+    // Words the script shows, in this page's language.
+    const T = {
+      soundOn: "{{ _('Sound: On')|escapejs }}",
+      soundOff: "{{ _('Sound: Off')|escapejs }}",
+      awakeOn: "{{ _('Keep screen on: On')|escapejs }}",
+      awakeOff: "{{ _('Keep screen on: Off')|escapejs }}",
+      awakeTap: "{{ _('Keep screen on: tap page')|escapejs }}",
+      newOrder: "{{ _('NEW ORDER')|escapejs }}",
+    };
     const box = document.getElementById("orders");
     const soundBtn = document.getElementById("sound");
     const hint = document.getElementById("sound-hint");
@@ -215,7 +226,7 @@
     }
 
     function renderSound() {
-      soundBtn.textContent = soundOn ? "Sound: On" : "Sound: Off";
+      soundBtn.textContent = soundOn ? T.soundOn : T.soundOff;
       hint.style.display = (soundOn && !soundAllowed()) ? "block" : "none";
     }
 
@@ -273,8 +284,8 @@
     let wakeLock = null;
 
     function renderAwake() {
-      if (!awakeOn) awakeBtn.textContent = "Keep screen on: Off";
-      else awakeBtn.textContent = wakeLock ? "Keep screen on: On" : "Keep screen on: tap page";
+      if (!awakeOn) awakeBtn.textContent = T.awakeOff;
+      else awakeBtn.textContent = wakeLock ? T.awakeOn : T.awakeTap;
     }
 
     async function holdScreen() {
@@ -357,7 +368,7 @@
     function updateTitle() {
       if (!seen.size) { document.title = BASE_TITLE; return; }
       blink = !blink;
-      document.title = blink ? "\u{1F514} NEW ORDER (" + seen.size + ")" : "(" + seen.size + ") " + BASE_TITLE;
+      document.title = blink ? "\u{1F514} " + T.newOrder + " (" + seen.size + ")" : "(" + seen.size + ") " + BASE_TITLE;
     }
 
     setInterval(() => {

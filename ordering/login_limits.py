@@ -20,6 +20,7 @@ from django import forms
 from django.contrib.admin.forms import AdminAuthenticationForm
 from django.contrib.auth.forms import AuthenticationForm
 from django.core.cache import cache
+from django.utils.translation import gettext_lazy
 
 from .client_ip import client_ip
 
@@ -27,7 +28,8 @@ MAX_FAILURES_PER_USERNAME = 5
 MAX_FAILURES_PER_ADDRESS = 20
 BLOCK_SECONDS = 15 * 60
 
-TOO_MANY_MESSAGE = "Too many wrong passwords. Please wait 15 minutes and try again."
+# gettext_lazy: shown in the staff member's language on the staff login page.
+TOO_MANY_MESSAGE = gettext_lazy("Too many wrong passwords. Please wait 15 minutes and try again.")
 
 
 def client_address(request):

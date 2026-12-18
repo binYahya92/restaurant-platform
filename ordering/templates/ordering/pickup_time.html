@@ -1,9 +1,9 @@
-<!DOCTYPE html>
-<html lang="en" class="no-js">
+{% load i18n %}<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}" dir="{{ LANGUAGE_BIDI|yesno:'rtl,ltr' }}" class="no-js">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Change pickup time · Order #{{ order.id }} · {{ restaurant.name }}</title>
+  <title>{% translate "Change pickup time" %} · {% blocktranslate trimmed with number=order.id %}Order #{{ number }}{% endblocktranslate %} · {{ restaurant.name }}</title>
   <script>document.documentElement.className = "js";</script>
   <style>
     :root { --accent: {{ restaurant.theme_color }}; }
@@ -51,12 +51,12 @@
   </style>
 </head>
 <body>
-  <header><h1>Change pickup time<small>{{ restaurant.name }}</small></h1></header>
+  <header><h1>{% translate "Change pickup time" %}<small>{{ restaurant.name }}</small></h1></header>
   <main>
     <div class="panel">
-      <div class="who"><strong>Order #{{ order.id }}</strong> · {{ order.customer_name }} · <a href="tel:{{ order.phone_link }}">{{ order.phone_number }}</a></div>
-      <div class="current">Now: <strong>{{ current }}</strong></div>
-      <p class="help">Only the pickup time changes. The customer sees the new time on their order page within a few seconds.</p>
+      <div class="who"><strong>{% blocktranslate trimmed with number=order.id %}Order #{{ number }}{% endblocktranslate %}</strong> · {{ order.customer_name }} · <a href="tel:{{ order.phone_link }}">{{ order.phone_number }}</a></div>
+      <div class="current">{% translate "Now:" %} <strong>{{ current }}</strong></div>
+      <p class="help">{% translate "Only the pickup time changes. The customer sees the new time on their order page within a few seconds." %}</p>
     </div>
 
     <div class="panel">
@@ -64,8 +64,8 @@
       {% if days %}
         <form method="post" id="picker">
           {% csrf_token %}
-          <p class="step">New day</p>
-          <div class="days" role="radiogroup" aria-label="Pickup day">
+          <p class="step">{% translate "New day" %}</p>
+          <div class="days" role="radiogroup" aria-label="{% translate 'Pickup day' %}">
             {% for day in days %}
             <label class="choice day">
               <input type="radio" name="pickup_day" value="{{ day.key }}"{% if day.key == chosen_day %} checked{% endif %}>
@@ -74,29 +74,29 @@
             {% endfor %}
           </div>
 
-          <p class="step">New time</p>
+          <p class="step">{% translate "New time" %}</p>
           {% for day in days %}
-          <div class="times{% if day.key == chosen_day %} active{% endif %}" data-day="{{ day.key }}" role="radiogroup" aria-label="Pickup times for {{ day.full }}">
+          <div class="times{% if day.key == chosen_day %} active{% endif %}" data-day="{{ day.key }}" role="radiogroup" aria-label="{% blocktranslate trimmed with day=day.full %}Pickup times for {{ day }}{% endblocktranslate %}">
             <h3>{% if day.tag %}{{ day.tag }}, {% endif %}{{ day.full }}</h3>
             {% for slot in day.slots %}
             <label class="choice time">
-              <input type="radio" name="pickup_slot" value="{{ slot.value }}" data-summary="{{ day.full }} at {{ slot.label }}"{% if slot.value == chosen_slot %} checked{% endif %}>
+              <input type="radio" name="pickup_slot" value="{{ slot.value }}" data-summary="{% blocktranslate trimmed with date=day.full time=slot.label %}{{ date }} at {{ time }}{% endblocktranslate %}"{% if slot.value == chosen_slot %} checked{% endif %}>
               <span>{{ slot.label }}</span>
             </label>
             {% endfor %}
           </div>
           {% endfor %}
-          <p class="help">Hours: {{ opening_hours }}. Up to {{ days_ahead }} days ahead, at least 30 minutes from now.</p>
+          <p class="help">{% blocktranslate trimmed with hours=opening_hours days=days_ahead %}Hours: {{ hours }}. Up to {{ days }} days ahead, at least 30 minutes from now.{% endblocktranslate %}</p>
 
           <p class="summary" id="summary" aria-live="polite"></p>
           <div class="buttons">
-            <button class="save" type="submit">Save new time</button>
-            <a class="cancel" href="{% url 'restaurant_orders' subdomain=restaurant.subdomain %}">Back</a>
+            <button class="save" type="submit">{% translate "Save new time" %}</button>
+            <a class="cancel" href="{% url 'restaurant_orders' subdomain=restaurant.subdomain %}">{% translate "Back" %}</a>
           </div>
         </form>
       {% else %}
-        <p>There are no pickup times available in the next {{ days_ahead }} days. Hours: {{ opening_hours }}.</p>
-        <a class="cancel" href="{% url 'restaurant_orders' subdomain=restaurant.subdomain %}">Back to orders</a>
+        <p>{% blocktranslate trimmed with days=days_ahead hours=opening_hours %}There are no pickup times available in the next {{ days }} days. Hours: {{ hours }}.{% endblocktranslate %}</p>
+        <a class="cancel" href="{% url 'restaurant_orders' subdomain=restaurant.subdomain %}">{% translate "Back to orders" %}</a>
       {% endif %}
     </div>
   </main>
@@ -106,6 +106,11 @@
     var form = document.getElementById("picker");
     if (!form) return;
     var summary = document.getElementById("summary");
+    var T = {
+      newPickup: "{{ _('New pickup:')|escapejs }} ",
+      chooseTime: "{{ _('Now choose a time.')|escapejs }}",
+      pleaseChoose: "{{ _('Please choose a time.')|escapejs }}"
+    };
     function checked(name) { return form.querySelector('input[name="' + name + '"]:checked'); }
 
     function refresh() {
@@ -115,7 +120,7 @@
       });
       var slot = checked("pickup_slot");
       summary.classList.remove("warn");
-      summary.textContent = slot ? "New pickup: " + slot.dataset.summary : "Now choose a time.";
+      summary.textContent = slot ? T.newPickup + slot.dataset.summary : T.chooseTime;
     }
 
     form.addEventListener("change", function (e) {
@@ -130,7 +135,7 @@
     form.addEventListener("submit", function (e) {
       if (!checked("pickup_slot")) {
         e.preventDefault();
-        summary.textContent = "Please choose a time.";
+        summary.textContent = T.pleaseChoose;
         summary.classList.add("warn");
         return;
       }

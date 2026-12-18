@@ -1,56 +1,56 @@
-<div id="order-{{ order.id }}" class="panel {{ order.status }}{% if order.pickup_time %} scheduled{% endif %}{% if order.status == "pending" %} alerting{% if order.waiting_too_long %} urgent{% endif %}{% endif %}">
-  {% if order.waiting_too_long %}<div class="urgent-note">Waiting over {{ escalate_minutes|default:2 }} minutes. Please accept or reject.</div>{% endif %}
+{% load i18n %}<div id="order-{{ order.id }}" class="panel {{ order.status }}{% if order.pickup_time %} scheduled{% endif %}{% if order.status == "pending" %} alerting{% if order.waiting_too_long %} urgent{% endif %}{% endif %}">
+  {% if order.waiting_too_long %}<div class="urgent-note">{% blocktranslate trimmed with minutes=escalate_minutes|default:2 %}Waiting over {{ minutes }} minutes. Please accept or reject.{% endblocktranslate %}</div>{% endif %}
   <div class="order-header">
     <div>
-      <strong>Order #{{ order.id }}</strong>
-      <span class="time">{% if order.status == "pending" or order.status == "confirmed" or order.status == "ready" %}placed {{ order.created_at|timesince }} ago{% else %}{{ order.created_at|date:"M j, g:i A" }}{% endif %}</span>
+      <strong>{% blocktranslate trimmed with number=order.id %}Order #{{ number }}{% endblocktranslate %}</strong>
+      <span class="time">{% if order.status == "pending" or order.status == "confirmed" or order.status == "ready" %}{% blocktranslate trimmed with ago=order.created_at|timesince %}placed {{ ago }} ago{% endblocktranslate %}{% else %}{{ order.created_at|date:"M j, g:i A" }}{% endif %}</span>
       <div>{{ order.customer_name }} · <a href="tel:{{ order.phone_link }}">{{ order.phone_number }}</a></div>
     </div>
     <div class="badge">{{ order.get_status_display }}</div>
   </div>
 
   {% if order.pickup_time %}
-    <div class="sched">Scheduled pickup: <strong>{{ order.pickup_time|date:"D, M j · g:i A" }}</strong></div>
+    <div class="sched">{% translate "Scheduled pickup:" %} <strong>{{ order.pickup_time|date:"D, M j · g:i A" }}</strong></div>
   {% elif order.ready_at and order.status == "confirmed" %}
     <div class="promised{% if order.is_running_late %} late{% endif %}">
-      Promised for <strong>{{ order.ready_at|date:"g:i A" }}</strong>{% if order.is_running_late %} · running late{% endif %}
+      {% translate "Promised for" %} <strong>{{ order.ready_at|date:"g:i A" }}</strong>{% if order.is_running_late %} · {% translate "running late" %}{% endif %}
     </div>
   {% endif %}
 
   {% if order.waiting_for_time_confirm %}
-    <div class="time-confirm waiting">New time not confirmed by the customer yet (changed {{ order.time_change_asked_at|timesince }} ago). If they don't answer, please call them.</div>
+    <div class="time-confirm waiting">{% blocktranslate trimmed with ago=order.time_change_asked_at|timesince %}New time not confirmed by the customer yet (changed {{ ago }} ago). If they don't answer, please call them.{% endblocktranslate %}</div>
   {% elif order.time_change_confirmed_at and order.status != "cancelled" %}
-    <div class="time-confirm ok">Customer confirmed the new time.</div>
+    <div class="time-confirm ok">{% translate "Customer confirmed the new time." %}</div>
   {% endif %}
 
-  {% if order.customer_notes %}<div class="notes">Notes: {{ order.customer_notes }}</div>{% endif %}
+  {% if order.customer_notes %}<div class="notes">{% translate "Notes:" %} <bdi>{{ order.customer_notes }}</bdi></div>{% endif %}
 
   <div class="items">
     {% for line in order.items.all %}
       <div class="item-row">
-        <span>{{ line.quantity }} x {{ line.menu_item.name }}{% for o in line.options.all %}<span class="opt-line">{{ o.group_name }}: <strong>{{ o.name }}</strong>{% if o.price %} (+${{ o.price|floatformat:2 }}){% endif %}</span>{% endfor %}</span>
-        <span>${{ line.line_total|floatformat:2 }}</span>
+        <span><bdi>{{ line.quantity }} x {{ line.menu_item.name }}</bdi>{% for o in line.options.all %}<span class="opt-line"><bdi>{{ o.group_name }}: <strong>{{ o.name }}</strong></bdi>{% if o.price %} (<bdi dir="ltr">+${{ o.price|floatformat:"2u" }}</bdi>){% endif %}</span>{% endfor %}</span>
+        <span dir="ltr">${{ line.line_total|floatformat:"2u" }}</span>
       </div>
     {% endfor %}
   </div>
 
   {% if order.tax_amount %}
-    <div class="money">Subtotal ${{ order.subtotal|floatformat:2 }} + tax ${{ order.tax_amount|floatformat:2 }}</div>
+    <div class="money">{% translate "Subtotal" %} <bdi dir="ltr">${{ order.subtotal|floatformat:"2u" }}</bdi> + {% translate "tax" %} <bdi dir="ltr">${{ order.tax_amount|floatformat:"2u" }}</bdi></div>
   {% endif %}
-  <div><strong>Total to pay: ${{ order.total_price|floatformat:2 }}</strong>{% if not order.tax_amount %} (no tax){% endif %} · {{ order.get_payment_status_display }}</div>
+  <div><strong>{% translate "Total to pay:" %} <bdi dir="ltr">${{ order.total_price|floatformat:"2u" }}</bdi></strong>{% if not order.tax_amount %} ({% translate "no tax" %}){% endif %} · {{ order.get_payment_status_display }}</div>
   {% if order.cancelled_by_customer %}
-    <div><strong>Cancelled by the customer</strong></div>
+    <div><strong>{% translate "Cancelled by the customer" %}</strong></div>
   {% elif order.status == "cancelled" and order.rejection_reason %}
-    <div>Reason: {{ order.rejection_reason }}</div>
+    <div>{% translate "Reason:" %} <bdi>{{ order.rejection_reason }}</bdi></div>
   {% elif order.status == "no_show" %}
-    <div><strong>Customer didn't show up</strong></div>
+    <div><strong>{% translate "Customer didn't show up" %}</strong></div>
   {% endif %}
 
   {# Who did what, oldest first. #}
   {% if order.events.all %}
     <ul class="log">
       {% for e in order.events.all %}
-        <li>{{ e.created_at|date:"g:i A" }} · {{ e.get_action_display }} by <strong>{{ e.who }}</strong>{% if e.detail %} ({{ e.detail }}){% endif %}</li>
+        <li>{{ e.created_at|date:"g:i A" }} · {% blocktranslate trimmed with action=e.get_action_display who=e.who %}{{ action }} by <strong>{{ who }}</strong>{% endblocktranslate %}{% if e.detail %} (<bdi>{{ e.detail }}</bdi>){% endif %}</li>
       {% endfor %}
     </ul>
   {% endif %}
@@ -58,18 +58,18 @@
   <div class="actions">
     {% if noted_button %}
       <form method="post" action="{% url 'note_cancelled_order' subdomain=restaurant.subdomain order_id=order.id %}">
-        {% csrf_token %}<button class="big" type="submit">Noted</button>
+        {% csrf_token %}<button class="big" type="submit">{% translate "Noted" %}</button>
       </form>
     {% endif %}
     {% if order.status == "pending" and order.pickup_time %}
       <form method="post" action="{% url 'update_order_status' subdomain=restaurant.subdomain order_id=order.id %}">
         {% csrf_token %}<input type="hidden" name="status" value="confirmed">
-        <button class="big" type="submit">Accept</button>
+        <button class="big" type="submit">{% translate "Accept" %}</button>
       </form>
     {% elif order.status == "pending" %}
       {# As soon as possible: accepting means picking how long it will take. #}
       <div class="accept-wait">
-        <div class="wait-title">Accept · ready in:</div>
+        <div class="wait-title">{% translate "Accept · ready in:" %}</div>
         <form method="post" action="{% url 'update_order_status' subdomain=restaurant.subdomain order_id=order.id %}" class="wait-quick">
           {% csrf_token %}<input type="hidden" name="status" value="confirmed">
           {% for minutes, label in wait_quick %}
@@ -78,49 +78,49 @@
         </form>
         <form method="post" action="{% url 'update_order_status' subdomain=restaurant.subdomain order_id=order.id %}" class="wait-more">
           {% csrf_token %}<input type="hidden" name="status" value="confirmed">
-          <select name="wait_minutes" required aria-label="Longer wait time">
-            <option value="">More…</option>
+          <select name="wait_minutes" required aria-label="{% translate 'Longer wait time' %}">
+            <option value="">{% translate "More…" %}</option>
             {% for minutes, label in wait_more %}<option value="{{ minutes }}">{{ label }}</option>{% endfor %}
           </select>
-          <button type="submit">Accept</button>
+          <button type="submit">{% translate "Accept" %}</button>
         </form>
       </div>
     {% elif order.status == "confirmed" %}
       {% if order.is_future %}
-        <div class="hint">Accepted. Pickup is in {{ order.pickup_time|timeuntil }}. It moves up to Accepted one hour before pickup.</div>
+        <div class="hint">{% blocktranslate trimmed with wait=order.pickup_time|timeuntil %}Accepted. Pickup is in {{ wait }}. It moves up to Accepted one hour before pickup.{% endblocktranslate %}</div>
       {% else %}
         <form method="post" action="{% url 'update_order_status' subdomain=restaurant.subdomain order_id=order.id %}">
           {% csrf_token %}<input type="hidden" name="status" value="ready">
-          <button class="big" type="submit">Ready for pickup</button>
+          <button class="big" type="submit">{% translate "Ready for pickup" %}</button>
         </form>
         {% if order.ready_at %}
           <form method="post" action="{% url 'delay_order' subdomain=restaurant.subdomain order_id=order.id %}">
             {% csrf_token %}
-            <button class="delay" type="submit">+10 min</button>
+            <button class="delay" type="submit">{% translate "+10 min" %}</button>
           </form>
         {% endif %}
       {% endif %}
     {% elif order.status == "ready" %}
       <form method="post" action="{% url 'update_order_status' subdomain=restaurant.subdomain order_id=order.id %}">
         {% csrf_token %}<input type="hidden" name="status" value="collected">
-        <button class="big" type="submit">Collected and paid</button>
+        <button class="big" type="submit">{% translate "Collected and paid" %}</button>
       </form>
       <form method="post" action="{% url 'update_order_status' subdomain=restaurant.subdomain order_id=order.id %}"
-            data-confirm="Mark order #{{ order.id }} as a no-show? Use this when the customer never came to pick it up.">
+            data-confirm="{% blocktranslate trimmed with number=order.id %}Mark order #{{ number }} as a no-show? Use this when the customer never came to pick it up.{% endblocktranslate %}">
         {% csrf_token %}<input type="hidden" name="status" value="no_show">
-        <button class="noshow" type="submit">Customer didn't show up</button>
+        <button class="noshow" type="submit">{% translate "Customer didn't show up" %}</button>
       </form>
     {% endif %}
 
     {% if order.status == "pending" or order.status == "confirmed" %}
       {# The customer called to change the time: opens a page with day and time buttons. #}
-      <a class="change-time" href="{% url 'change_pickup_time' subdomain=restaurant.subdomain order_id=order.id %}">Change pickup time</a>
+      <a class="change-time" href="{% url 'change_pickup_time' subdomain=restaurant.subdomain order_id=order.id %}">{% translate "Change pickup time" %}</a>
       <form method="post" action="{% url 'update_order_status' subdomain=restaurant.subdomain order_id=order.id %}"
-            data-confirm="Reject order #{{ order.id }}? The customer will see your reason.">
+            data-confirm="{% blocktranslate trimmed with number=order.id %}Reject order #{{ number }}? The customer will see your reason.{% endblocktranslate %}">
         {% csrf_token %}<input type="hidden" name="status" value="cancelled">
-        <input name="rejection_reason" list="reasons" placeholder="Reason (required)" maxlength="200"
-               required pattern=".*\S.*" title="Please enter a reason">
-        <button class="reject" type="submit">Reject</button>
+        <input name="rejection_reason" list="reasons" placeholder="{% translate 'Reason (required)' %}" maxlength="200"
+               required pattern=".*\S.*" title="{% translate 'Please enter a reason' %}">
+        <button class="reject" type="submit">{% translate "Reject" %}</button>
       </form>
     {% endif %}
   </div>
