@@ -1,0 +1,16 @@
+{% load i18n %}
+{% comment %}
+  The English / العربية button on kitchen and owner pages (and the login page).
+  Saves this person's choice and comes back to the same page (see ordering/staff_language.py).
+  Pass button_class to style it like the page's other header buttons.
+{% endcomment %}
+{% get_current_language as current_language %}
+<form class="staff-lang" action="{% url 'set_staff_language' %}" method="post" style="margin: 0">
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+  {% if current_language == "ar" %}
+    <button class="{{ button_class }}" type="submit" name="language" value="en" lang="en" dir="ltr">English</button>
+  {% else %}
+    <button class="{{ button_class }}" type="submit" name="language" value="ar" lang="ar" dir="rtl">العربية</button>
+  {% endif %}
+</form>

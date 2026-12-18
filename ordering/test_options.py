@@ -605,7 +605,7 @@ class CustomerOptionsTests(TestCase):
         self.client.force_login(kitchen)
         r = self.client.get(self.url("restaurant_orders"))
         self.assertContains(r, "Spice level: <strong>Hot</strong>", html=False)
-        self.assertContains(r, "Extras: <strong>Egg</strong> (+$1.50)", html=False)
+        self.assertContains(r, '<bdi>Extras: <strong>Egg</strong></bdi> (<bdi dir="ltr">+$1.50</bdi>)', html=False)
         Order.objects.update(status="collected")  # history lists finished orders
         r = self.client.get(self.url("order_history"))
         self.assertContains(r, "Spice level: <strong>Hot</strong>", html=False)

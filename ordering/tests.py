@@ -630,7 +630,7 @@ class CancelledOnKitchenScreenTests(TestCase):
         )
         r = self.screen()
         self.assertNotContains(r, "Cancelled by the customer (")
-        self.assertContains(r, "Reason: Sold out")
+        self.assertContains(r, "Reason: <bdi>Sold out</bdi>")
 
 
 class NoShowAndHistoryTests(TestCase):
@@ -724,7 +724,7 @@ class NoShowAndHistoryTests(TestCase):
         self.make("A4", status="cancelled")
         r = self.history()
         self.assertContains(r, "4 orders")
-        self.assertContains(r, "$15.50 collected")
+        self.assertContains(r, '<bdi dir="ltr">$15.50</bdi> collected')
         self.assertContains(r, "1 cancelled")
         self.assertContains(r, "1 no-show")
 
@@ -2147,7 +2147,7 @@ class ArabicCustomerPagesTests(TestCase):
         self.client.cookies["django_language"] = "ar"
         r = self.client.get("/menu/yemen/orders/")
         self.assertEqual(r.status_code, 200)
-        self.assertNotContains(r, 'dir="rtl"')
+        self.assertContains(r, '<html lang="en" dir="ltr">')
         self.assertNotContains(r, "تم استلام الطلب")
 
 
@@ -3478,8 +3478,8 @@ class KitchenCardTaxTests(TestCase):
         self.assertEqual(order.total_price, Decimal("11.65"))
         self.client.force_login(self.owner)
         r = self.client.get(reverse("orders_partial", kwargs={"subdomain": "t"}))
-        self.assertContains(r, "Subtotal $10.99 + tax $0.66")
-        self.assertContains(r, "Total to pay: $11.65")
+        self.assertContains(r, 'Subtotal <bdi dir="ltr">$10.99</bdi> + tax <bdi dir="ltr">$0.66</bdi>')
+        self.assertContains(r, 'Total to pay: <bdi dir="ltr">$11.65</bdi>')
 
     def test_menu_page_shows_tax_rate(self):
         self.client.force_login(self.owner)
@@ -4436,11 +4436,11 @@ class StaffAccountabilityTests(TestCase):
         self.as_cook()
         self.client.post(self.url("update_order_status", order_id=self.order.pk), {"status": "confirmed", "wait_minutes": 30})
         card = self.client.get(self.url("orders_partial"))
-        self.assertContains(card, "Accepted by <strong>Sam Lee</strong> (ready in 30 min)", html=False)
+        self.assertContains(card, "Accepted by <strong>Sam Lee</strong> (<bdi>ready in 30 min</bdi>)", html=False)
         self.client.post(self.url("update_order_status", order_id=self.order.pk), {"status": "cancelled", "rejection_reason": "Closed early"})
         self.client.force_login(self.owner)
         history = self.client.get(self.url("order_history"))
-        self.assertContains(history, "Rejected by <strong>Sam Lee</strong> (Closed early)", html=False)
+        self.assertContains(history, "Rejected by <strong>Sam Lee</strong> (<bdi>Closed early</bdi>)", html=False)
 
     # ----- log out all devices -----
     def test_log_out_all_devices(self):

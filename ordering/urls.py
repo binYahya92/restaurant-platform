@@ -20,7 +20,8 @@ customer_patterns = [
     path("menu/<slug:subdomain>/order/<str:token>/confirm-time/", views.confirm_pickup_time, name="confirm_pickup_time"),
 ]
 
-# Kitchen and owner pages: English only, never under /ar/.
+# Kitchen and owner pages: never under /ar/. Each staff member picks English or Arabic
+# with the button in the header (see ordering/staff_language.py).
 urlpatterns = [
     path("menu/<slug:subdomain>/orders/", views.restaurant_orders, name="restaurant_orders"),
     path("menu/<slug:subdomain>/orders/partial/", views.orders_partial, name="orders_partial"),
@@ -37,6 +38,7 @@ urlpatterns = [
     path("menu/<slug:subdomain>/orders/staff/<int:pk>/password/", views.staff_password, name="staff_password"),
     path("menu/<slug:subdomain>/orders/staff/<int:pk>/active/", views.staff_set_active, name="staff_set_active"),
     path("staff/", views.staff_home, name="staff_home"),
+    path("staff/language/", views.set_staff_language, name="set_staff_language"),
     path("menu/<slug:subdomain>/orders/availability/", views.menu_availability, name="menu_availability"),
     path("menu/<slug:subdomain>/orders/availability/set/", views.set_item_availability, name="set_item_availability"),
     path("menu/<slug:subdomain>/orders/availability/choice/", views.set_choice_availability, name="set_choice_availability"),
