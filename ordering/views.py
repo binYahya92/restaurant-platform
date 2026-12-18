@@ -1230,7 +1230,7 @@ def menu_availability(request, subdomain):
         "has_categories": bool(categories),
         "week": pickup_slots.week_summary(restaurant),
         "next_closed": restaurant.closed_dates.filter(date__gte=timezone.localdate())[:3],
-        "language_name": "Arabic" if restaurant.default_language == "ar" else "English",
+        "language_name": _("Arabic") if restaurant.default_language == "ar" else _("English"),
         "option_groups": [g for g in restaurant.option_groups.prefetch_related("choices") if g.choices.all()],
     })
 
@@ -1294,7 +1294,7 @@ def restaurant_settings(request, subdomain):
             for f in pictures:
                 if old_files[f] and getattr(restaurant, f).name != old_files[f]:
                     getattr(restaurant, f).storage.delete(old_files[f])
-            messages.success(request, "Settings saved.")
+            messages.success(request, _("Settings saved."))
             return redirect("menu_availability", subdomain=subdomain)
         # A form with errors still copied the typed values onto restaurant; show the saved name and colour.
         restaurant = Restaurant.objects.get(pk=restaurant.pk)
@@ -1314,7 +1314,7 @@ def closed_date_add(request, subdomain):
         closed = closed_form.save(commit=False)
         closed.restaurant = restaurant
         closed.save()
-        messages.success(request, f"Closed on {date_format(closed.date, 'l, F j')}. Customers can't pick pickup times that day.",
+        messages.success(request, _("Closed on %(day)s. Customers can't pick pickup times that day.") % {"day": date_format(closed.date, "l, F j")},
                          extra_tags="closed-days")
         return redirect(reverse("restaurant_settings", kwargs={"subdomain": subdomain}) + "#closed-days")
     return settings_page(request, restaurant, RestaurantSettingsForm(instance=restaurant),
@@ -1327,7 +1327,7 @@ def closed_date_remove(request, subdomain, pk):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     closed = get_object_or_404(ClosedDate, pk=pk, restaurant=restaurant)
     closed.delete()
-    messages.success(request, f"{date_format(closed.date, 'l, F j')} is a normal day again.", extra_tags="closed-days")
+    messages.success(request, _("%(day)s is a normal day again.") % {"day": date_format(closed.date, "l, F j")}, extra_tags="closed-days")
     return redirect(reverse("restaurant_settings", kwargs={"subdomain": subdomain}) + "#closed-days")
 
 
@@ -1348,7 +1348,7 @@ def category_page(request, restaurant, category):
                 last = restaurant.categories.order_by("-sort_order").first()
                 category.sort_order = (last.sort_order + 1) if last else 1
             category.save()
-            messages.success(request, f"Saved {category.name}.")
+            messages.success(request, _("Saved %(name)s.") % {"name": category.name})
             return back_to_category(restaurant.subdomain, category)
     else:
         form = CategoryForm(instance=category, restaurant=restaurant)
@@ -1404,10 +1404,10 @@ def category_delete(request, subdomain, pk):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     category = get_object_or_404(MenuCategory, pk=pk, restaurant=restaurant)
     if category.items.exists():
-        messages.error(request, f"{category.name} still has dishes. Move them to another category first.")
+        messages.error(request, _("%(name)s still has dishes. Move them to another category first.") % {"name": category.name})
         return back_to_category(subdomain, category)
     category.delete()
-    messages.success(request, f"Deleted {category.name}.")
+    messages.success(request, _("Deleted %(name)s.") % {"name": category.name})
     return back_to_category(subdomain, None)
 
 
@@ -1431,7 +1431,7 @@ def save_dish_form(request, restaurant, item):
             # Delete the old photo file only after the new one is safely saved.
             if old_photo and (new_upload or not dish.photo):
                 dish.photo.storage.delete(old_photo)
-            messages.success(request, f"Saved {dish.name}.")
+            messages.success(request, _("Saved %(name)s.") % {"name": dish.name})
             back = reverse("menu_availability", kwargs={"subdomain": restaurant.subdomain})
             return redirect(f"{back}#item-{dish.pk}")
     else:
@@ -1456,9 +1456,9 @@ def dish_set_hidden(request, subdomain, pk):
     item.hidden = request.POST.get("hidden") == "1"
     item.save(update_fields=["hidden"])
     if item.hidden:
-        messages.success(request, f"{item.name} is hidden. Customers won't see it until you show it again.")
+        messages.success(request, _("%(name)s is hidden. Customers won't see it until you show it again.") % {"name": item.name})
     else:
-        messages.success(request, f"{item.name} is back on the menu.")
+        messages.success(request, _("%(name)s is back on the menu.") % {"name": item.name})
     url = reverse("menu_availability", kwargs={"subdomain": subdomain})
     return redirect(f"{url}#item-{item.pk}")
 
@@ -1468,7 +1468,7 @@ def dish_set_hidden(request, subdomain, pk):
 def dish_add(request, subdomain):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     if not restaurant.categories.exists():
-        messages.error(request, "Add a category first (for example Mains or Drinks), then add dishes to it.")
+        messages.error(request, _("Add a category first (for example Mains or Drinks), then add dishes to it."))
         return redirect("category_add", subdomain=subdomain)
     item = MenuItem()
     category_id = request.GET.get("category")
@@ -1559,7 +1559,7 @@ def option_group_page(request, restaurant, group):
                         if choice.sort_order != position:
                             choice.sort_order = position
                             choice.save(update_fields=["sort_order"])
-            messages.success(request, f"Saved {group.name}.")
+            messages.success(request, _("Saved %(name)s.") % {"name": group.name})
             return redirect(options_url(restaurant.subdomain, group))
         selected = set(request.POST.getlist("items"))
     else:
@@ -1602,7 +1602,7 @@ def option_group_delete(request, subdomain, pk):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     group = get_object_or_404(OptionGroup, pk=pk, restaurant=restaurant)
     group.delete()
-    messages.success(request, f"Deleted {group.name}.")
+    messages.success(request, _("Deleted %(name)s.") % {"name": group.name})
     return redirect(options_url(subdomain))
 
 
@@ -1826,7 +1826,7 @@ def valid_dish_photo(upload):
 # 30,000 x 30,000 pixels), which takes gigabytes of memory to shrink. 50 megapixels
 # still allows photos from today's best phone cameras (48 MP).
 MAX_PHOTO_PIXELS = 50_000_000
-TOO_MANY_PIXELS_MESSAGE = "That picture is too big (more than 50 megapixels). Please use a smaller photo."
+TOO_MANY_PIXELS_MESSAGE = gettext_lazy("That picture is too big (more than 50 megapixels). Please use a smaller photo.")
 
 
 def photo_has_too_many_pixels(upload):

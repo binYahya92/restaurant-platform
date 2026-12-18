@@ -1,9 +1,9 @@
-<!DOCTYPE html>
-<html lang="en">
+{% load i18n %}<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}" dir="{{ LANGUAGE_BIDI|yesno:'rtl,ltr' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% if is_new %}Add option group{% else %}Edit {{ saved_name }}{% endif %} - {{ restaurant.name }}</title>
+  <title>{% if is_new %}{% translate "Add option group" %}{% else %}{% blocktranslate trimmed with name=saved_name %}Edit {{ name }}{% endblocktranslate %}{% endif %} - {{ restaurant.name }}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
@@ -62,18 +62,18 @@
 <body>
   {% url 'option_groups' subdomain=restaurant.subdomain as back_url %}
   <header>
-    <h1>{% if is_new %}Add option group{% else %}Edit {{ saved_name }}{% endif %}</h1>
-    <a href="{{ back_url }}{% if group_pk %}#group-{{ group_pk }}{% endif %}">&larr; Back to options</a>
+    <h1>{% if is_new %}{% translate "Add option group" %}{% else %}{% blocktranslate trimmed with name=saved_name %}Edit {{ name }}{% endblocktranslate %}{% endif %}</h1>
+    <a href="{{ back_url }}{% if group_pk %}#group-{{ group_pk }}{% endif %}">{% if LANGUAGE_BIDI %}&rarr;{% else %}&larr;{% endif %} {% translate "Back to options" %}</a>
   </header>
 
   <form method="post" class="page" novalidate>
     {% csrf_token %}
-    {% if form.errors or choices.total_error_count %}<div class="alert" role="alert">Please fix the items marked in red.</div>{% endif %}
+    {% if form.errors or choices.total_error_count %}<div class="alert" role="alert">{% translate "Please fix the items marked in red." %}</div>{% endif %}
     {{ form.non_field_errors }}
 
     <div class="card">
-      <h2>The question</h2>
-      <p class="sub">For example "Spice level" (required, pick 1) or "Extras" (optional, up to 3).</p>
+      <h2>{% translate "The question" %}</h2>
+      <p class="sub">{% translate 'For example "Spice level" (required, pick 1) or "Extras" (optional, up to 3).' %}</p>
       <div class="field">{{ form.name.label_tag }}{{ form.name }}<span class="helptext">{{ form.name.help_text }}</span>{{ form.name.errors }}</div>
       {% if restaurant.arabic_enabled %}
       <div class="field">{{ form.name_ar.label_tag }}{{ form.name_ar }}{{ form.name_ar.errors }}</div>
@@ -83,8 +83,8 @@
     </div>
 
     <div class="card">
-      <h2>Choices</h2>
-      <p class="sub">The extra price is added to the dish price; leave it at 0 for free choices. Untick Available when a choice runs out. Empty rows are ignored.</p>
+      <h2>{% translate "Choices" %}</h2>
+      <p class="sub">{% translate "The extra price is added to the dish price; leave it at 0 for free choices. Untick Available when a choice runs out. Empty rows are ignored." %}</p>
       {{ choices.management_form }}
       {{ choices.non_form_errors }}
       <div id="choice-rows">
@@ -96,7 +96,7 @@
             <div>{{ c.price.label_tag }}{{ c.price }}{{ c.price.errors }}</div>
             <div class="flags">
               <span class="check">{{ c.available }}{{ c.available.label_tag }}</span>
-              {% if c.instance.pk %}<span class="check">{{ c.DELETE }}<label for="{{ c.DELETE.id_for_label }}">Delete</label></span>{% endif %}
+              {% if c.instance.pk %}<span class="check">{{ c.DELETE }}<label for="{{ c.DELETE.id_for_label }}">{% translate "Delete" %}</label></span>{% endif %}
             </div>
           </div>
         {% endfor %}
@@ -110,12 +110,12 @@
           <div class="flags"><span class="check">{{ choices.empty_form.available }}{{ choices.empty_form.available.label_tag }}</span></div>
         </div>
       </template>
-      <button type="button" class="more" id="more-choices">+ Add another choice</button>
+      <button type="button" class="more" id="more-choices">+ {% translate "Add another choice" %}</button>
     </div>
 
     <div class="card">
-      <h2>Dishes that ask this</h2>
-      <p class="sub">Tick every dish where customers should see this question. You can also change this on each dish's Edit page.</p>
+      <h2>{% translate "Dishes that ask this" %}</h2>
+      <p class="sub">{% translate "Tick every dish where customers should see this question. You can also change this on each dish's Edit page." %}</p>
       {{ form.items.errors }}
       {% if dish_sections %}
         <div class="dish-list">
@@ -123,20 +123,20 @@
             <div class="dish-cat">
               <h3>{{ s.category.name }}</h3>
               {% for d in s.items %}
-                <label class="check"><input type="checkbox" name="items" value="{{ d.item.pk }}"{% if d.checked %} checked{% endif %}> {{ d.item.name }}{% if d.item.hidden %} <span class="hidden-tag">(hidden)</span>{% endif %}</label>
+                <label class="check"><input type="checkbox" name="items" value="{{ d.item.pk }}"{% if d.checked %} checked{% endif %}> {{ d.item.name }}{% if d.item.hidden %} <span class="hidden-tag">({% translate "hidden" %})</span>{% endif %}</label>
               {% endfor %}
             </div>
           {% endfor %}
         </div>
       {% else %}
-        <p class="sub">You have no dishes yet. Add dishes on the Menu page first.</p>
+        <p class="sub">{% translate "You have no dishes yet. Add dishes on the Menu page first." %}</p>
       {% endif %}
     </div>
 
     <div class="bar">
       <div class="in">
-        <a class="btn ghost" href="{{ back_url }}{% if group_pk %}#group-{{ group_pk }}{% endif %}">Cancel</a>
-        <button type="submit" class="btn primary">{% if is_new %}Add option group{% else %}Save changes{% endif %}</button>
+        <a class="btn ghost" href="{{ back_url }}{% if group_pk %}#group-{{ group_pk }}{% endif %}">{% translate "Cancel" %}</a>
+        <button type="submit" class="btn primary">{% if is_new %}{% translate "Add option group" %}{% else %}{% translate "Save changes" %}{% endif %}</button>
       </div>
     </div>
   </form>

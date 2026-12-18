@@ -143,18 +143,23 @@ MAX_DISH_PHOTO_BYTES = 10 * 1024 * 1024
 class DishForm(forms.ModelForm):
     """The owner's add/edit dish form. Only this restaurant's categories can be chosen."""
 
-    remove_photo = forms.BooleanField(required=False, label="Remove the current photo")
+    remove_photo = forms.BooleanField(required=False, label=gettext_lazy("Remove the current photo"))
 
     class Meta:
         model = MenuItem
         fields = ["name", "category", "price", "description", "name_ar", "description_ar", "available", "hidden",
                   "taxable", "photo"]
         labels = {
-            "taxable": "Charge sales tax on this dish",
-            "hidden": "Hide this dish from the menu",
-            "available": "Available to order (untick to show it as sold out)",
-            "name_ar": "Name in Arabic (optional)",
-            "description_ar": "Description in Arabic (optional)",
+            "name": gettext_lazy("Name"),
+            "price": gettext_lazy("Price"),
+            "category": gettext_lazy("Category"),
+            "description": gettext_lazy("Description"),
+            "photo": gettext_lazy("Photo"),
+            "taxable": gettext_lazy("Charge sales tax on this dish"),
+            "hidden": gettext_lazy("Hide this dish from the menu"),
+            "available": gettext_lazy("Available to order (untick to show it as sold out)"),
+            "name_ar": gettext_lazy("Name in Arabic (optional)"),
+            "description_ar": gettext_lazy("Description in Arabic (optional)"),
         }
         widgets = {
             "description": forms.Textarea(attrs={"rows": 3}),
@@ -179,7 +184,7 @@ class DishForm(forms.ModelForm):
         # The option groups (Spice level, Extras...) this dish asks. Saved by the view after the dish.
         self.fields["option_groups"] = forms.ModelMultipleChoiceField(
             queryset=restaurant.option_groups.all(), required=False,
-            widget=forms.CheckboxSelectMultiple, label="Options for this dish",
+            widget=forms.CheckboxSelectMultiple, label=gettext_lazy("Options for this dish"),
             initial=list(self.instance.option_groups.all()) if self.instance.pk else [],
         )
         self.fields["option_groups"].label_from_instance = lambda group: f"{group.name} ({group.rule_label})"
@@ -187,7 +192,7 @@ class DishForm(forms.ModelForm):
     def clean_price(self):
         price = self.cleaned_data["price"]
         if price is not None and price < 0:
-            raise forms.ValidationError("The price can't be below zero.")
+            raise forms.ValidationError(_("The price can't be below zero."))
         return price
 
     def clean_photo(self):
@@ -196,10 +201,10 @@ class DishForm(forms.ModelForm):
         if not photo or photo == self.initial.get("photo"):
             return photo
         if photo.size > MAX_DISH_PHOTO_BYTES:
-            raise forms.ValidationError("That photo is larger than 10 MB.")
+            raise forms.ValidationError(_("That photo is larger than 10 MB."))
         from .views import TOO_MANY_PIXELS_MESSAGE, photo_has_too_many_pixels, valid_dish_photo
         if not valid_dish_photo(photo):
-            raise forms.ValidationError("We couldn't use that file. Please choose a JPG, PNG or WebP photo.")
+            raise forms.ValidationError(_("We couldn't use that file. Please choose a JPG, PNG or WebP photo."))
         if photo_has_too_many_pixels(photo):
             raise forms.ValidationError(TOO_MANY_PIXELS_MESSAGE)
         return photo
@@ -211,7 +216,7 @@ class CategoryForm(forms.ModelForm):
     class Meta:
         model = MenuCategory
         fields = ["name", "name_ar"]
-        labels = {"name": "Category name", "name_ar": "Name in Arabic (optional)"}
+        labels = {"name": gettext_lazy("Category name"), "name_ar": gettext_lazy("Name in Arabic (optional)")}
         widgets = {"name_ar": forms.TextInput(attrs={"dir": "rtl", "lang": "ar"})}
 
     def __init__(self, *args, restaurant, **kwargs):
@@ -227,7 +232,7 @@ class CategoryForm(forms.ModelForm):
         if self.instance.pk:
             same = same.exclude(pk=self.instance.pk)
         if same.exists():
-            raise forms.ValidationError("You already have a category with this name.")
+            raise forms.ValidationError(_("You already have a category with this name."))
         return name
 
 
@@ -239,22 +244,22 @@ class OptionGroupForm(forms.ModelForm):
 
     items = forms.ModelMultipleChoiceField(
         queryset=MenuItem.objects.none(), required=False,
-        widget=forms.CheckboxSelectMultiple, label="Dishes that ask this",
+        widget=forms.CheckboxSelectMultiple, label=gettext_lazy("Dishes that ask this"),
     )
 
     class Meta:
         model = OptionGroup
         fields = ["name", "name_ar", "required", "max_choices", "items"]
         labels = {
-            "name": "Group name",
-            "name_ar": "Group name in Arabic (optional)",
-            "required": "Required: customers must choose before adding the dish",
-            "max_choices": "Customers can pick up to",
+            "name": gettext_lazy("Group name"),
+            "name_ar": gettext_lazy("Group name in Arabic (optional)"),
+            "required": gettext_lazy("Required: customers must choose before adding the dish"),
+            "max_choices": gettext_lazy("Customers can pick up to"),
         }
         help_texts = {
-            "name": 'What customers are choosing, for example "Spice level" or "Extras".',
-            "max_choices": "1 means one choice only (for example Mild, Medium or Hot). "
-                           "More than 1 lets them tick several (for example extra toppings).",
+            "name": gettext_lazy('What customers are choosing, for example "Spice level" or "Extras".'),
+            "max_choices": gettext_lazy("1 means one choice only (for example Mild, Medium or Hot). "
+                                        "More than 1 lets them tick several (for example extra toppings)."),
         }
         widgets = {
             "name_ar": forms.TextInput(attrs={"dir": "rtl", "lang": "ar"}),
@@ -276,15 +281,15 @@ class OptionGroupForm(forms.ModelForm):
         if self.instance.pk:
             same = same.exclude(pk=self.instance.pk)
         if same.exists():
-            raise forms.ValidationError("You already have an option group with this name.")
+            raise forms.ValidationError(_("You already have an option group with this name."))
         return name
 
     def clean_max_choices(self):
         value = self.cleaned_data["max_choices"]
         if value is None or value < 1:
-            raise forms.ValidationError("Must be at least 1.")
+            raise forms.ValidationError(_("Must be at least 1."))
         if value > MAX_GROUP_CHOICES:
-            raise forms.ValidationError(f"Can't be more than {MAX_GROUP_CHOICES}.")
+            raise forms.ValidationError(_("Can't be more than %(n)s.") % {"n": MAX_GROUP_CHOICES})
         return value
 
 
@@ -294,7 +299,7 @@ class OptionChoiceForm(forms.ModelForm):
     class Meta:
         model = OptionChoice
         fields = ["name", "name_ar", "price", "available"]
-        labels = {"name": "Choice", "name_ar": "Arabic (optional)", "price": "Extra price", "available": "Available"}
+        labels = {"name": gettext_lazy("Choice"), "name_ar": gettext_lazy("Arabic (optional)"), "price": gettext_lazy("Extra price"), "available": gettext_lazy("Available")}
         widgets = {
             "name_ar": forms.TextInput(attrs={"dir": "rtl", "lang": "ar"}),
             "price": forms.NumberInput(attrs={"inputmode": "decimal", "min": "0", "step": "0.01"}),
@@ -322,7 +327,7 @@ class OptionChoiceForm(forms.ModelForm):
         if price is None:
             return 0
         if price < 0:
-            raise forms.ValidationError("The price can't be below zero.")
+            raise forms.ValidationError(_("The price can't be below zero."))
         return price
 
 
@@ -340,11 +345,11 @@ class BaseOptionChoiceFormSet(forms.BaseInlineFormSet):
                 continue
             name = form.cleaned_data.get("name", "")
             if name.lower() in names:
-                form.add_error("name", "This choice is already in the group.")
+                form.add_error("name", _("This choice is already in the group."))
             names.add(name.lower())
             kept += 1
         if kept == 0:
-            raise forms.ValidationError("Add at least one choice.")
+            raise forms.ValidationError(_("Add at least one choice."))
 
 
 OptionChoiceFormSet = forms.inlineformset_factory(
@@ -362,24 +367,24 @@ class RestaurantSettingsForm(forms.ModelForm):
         fields = ["name", "phone", "theme_color", "logo", "cover_image",
                   "tagline", "tagline_ar", "default_language"]
         labels = {
-            "name": "Restaurant name",
-            "phone": "Phone number",
-            "theme_color": "Main colour",
-            "logo": "Logo",
-            "cover_image": "Cover photo",
-            "tagline": "Tagline",
-            "tagline_ar": "Tagline in Arabic (optional)",
-            "default_language": "Language customers see first",
+            "name": gettext_lazy("Restaurant name"),
+            "phone": gettext_lazy("Phone number"),
+            "theme_color": gettext_lazy("Main colour"),
+            "logo": gettext_lazy("Logo"),
+            "cover_image": gettext_lazy("Cover photo"),
+            "tagline": gettext_lazy("Tagline"),
+            "tagline_ar": gettext_lazy("Tagline in Arabic (optional)"),
+            "default_language": gettext_lazy("Language customers see first"),
         }
         help_texts = {
             "name": "",
-            "phone": "Shown to customers on their order page, so they can call you.",
-            "theme_color": "Used for buttons and headers on your pages.",
+            "phone": gettext_lazy("Shown to customers on their order page, so they can call you."),
+            "theme_color": gettext_lazy("Used for buttons and headers on your pages."),
             "logo": "",
             "cover_image": "",
-            "tagline": "One short line under your name on the menu, for example Fresh Lebanese food since 1998.",
-            "tagline_ar": "Shown on the Arabic menu. If blank, the English tagline shows.",
-            "default_language": "Customers can still switch language on the menu page.",
+            "tagline": gettext_lazy("One short line under your name on the menu, for example Fresh Lebanese food since 1998."),
+            "tagline_ar": gettext_lazy("Shown on the Arabic menu. If blank, the English tagline shows."),
+            "default_language": gettext_lazy("Customers can still switch language on the menu page."),
         }
         widgets = {
             "tagline_ar": forms.TextInput(attrs={"dir": "rtl", "lang": "ar"}),
@@ -391,14 +396,14 @@ class RestaurantSettingsForm(forms.ModelForm):
             "cover_image": forms.FileInput(attrs={"accept": "image/jpeg,image/png,image/webp"}),
         }
 
-    remove_logo = forms.BooleanField(required=False, label="Remove the logo")
-    remove_cover_image = forms.BooleanField(required=False, label="Remove the cover photo")
+    remove_logo = forms.BooleanField(required=False, label=gettext_lazy("Remove the logo"))
+    remove_cover_image = forms.BooleanField(required=False, label=gettext_lazy("Remove the cover photo"))
 
     def clean_theme_color(self):
         # The colour goes straight into the page's CSS, so only allow a real #rrggbb value.
         value = (self.cleaned_data.get("theme_color") or "").strip()
         if not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
-            raise forms.ValidationError("Please pick a colour.")
+            raise forms.ValidationError(_("Please pick a colour."))
         return value.lower()
 
     def _clean_picture(self, field):
@@ -406,10 +411,10 @@ class RestaurantSettingsForm(forms.ModelForm):
         if not picture or picture == self.initial.get(field):
             return picture  # no new upload: keep the current picture
         if picture.size > MAX_DISH_PHOTO_BYTES:
-            raise forms.ValidationError("That picture is larger than 10 MB.")
+            raise forms.ValidationError(_("That picture is larger than 10 MB."))
         from .views import TOO_MANY_PIXELS_MESSAGE, photo_has_too_many_pixels, valid_dish_photo
         if not valid_dish_photo(picture):
-            raise forms.ValidationError("We couldn't use that file. Please choose a JPG, PNG or WebP picture.")
+            raise forms.ValidationError(_("We couldn't use that file. Please choose a JPG, PNG or WebP picture."))
         if photo_has_too_many_pixels(picture):
             raise forms.ValidationError(TOO_MANY_PIXELS_MESSAGE)
         return picture
@@ -423,7 +428,7 @@ class RestaurantSettingsForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         kwargs.setdefault("label_suffix", "")
         super().__init__(*args, **kwargs)
-        self.fields["default_language"].choices = [("en", "English"), ("ar", "Arabic (العربية)")]
+        self.fields["default_language"].choices = [("en", gettext_lazy("English")), ("ar", gettext_lazy("Arabic (العربية)"))]
         if not self.instance.arabic_enabled:
             # English-only restaurant: no Arabic tagline and no language choice.
             # Their saved values are kept, because fields left off a form are never changed.
@@ -433,10 +438,10 @@ class RestaurantSettingsForm(forms.ModelForm):
 
 class DayHoursForm(forms.Form):
     """One row of the weekly hours table on the Settings page (one per day of the week)."""
-    closed = forms.BooleanField(required=False, label="Closed")
-    opens_at = forms.TimeField(required=False, label="Opens",
+    closed = forms.BooleanField(required=False, label=gettext_lazy("Closed"))
+    opens_at = forms.TimeField(required=False, label=gettext_lazy("Opens"),
                                widget=forms.TimeInput(attrs={"type": "time"}, format="%H:%M"))
-    closes_at = forms.TimeField(required=False, label="Closes",
+    closes_at = forms.TimeField(required=False, label=gettext_lazy("Closes"),
                                 widget=forms.TimeInput(attrs={"type": "time"}, format="%H:%M"))
 
     def __init__(self, *args, weekday, **kwargs):
@@ -449,7 +454,7 @@ class DayHoursForm(forms.Form):
         data = super().clean()
         if not data.get("closed"):
             if not data.get("opens_at") or not data.get("closes_at"):
-                raise forms.ValidationError("Enter the opening and closing time, or tick Closed.")
+                raise forms.ValidationError(_("Enter the opening and closing time, or tick Closed."))
         return data
 
 
@@ -457,7 +462,7 @@ class ClosedDateForm(forms.ModelForm):
     class Meta:
         model = ClosedDate
         fields = ["date", "note"]
-        labels = {"date": "Date", "note": "Reason (optional, only you see it)"}
+        labels = {"date": gettext_lazy("Date"), "note": gettext_lazy("Reason (optional, only you see it)")}
         widgets = {"date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")}
 
     def __init__(self, *args, restaurant, **kwargs):
@@ -469,9 +474,9 @@ class ClosedDateForm(forms.ModelForm):
         from django.utils import timezone
         day = self.cleaned_data["date"]
         if day < timezone.localdate():
-            raise forms.ValidationError("That date has already passed.")
+            raise forms.ValidationError(_("That date has already passed."))
         if self.restaurant.closed_dates.filter(date=day).exists():
-            raise forms.ValidationError("That day is already in the list.")
+            raise forms.ValidationError(_("That day is already in the list."))
         return day
 
 
