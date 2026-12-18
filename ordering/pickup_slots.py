@@ -27,6 +27,7 @@ from django import forms
 from django.utils import timezone
 from django.utils.formats import date_format
 from django.utils.translation import gettext as _
+from django.utils.dates import WEEKDAYS_ABBR
 
 ASAP = "asap"
 SLOT_MINUTES = 30
@@ -389,20 +390,20 @@ def hours_label(restaurant, now=None):
 
 
 def hours_text(day_hours):
-    """English, for staff pages: "11:00 AM to 9:00 PM", "Open 24 hours" or "Closed"."""
+    """For staff pages, in the staff member's language: "11:00 AM to 9:00 PM", "Open 24 hours" or "Closed"."""
     if day_hours is None:
-        return "Closed"
+        return _("Closed")
     opens, closes = day_hours
     if opens == closes:
-        return "Open 24 hours"
-    return f"{_clock(opens)} to {_clock(closes)}"
+        return _("Open 24 hours")
+    return _("%(opens)s to %(closes)s") % {"opens": _clock(opens), "closes": _clock(closes)}
 
 
 def week_summary(restaurant):
-    """English, for staff pages. Days with the same hours are joined:
+    """For staff pages, in the staff member's language. Days with the same hours are joined:
     [("Mon to Fri", "11:00 AM to 9:00 PM"), ("Sat", "Closed"), ("Sun", "12:00 PM to 8:00 PM")]."""
     hours = Hours(restaurant, None, None)
-    names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    names = [str(WEEKDAYS_ABBR[d]) for d in range(7)]  # Django's own "Mon".."Sun", translated
     rows = []
     for d in range(7):
         text = hours_text(hours.for_weekday(d))
@@ -411,5 +412,6 @@ def week_summary(restaurant):
         else:
             rows.append([d, d, text])
     if len(rows) == 1:
-        return [("Every day", rows[0][2])]
-    return [(names[a] if a == b else f"{names[a]} to {names[b]}", text) for a, b, text in rows]
+        return [(_("Every day"), rows[0][2])]
+    return [(names[a] if a == b else _("%(first)s to %(last)s") % {"first": names[a], "last": names[b]}, text)
+            for a, b, text in rows]

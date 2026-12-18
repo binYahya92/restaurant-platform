@@ -134,3 +134,48 @@ class StaffLanguageTests(TestCase):
         self.client.get(self.orders_url)
         self.client.logout()
         self.assertContains(self.client.get(reverse("login")), "Staff login")
+
+
+class OwnerPagesArabicTests(TestCase):
+    """Step 2: the owner's Menu, dish, category, options and Settings pages."""
+
+    def setUp(self):
+        User = get_user_model()
+        self.r = Restaurant.objects.create(name="Lang Bowl", subdomain="lang-bowl", arabic_enabled=True)
+        self.cat = MenuCategory.objects.create(restaurant=self.r, name="Mains")
+        self.item = MenuItem.objects.create(category=self.cat, name="Rice bowl", price="9.50")
+        self.owner = User.objects.create_user("boss", password="pw12345!")
+        StaffProfile.objects.create(user=self.owner, restaurant=self.r, role="owner", language="ar")
+        self.client.force_login(self.owner)
+
+    def url(self, name, **kw):
+        return reverse(name, kwargs={"subdomain": "lang-bowl", **kw})
+
+    def test_menu_page(self):
+        r = self.client.get(self.url("menu_availability"))
+        self.assertContains(r, 'dir="rtl"')
+        self.assertContains(r, "إضافة طبق")
+        self.assertContains(r, "متوفر")
+        self.assertContains(r, "Rice bowl")  # dish names stay as the owner typed them
+
+    def test_dish_form_labels_and_errors(self):
+        r = self.client.post(self.url("dish_edit", pk=self.item.pk),
+                             {"name": "Rice bowl", "category": self.cat.pk, "price": "-1", "available": "on"})
+        self.assertContains(r, "حفظ التغييرات", status_code=400 if r.status_code == 400 else 200)
+        self.assertContains(r, "لا يمكن أن يكون السعر أقل من صفر.", status_code=r.status_code)
+        self.assertContains(r, "السعر", status_code=r.status_code)
+
+    def test_category_and_options_pages(self):
+        self.assertContains(self.client.get(self.url("category_add")), "قسم جديد")
+        self.assertContains(self.client.get(self.url("option_groups")), "إضافة مجموعة خيارات")
+        self.assertContains(self.client.get(self.url("option_group_add")), "السؤال")
+
+    def test_settings_page(self):
+        r = self.client.get(self.url("restaurant_settings"))
+        self.assertContains(r, "ساعات العمل")
+        self.assertContains(r, "الاثنين")  # weekday names from Django's own Arabic
+        self.assertContains(r, "حفظ الإعدادات")
+
+    def test_saved_message_in_arabic(self):
+        r = self.client.post(self.url("category_add"), {"name": "Drinks"}, follow=True)
+        self.assertContains(r, "تم حفظ Drinks.")

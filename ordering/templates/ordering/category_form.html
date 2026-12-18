@@ -1,9 +1,9 @@
-<!DOCTYPE html>
-<html lang="en">
+{% load i18n %}<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}" dir="{{ LANGUAGE_BIDI|yesno:'rtl,ltr' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% if is_new %}Add category{% else %}Rename {{ saved_name }}{% endif %} - {{ restaurant.name }}</title>
+  <title>{% if is_new %}{% translate "Add category" %}{% else %}{% blocktranslate trimmed with name=saved_name %}Rename {{ name }}{% endblocktranslate %}{% endif %} - {{ restaurant.name }}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
@@ -46,29 +46,29 @@
 <body>
   {% url 'menu_availability' subdomain=restaurant.subdomain as menu_url %}
   <header>
-    <h1>{% if is_new %}Add category{% else %}Rename {{ saved_name }}{% endif %}</h1>
-    <a href="{{ menu_url }}{% if category_pk %}#cat-{{ category_pk }}{% endif %}">&larr; Back to menu</a>
+    <h1>{% if is_new %}{% translate "Add category" %}{% else %}{% blocktranslate trimmed with name=saved_name %}Rename {{ name }}{% endblocktranslate %}{% endif %}</h1>
+    <a href="{{ menu_url }}{% if category_pk %}#cat-{{ category_pk }}{% endif %}">{% if LANGUAGE_BIDI %}&rarr;{% else %}&larr;{% endif %} {% translate "Back to menu" %}</a>
   </header>
 
   <form method="post" class="page" novalidate>
     {% csrf_token %}
-    {% if form.errors %}<div class="alert" role="alert">Please fix the items marked in red.</div>{% endif %}
+    {% if form.errors %}<div class="alert" role="alert">{% translate "Please fix the items marked in red." %}</div>{% endif %}
 
     <div class="card">
-      <h2>{% if is_new %}New category{% else %}Category{% endif %}</h2>
-      <p class="sub">{% if is_new %}For example Mains, Drinks or Desserts. It goes at the end of the menu; use the arrows on the Menu page to move it.{% else %}{{ dish_count }} dish{{ dish_count|pluralize:"es" }} in this category.{% endif %}</p>
+      <h2>{% if is_new %}{% translate "New category" %}{% else %}{% translate "Category" %}{% endif %}</h2>
+      <p class="sub">{% if is_new %}{% translate "For example Mains, Drinks or Desserts. It goes at the end of the menu; use the arrows on the Menu page to move it." %}{% else %}{% blocktranslate trimmed count counter=dish_count %}{{ counter }} dish in this category.{% plural %}{{ counter }} dishes in this category.{% endblocktranslate %}{% endif %}</p>
       <div class="field">{{ form.name.label_tag }}{{ form.name }}{{ form.name.errors }}</div>
       {% if restaurant.arabic_enabled %}
       <div class="field">{{ form.name_ar.label_tag }}{{ form.name_ar }}{{ form.name_ar.errors }}
-        <p class="sub" style="margin:6px 0 0">Shown on the Arabic menu. If blank, the English name shows.</p>
+        <p class="sub" style="margin:6px 0 0">{% translate "Shown on the Arabic menu. If blank, the English name shows." %}</p>
       </div>
       {% endif %}
     </div>
 
     <div class="bar">
       <div class="in">
-        <a class="btn ghost" href="{{ menu_url }}{% if category_pk %}#cat-{{ category_pk }}{% endif %}">Cancel</a>
-        <button type="submit" class="btn primary">{% if is_new %}Add category{% else %}Save changes{% endif %}</button>
+        <a class="btn ghost" href="{{ menu_url }}{% if category_pk %}#cat-{{ category_pk }}{% endif %}">{% translate "Cancel" %}</a>
+        <button type="submit" class="btn primary">{% if is_new %}{% translate "Add category" %}{% else %}{% translate "Save changes" %}{% endif %}</button>
       </div>
     </div>
   </form>
