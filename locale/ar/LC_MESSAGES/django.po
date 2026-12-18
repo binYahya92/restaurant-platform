@@ -728,3 +728,57 @@ msgstr "يستلم طلبه ويدفع عند الاستلام."
 #, python-format
 msgid "%(brand)s: phone orders, without the phone."
 msgstr "%(brand)s: طلبات الهاتف، بلا هاتف."
+# Dish add-ons and options (menu choices panel, cart checks)
+msgid "Sold out"
+msgstr "نفدت الكمية"
+
+msgid "Choices available"
+msgstr "خيارات متاحة"
+
+msgid "Close"
+msgstr "إغلاق"
+
+msgid "Fewer"
+msgstr "أقل"
+
+msgid "More"
+msgstr "أكثر"
+
+msgid "Choose options for {name}"
+msgstr "اختيار خيارات {name}"
+
+msgid "{count} in your cart"
+msgstr "{count} في السلة"
+
+msgid "Required"
+msgstr "مطلوب"
+
+msgid "Optional"
+msgstr "اختياري"
+
+msgid "Choose up to {count}"
+msgstr "حتى {count} اختيارات"
+
+msgid "Add {count} to cart · {price}"
+msgstr "إضافة {count} إلى السلة · {price}"
+
+msgid "Please choose: {group}."
+msgstr "يرجى الاختيار: {group}."
+
+msgid "Something went wrong. Please try again."
+msgstr "حدث خطأ. يرجى المحاولة مرة أخرى."
+
+msgid "One of your choices is no longer available. Please choose again."
+msgstr "أحد اختياراتك لم يعد متاحًا. يرجى الاختيار مرة أخرى."
+
+#, python-format
+msgid "%(choice)s is sold out. Please choose something else."
+msgstr "نفدت كمية %(choice)s. يرجى اختيار شيء آخر."
+
+#, python-format
+msgid "Please choose: %(group)s."
+msgstr "يرجى الاختيار: %(group)s."
+
+#, python-format
+msgid "%(group)s: choose up to %(count)s."
+msgstr "%(group)s: حتى %(count)s اختيارات."

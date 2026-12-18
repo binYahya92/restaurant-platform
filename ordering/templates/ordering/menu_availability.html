@@ -75,7 +75,7 @@
 
   <div class="page">
     {% for m in messages %}<div class="{% if m.level_tag == 'error' %}err{% else %}ok{% endif %}" role="status">{{ m }}</div>{% endfor %}
-    <p class="hint">{% if is_owner %}Tap a switch to mark a dish sold out. Tap Edit to change its name, price, photo or Arabic text. Use the arrows to change the order of categories. To stop selling a dish for good, tap Edit and tick Hide.{% else %}Tap a switch to mark a dish sold out or available again.{% endif %}</p>
+    <p class="hint">{% if is_owner %}Tap a switch to mark a dish sold out. Tap Edit to change its name, price, photo or Arabic text. Use the arrows to change the order of categories. To stop selling a dish for good, tap Edit and tick Hide.{% else %}Tap a switch to mark a dish, or a single option like a topping, sold out or available again.{% endif %}</p>
     {% if is_owner %}
       <div class="settings">
         <div><strong>Hours:</strong>{% for label, text in week %}{% if week|length > 1 %}<br>{{ label }}: {{ text }}{% else %} {{ text }}{% endif %}{% endfor %}
@@ -90,6 +90,7 @@
       <button type="button" class="chip" id="only-sold" aria-pressed="false">Sold out only</button>
       {% if is_owner and has_categories %}<a class="add" href="{% url 'dish_add' subdomain=restaurant.subdomain %}">+ Add dish</a>{% endif %}
       {% if is_owner %}<a class="add second" href="{% url 'category_add' subdomain=restaurant.subdomain %}">+ Add category</a>{% endif %}
+      {% if is_owner %}<a class="add second" href="{% url 'option_groups' subdomain=restaurant.subdomain %}">Options</a>{% endif %}
     </div>
 
     {% for s in sections %}
@@ -135,6 +136,7 @@
               <div class="text">
                 <div class="name">{{ item.name }}</div>
                 <div class="price">{{ item.price_display }}{% if is_owner and not item.taxable %} <span class="tag">No tax</span>{% endif %}</div>
+                {% if is_owner and item.option_groups.all %}<div class="muted-note">Options: {% for g in item.option_groups.all %}{{ g.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
               </div>
               <div class="ctl">
                 <span class="state">{% if item.available %}Available{% else %}Sold out{% endif %}</span>
@@ -158,6 +160,33 @@
         <p>No menu items yet. Ask the owner to add them.</p>
       {% endif %}
     {% endfor %}
+    {% if option_groups %}
+      {# Single choices (a topping, a sauce) can run out while the dish stays on the menu. #}
+      {% for group in option_groups %}
+        <section class="cat">
+          <div class="cat-head" id="group-{{ group.pk }}">
+            <h2>Option: {{ group.name }}</h2>
+            {% if is_owner %}<div class="cat-tools"><a class="small" href="{% url 'option_group_edit' subdomain=restaurant.subdomain pk=group.pk %}">Edit</a></div>{% endif %}
+          </div>
+          <div class="grid">
+            {% for choice in group.choices.all %}
+              <div class="row{% if not choice.available %} sold{% endif %}" id="choice-{{ choice.pk }}" data-name="{{ group.name|lower }} {{ choice.name|lower }}">
+                <div class="text">
+                  <div class="name">{{ choice.name }}</div>
+                  <div class="price">{% if choice.price %}{{ choice.price_display }}{% else %}No extra charge{% endif %}</div>
+                </div>
+                <div class="ctl">
+                  <span class="state">{% if choice.available %}Available{% else %}Sold out{% endif %}</span>
+                  <button type="button" class="switch" role="switch" data-choice="{{ choice.pk }}"
+                          aria-checked="{% if choice.available %}true{% else %}false{% endif %}"
+                          aria-label="{{ group.name }}: {{ choice.name }} available"></button>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        </section>
+      {% endfor %}
+    {% endif %}
     <p class="empty" id="none-found">No items match.</p>
   </div>
 
@@ -165,6 +194,7 @@
 
   <script>
     const SET_URL = "{% url 'set_item_availability' subdomain=restaurant.subdomain %}";
+    const SET_CHOICE_URL = "{% url 'set_choice_availability' subdomain=restaurant.subdomain %}";
     const CSRF = document.querySelector("#csrf [name=csrfmiddlewaretoken]").value;
     const msg = document.getElementById("msg");
     let msgTimer = null;
@@ -190,11 +220,13 @@
       paint(row, !wasOn);
       sw.disabled = true;
       const fd = new FormData();
-      fd.append("item_id", sw.dataset.item);
+      /* A dish switch sends item_id; an option choice switch sends choice_id. */
+      if (sw.dataset.choice) fd.append("choice_id", sw.dataset.choice);
+      else fd.append("item_id", sw.dataset.item);
       fd.append("available", !wasOn ? "1" : "0");
       fd.append("csrfmiddlewaretoken", CSRF);
       try {
-        const r = await fetch(SET_URL, { method: "POST", body: fd });
+        const r = await fetch(sw.dataset.choice ? SET_CHOICE_URL : SET_URL, { method: "POST", body: fd });
         if (!r.ok) throw new Error("failed");
         paint(row, (await r.json()).available);
       } catch (err) {

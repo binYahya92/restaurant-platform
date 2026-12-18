@@ -28,7 +28,7 @@
   <div class="items">
     {% for line in order.items.all %}
       <div class="item-row">
-        <span>{{ line.quantity }} x {{ line.menu_item.name }}</span>
+        <span>{{ line.quantity }} x {{ line.menu_item.name }}{% for o in line.options.all %}<span class="opt-line">{{ o.group_name }}: <strong>{{ o.name }}</strong>{% if o.price %} (+${{ o.price|floatformat:2 }}){% endif %}</span>{% endfor %}</span>
         <span>${{ line.line_total|floatformat:2 }}</span>
       </div>
     {% endfor %}

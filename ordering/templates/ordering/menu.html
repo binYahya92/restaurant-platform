@@ -79,6 +79,35 @@
     .bar.show { display: flex; }
     /* English / العربية button (styled in language_switcher.html), on the cover opposite the staff "Orders" link */
     .cover .lang { position: absolute; top: 12px; inset-inline-start: 12px; margin: 0; }
+    /* The choices panel for dishes with options (Spice level, Extras...). A sheet from the bottom on phones. */
+    .badge-qty { min-width: 32px; height: 32px; padding: 0 8px; border-radius: 999px; background: #fff; color: var(--accent); border: 2px solid var(--accent); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+    .soldout { color: #b00020; font-size: 13px; font-weight: 700; }
+    .opt-hint { margin-top: 2px; font-size: 12px; color: var(--muted); }
+    dialog.sheet { border: 0; padding: 0; width: 100%; max-width: 520px; max-height: 92vh; margin: auto auto 0; border-radius: 18px 18px 0 0; background: #fff; color: var(--ink); }
+    dialog.sheet::backdrop { background: rgba(0,0,0,.45); }
+    .sheet form { display: flex; flex-direction: column; max-height: 92vh; }
+    .sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 16px 16px 8px; border-bottom: 1px solid var(--line); }
+    .sheet-head h3 { margin: 0; font-size: 20px; }
+    .sheet-head .base { margin-top: 4px; color: var(--muted); font-size: 14px; }
+    .x { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 0; background: #eef2ef; color: var(--ink); font: inherit; font-size: 22px; cursor: pointer; }
+    .sheet-body { overflow-y: auto; padding: 4px 16px 8px; }
+    .sheet fieldset { border: 0; margin: 0; padding: 12px 0; border-bottom: 1px solid var(--line); }
+    .sheet legend { padding: 0; width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; }
+    .rule { flex: none; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #eef2ef; color: var(--muted); }
+    .rule.req { background: #fff3cd; color: #6b4e00; }
+    fieldset.missing .rule.req { background: #fdecea; color: #b00020; }
+    .opt { display: flex; align-items: center; gap: 12px; min-height: 48px; cursor: pointer; }
+    .opt input { width: 22px; height: 22px; flex: none; margin: 0; accent-color: var(--accent); }
+    .opt .oname { flex: 1; }
+    .opt .oprice { color: var(--muted); white-space: nowrap; }
+    .opt.off { cursor: default; color: var(--muted); }
+    .opt.off .oname { text-decoration: line-through; }
+    .sheet-err { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: #fdecea; color: #b00020; font-weight: 700; }
+    .sheet-foot { display: flex; align-items: center; gap: 12px; padding: 12px 16px 16px; border-top: 1px solid var(--line); }
+    .sheet-foot .ctl { gap: 8px; }
+    .addbtn { flex: 1; min-height: 52px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; font: inherit; font-weight: 700; font-size: 16px; cursor: pointer; }
+    .addbtn:disabled { opacity: .6; cursor: progress; }
+    @media (min-width: 720px) { dialog.sheet { margin: auto; border-radius: 18px; } }
     a:focus-visible, button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
     @media (hover: hover) {
       .circle:hover { filter: brightness(1.12); }
@@ -158,18 +187,20 @@
         <h2>{{ s.category.display_name }}</h2>
         <div class="grid">
           {% for item in s.items %}
-            <div class="item" data-item="{{ item.pk }}" data-qty="{{ item.cart_qty }}">
+            <div class="item" data-item="{{ item.pk }}" data-qty="{{ item.cart_qty }}"{% if item.has_options %} data-options="1"{% endif %}>
               <div class="info">
                 <div class="name">{{ item.display_name }}</div>
                 {% if item.display_description %}<div class="desc">{{ item.display_description }}</div>{% endif %}
                 <div class="price">{{ item.price_display }}</div>
+                {% if not item.can_add %}<div class="soldout">{% translate "Sold out" %}</div>
+                {% elif item.has_options %}<div class="opt-hint">{% translate "Choices available" %}</div>{% endif %}
               </div>
               {% if item.photo %}
                 <div class="media">
                   <img src="{{ item.photo.url }}" alt="" width="96" height="96" loading="lazy">
-                  {% if can_order %}<div class="ctl"></div>{% endif %}
+                  {% if can_order and item.can_add %}<div class="ctl"></div>{% endif %}
                 </div>
-              {% elif can_order %}
+              {% elif can_order and item.can_add %}
                 <div class="ctl"></div>
               {% endif %}
             </div>
@@ -184,15 +215,54 @@
     <span>{% translate "View cart" %}</span>
   </a>
 
+  {% if dish_options %}
+  {{ dish_options|json_script:"dish-options" }}
+  <dialog class="sheet" id="sheet" aria-labelledby="sheet-title">
+    <form method="dialog" id="sheet-form">
+      <div class="sheet-head">
+        <div><h3 id="sheet-title"></h3><div class="base" id="sheet-base"></div></div>
+        <button type="button" class="x" id="sheet-close" aria-label="{% translate "Close" %}">&times;</button>
+      </div>
+      <div class="sheet-body" id="sheet-body"></div>
+      <div class="sheet-foot">
+        <div class="ctl has">
+          <button type="button" class="circle minus" id="sheet-minus" aria-label="{% translate "Fewer" %}">&minus;</button>
+          <span class="qty" id="sheet-qty" aria-live="polite">1</span>
+          <button type="button" class="circle" id="sheet-plus" aria-label="{% translate "More" %}">+</button>
+        </div>
+        <button type="submit" class="addbtn" id="sheet-add"></button>
+      </div>
+    </form>
+  </dialog>
+  {% endif %}
+
   {% translate "Add {name}" as t_add %}
   {% translate "Add one {name}" as t_add_one %}
   {% translate "Remove one {name}" as t_remove_one %}
+  {% translate "Choose options for {name}" as t_choose %}
+  {% translate "{count} in your cart" as t_in_cart %}
+  {% translate "Required" as t_required %}
+  {% translate "Optional" as t_optional %}
+  {% translate "Choose up to {count}" as t_up_to %}
+  {% translate "Sold out" as t_sold_out %}
+  {% translate "Add {count} to cart · {price}" as t_add_btn %}
+  {% translate "Please choose: {group}." as t_missing %}
+  {% translate "Something went wrong. Please try again." as t_failed %}
   <script>
     /* Button labels for screen readers, already translated by Django. {name} is the dish. */
     const TEXT = {
       add: "{{ t_add|escapejs }}",
       addOne: "{{ t_add_one|escapejs }}",
       removeOne: "{{ t_remove_one|escapejs }}",
+      choose: "{{ t_choose|escapejs }}",
+      inCart: "{{ t_in_cart|escapejs }}",
+      required: "{{ t_required|escapejs }}",
+      optional: "{{ t_optional|escapejs }}",
+      upTo: "{{ t_up_to|escapejs }}",
+      soldOut: "{{ t_sold_out|escapejs }}",
+      addBtn: "{{ t_add_btn|escapejs }}",
+      missing: "{{ t_missing|escapejs }}",
+      failed: "{{ t_failed|escapejs }}",
     };
     const label = (text, name) => text.replace("{name}", name);
     const SET_URL = "{% url 'cart_set' subdomain=restaurant.subdomain %}";
@@ -216,6 +286,19 @@
       const q = parseInt(el.dataset.qty) || 0;
       const name = el.querySelector(".name").textContent;
       ctl.replaceChildren();
+      if (el.dataset.options) {
+        /* Dishes with options: + opens the choices panel. Lines are changed on the cart page. */
+        ctl.className = q > 0 ? "ctl has" : "ctl";
+        if (q > 0) {
+          const n = document.createElement("span");
+          n.className = "badge-qty";
+          n.textContent = q;
+          n.title = TEXT.inCart.replace("{count}", q);
+          ctl.append(n);
+        }
+        ctl.append(makeBtn("circle", "+", "options", label(TEXT.choose, name)));
+        return;
+      }
       if (q > 0) {
         ctl.className = "ctl has";
         const n = document.createElement("span");
@@ -259,11 +342,155 @@
       const b = e.target.closest("[data-act]");
       if (!b) return;
       const el = b.closest(".item");
+      if (b.dataset.act === "options") { openSheet(el); return; }
       const q = Math.max(0, Math.min(99, (parseInt(el.dataset.qty) || 0) + parseInt(b.dataset.act)));
       setQty(el, q);
     });
 
     document.querySelectorAll(".item").forEach(render);
+
+    /* ---- The choices panel ---- */
+    const OPTIONS = {};
+    const optionsTag = document.getElementById("dish-options");
+    if (optionsTag) JSON.parse(optionsTag.textContent).forEach(d => { OPTIONS[d.id] = d; });
+    const ADD_URL = "{% url 'cart_add_with_options' subdomain=restaurant.subdomain %}";
+    const sheet = document.getElementById("sheet");
+    let sheetDish = null, sheetItem = null, sheetQty = 1;
+    /* Prices are kept left-to-right inside Arabic text, like the cart bar. */
+    const money = (n, sign = "") => "\u2066" + sign + "$" + n.toFixed(2) + "\u2069";
+
+    function el_(tag, cls, text) {
+      const e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text !== undefined) e.textContent = text;
+      return e;
+    }
+
+    function chosenIds() {
+      return [...sheet.querySelectorAll("#sheet-body input:checked")].map(i => i.value);
+    }
+
+    function updateSheet() {
+      let price = parseFloat(sheetDish.price);
+      sheet.querySelectorAll("#sheet-body input:checked").forEach(i => { price += parseFloat(i.dataset.price); });
+      sheet.querySelectorAll("#sheet-body fieldset").forEach(fs => {
+        const max = parseInt(fs.dataset.max);
+        const boxes = [...fs.querySelectorAll("input[type=checkbox]")];
+        if (boxes.length) {
+          /* "Choose up to N": once N are ticked, the others can't be ticked. */
+          const full = boxes.filter(b => b.checked).length >= max;
+          boxes.forEach(b => { if (!b.checked && !b.dataset.soldOut) b.disabled = full; });
+        }
+        if (fs.querySelector("input:checked")) fs.classList.remove("missing");
+      });
+      document.getElementById("sheet-qty").textContent = sheetQty;
+      document.getElementById("sheet-add").textContent =
+        TEXT.addBtn.replace("{count}", sheetQty).replace("{price}", money(price * sheetQty));
+    }
+
+    function openSheet(item) {
+      sheetItem = item;
+      sheetDish = OPTIONS[item.dataset.item];
+      if (!sheetDish) return;
+      sheetQty = 1;
+      document.getElementById("sheet-title").textContent = sheetDish.name;
+      document.getElementById("sheet-base").textContent = money(parseFloat(sheetDish.price));
+      const body = document.getElementById("sheet-body");
+      body.replaceChildren();
+      sheetDish.groups.forEach(g => {
+        const fs = el_("fieldset");
+        fs.dataset.max = g.max;
+        fs.dataset.required = g.required ? "1" : "";
+        fs.dataset.name = g.name;
+        const lg = el_("legend");
+        let rule = g.required ? TEXT.required : TEXT.optional;
+        if (g.max > 1) rule += " · " + TEXT.upTo.replace("{count}", g.max);
+        lg.append(el_("span", "", g.name), el_("span", "rule" + (g.required ? " req" : ""), rule));
+        fs.append(lg);
+        const single = g.max <= 1;
+        g.choices.forEach(c => {
+          const row = el_("label", "opt" + (c.available ? "" : " off"));
+          const input = el_("input");
+          /* One choice only: round buttons. An optional one can be un-picked by tapping it again. */
+          input.type = single ? "radio" : "checkbox";
+          input.name = "g" + g.id;
+          input.value = c.id;
+          input.dataset.price = c.price;
+          if (!c.available) { input.disabled = true; input.dataset.soldOut = "1"; }
+          const extra = parseFloat(c.price);
+          row.append(input, el_("span", "oname", c.name),
+                     el_("span", "oprice", c.available ? (extra ? money(extra, "+") : "") : TEXT.soldOut));
+          fs.append(row);
+        });
+        body.append(fs);
+      });
+      const err = el_("div", "sheet-err");
+      err.id = "sheet-err";
+      err.setAttribute("role", "alert");
+      err.hidden = true;
+      body.append(err);
+      updateSheet();
+      sheet.showModal();
+      body.scrollTop = 0;
+    }
+
+    if (sheet) {
+      const body = document.getElementById("sheet-body");
+      body.addEventListener("change", updateSheet);
+      /* Tapping a picked round button of an optional group clears it. */
+      body.addEventListener("click", (e) => {
+        const r = e.target.closest("input[type=radio]");
+        if (!r) return;
+        const fs = r.closest("fieldset");
+        if (!fs.dataset.required && r.dataset.was === "1") { r.checked = false; updateSheet(); }
+        fs.querySelectorAll("input[type=radio]").forEach(x => { x.dataset.was = x.checked ? "1" : ""; });
+      });
+      document.getElementById("sheet-close").addEventListener("click", () => sheet.close());
+      sheet.addEventListener("click", (e) => { if (e.target === sheet) sheet.close(); });
+      document.getElementById("sheet-minus").addEventListener("click", () => { sheetQty = Math.max(1, sheetQty - 1); updateSheet(); });
+      document.getElementById("sheet-plus").addEventListener("click", () => { sheetQty = Math.min(99, sheetQty + 1); updateSheet(); });
+
+      document.getElementById("sheet-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const err = document.getElementById("sheet-err");
+        /* Required questions first, here in the page, so the customer sees which one at once. */
+        const missing = [...sheet.querySelectorAll("#sheet-body fieldset")]
+          .filter(fs => fs.dataset.required && !fs.querySelector("input:checked"));
+        if (missing.length) {
+          missing.forEach(fs => fs.classList.add("missing"));
+          err.textContent = missing.map(fs => TEXT.missing.replace("{group}", fs.dataset.name)).join(" ");
+          err.hidden = false;
+          missing[0].scrollIntoView({ block: "center", behavior: "smooth" });
+          return;
+        }
+        const btn = document.getElementById("sheet-add");
+        btn.disabled = true;
+        const fd = new FormData();
+        fd.append("item_id", sheetDish.id);
+        fd.append("quantity", sheetQty);
+        chosenIds().forEach(id => fd.append("choice", id));
+        fd.append("csrfmiddlewaretoken", CSRF);
+        try {
+          const r = await fetch(ADD_URL, { method: "POST", body: fd });
+          if (r.status === 409) { location.reload(); return; }
+          const d = await r.json();
+          if (!r.ok) {
+            err.textContent = (d.errors || [TEXT.failed]).join(" ");
+            err.hidden = false;
+            return;
+          }
+          sheetItem.dataset.qty = d.item_quantity;
+          render(sheetItem);
+          updateBar(d.count, d.summary);
+          sheet.close();
+        } catch (ex) {
+          err.textContent = TEXT.failed;
+          err.hidden = false;
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    }
 
     /* highlight the tab for the section being read */
     const tabLinks = [...document.querySelectorAll("#tabs a")];

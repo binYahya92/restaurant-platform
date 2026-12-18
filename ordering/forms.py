@@ -4,7 +4,10 @@ from django import forms
 from django.utils.translation import gettext as _, gettext_lazy
 
 from . import pickup_slots
-from .models import MAX_NOTES_LENGTH, ClosedDate, DayHours, MenuCategory, MenuItem, Restaurant
+from .models import (
+    MAX_GROUP_CHOICES, MAX_NOTES_LENGTH, ClosedDate, DayHours, MenuCategory, MenuItem, OptionChoice, OptionGroup,
+    Restaurant,
+)
 
 
 # ---- US phone numbers ----
@@ -173,6 +176,13 @@ class DishForm(forms.ModelForm):
             # that isn't on the form is never changed when the form is saved.
             del self.fields["name_ar"]
             del self.fields["description_ar"]
+        # The option groups (Spice level, Extras...) this dish asks. Saved by the view after the dish.
+        self.fields["option_groups"] = forms.ModelMultipleChoiceField(
+            queryset=restaurant.option_groups.all(), required=False,
+            widget=forms.CheckboxSelectMultiple, label="Options for this dish",
+            initial=list(self.instance.option_groups.all()) if self.instance.pk else [],
+        )
+        self.fields["option_groups"].label_from_instance = lambda group: f"{group.name} ({group.rule_label})"
 
     def clean_price(self):
         price = self.cleaned_data["price"]
@@ -219,6 +229,129 @@ class CategoryForm(forms.ModelForm):
         if same.exists():
             raise forms.ValidationError("You already have a category with this name.")
         return name
+
+
+class OptionGroupForm(forms.ModelForm):
+    """The owner's add/edit option group form (the group's own settings and its dishes).
+
+    The choices inside the group are a separate set of rows (OptionChoiceFormSet).
+    """
+
+    items = forms.ModelMultipleChoiceField(
+        queryset=MenuItem.objects.none(), required=False,
+        widget=forms.CheckboxSelectMultiple, label="Dishes that ask this",
+    )
+
+    class Meta:
+        model = OptionGroup
+        fields = ["name", "name_ar", "required", "max_choices", "items"]
+        labels = {
+            "name": "Group name",
+            "name_ar": "Group name in Arabic (optional)",
+            "required": "Required: customers must choose before adding the dish",
+            "max_choices": "Customers can pick up to",
+        }
+        help_texts = {
+            "name": 'What customers are choosing, for example "Spice level" or "Extras".',
+            "max_choices": "1 means one choice only (for example Mild, Medium or Hot). "
+                           "More than 1 lets them tick several (for example extra toppings).",
+        }
+        widgets = {
+            "name_ar": forms.TextInput(attrs={"dir": "rtl", "lang": "ar"}),
+            "max_choices": forms.NumberInput(attrs={"min": "1", "max": str(MAX_GROUP_CHOICES), "inputmode": "numeric"}),
+        }
+
+    def __init__(self, *args, restaurant, **kwargs):
+        kwargs.setdefault("label_suffix", "")
+        super().__init__(*args, **kwargs)
+        self.restaurant = restaurant
+        self.fields["items"].queryset = MenuItem.objects.filter(category__restaurant=restaurant)
+        self.fields["max_choices"].widget.attrs["min"] = "1"
+        if not restaurant.arabic_enabled:
+            del self.fields["name_ar"]  # Arabic off: no Arabic box, saved Arabic is kept
+
+    def clean_name(self):
+        name = " ".join(self.cleaned_data["name"].split())
+        same = self.restaurant.option_groups.filter(name__iexact=name)
+        if self.instance.pk:
+            same = same.exclude(pk=self.instance.pk)
+        if same.exists():
+            raise forms.ValidationError("You already have an option group with this name.")
+        return name
+
+    def clean_max_choices(self):
+        value = self.cleaned_data["max_choices"]
+        if value is None or value < 1:
+            raise forms.ValidationError("Must be at least 1.")
+        if value > MAX_GROUP_CHOICES:
+            raise forms.ValidationError(f"Can't be more than {MAX_GROUP_CHOICES}.")
+        return value
+
+
+class OptionChoiceForm(forms.ModelForm):
+    """One row of the choices table on the option group page."""
+
+    class Meta:
+        model = OptionChoice
+        fields = ["name", "name_ar", "price", "available"]
+        labels = {"name": "Choice", "name_ar": "Arabic (optional)", "price": "Extra price", "available": "Available"}
+        widgets = {
+            "name_ar": forms.TextInput(attrs={"dir": "rtl", "lang": "ar"}),
+            "price": forms.NumberInput(attrs={"inputmode": "decimal", "min": "0", "step": "0.01"}),
+        }
+
+    def __init__(self, *args, restaurant, **kwargs):
+        kwargs.setdefault("label_suffix", "")
+        super().__init__(*args, **kwargs)
+        if not restaurant.arabic_enabled:
+            del self.fields["name_ar"]
+
+        self.fields["price"].required = False  # blank means free
+
+    def has_changed(self):
+        # A new row with no choice name typed is an empty spare row, whatever its price or tick box say.
+        if not self.instance.pk and not self.data.get(self.add_prefix("name"), "").strip():
+            return False
+        return super().has_changed()
+
+    def clean_name(self):
+        return " ".join(self.cleaned_data["name"].split())
+
+    def clean_price(self):
+        price = self.cleaned_data["price"]
+        if price is None:
+            return 0
+        if price < 0:
+            raise forms.ValidationError("The price can't be below zero.")
+        return price
+
+
+class BaseOptionChoiceFormSet(forms.BaseInlineFormSet):
+    def clean(self):
+        super().clean()
+        if any(self.errors):
+            return
+        names = set()
+        kept = 0
+        for form in self.forms:
+            if not form.has_changed() and not form.instance.pk:
+                continue  # an empty spare row
+            if self.can_delete and form.cleaned_data.get("DELETE"):
+                continue
+            name = form.cleaned_data.get("name", "")
+            if name.lower() in names:
+                form.add_error("name", "This choice is already in the group.")
+            names.add(name.lower())
+            kept += 1
+        if kept == 0:
+            raise forms.ValidationError("Add at least one choice.")
+
+
+OptionChoiceFormSet = forms.inlineformset_factory(
+    OptionGroup, OptionChoice, form=OptionChoiceForm, formset=BaseOptionChoiceFormSet,
+    fields=["name", "name_ar", "price", "available"], extra=3, can_delete=True,
+    max_num=50, validate_max=True,
+)
 
 
 class RestaurantSettingsForm(forms.ModelForm):

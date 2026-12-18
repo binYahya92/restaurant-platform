@@ -40,6 +40,7 @@
       .page { max-width: 1200px; }
       .grid { grid-template-columns: 1fr 1fr 1fr; }
     }
+    small.choices { display: block; margin-top: 2px; color: #4f5d56; font-size: 13px; font-weight: 400; }
   </style>
 </head>
 <body>
@@ -66,7 +67,7 @@
             {% if r.reason %}<div class="reason">{% blocktranslate with reason=r.reason %}Reason: {{ reason }}{% endblocktranslate %}</div>{% endif %}
             <ul>
               {% for line in r.order.items.all %}
-                <li><span>{{ line.quantity }} &times; {{ line.menu_item.display_name }}</span><span>{{ line.line_total_display }}</span></li>
+                <li><span>{{ line.quantity }} &times; {{ line.menu_item.display_name }}{% if line.options.all %}<small class="choices">{{ line.display_options_text }}</small>{% endif %}</span><span>{{ line.line_total_display }}</span></li>
               {% endfor %}
             </ul>
             <div class="total"><span>{% translate "Total" %}</span><span>{{ r.order.total_display }}</span></div>

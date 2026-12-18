@@ -14,11 +14,14 @@ from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import render, get_object_or_404, redirect
 from django.views.decorators.http import require_http_methods
 
-from .forms import CategoryForm, CheckoutForm, ClosedDateForm, DayHoursForm, RestaurantSettingsForm, DishForm, FindOrderForm, StaffAddForm, StaffPasswordForm
-from . import menu_import, pickup_slots
+from .forms import (
+    CategoryForm, CheckoutForm, ClosedDateForm, DayHoursForm, RestaurantSettingsForm, DishForm, FindOrderForm,
+    OptionChoiceFormSet, OptionGroupForm, StaffAddForm, StaffPasswordForm,
+)
+from . import dish_options, menu_import, pickup_slots
 from .client_ip import client_ip  # the visitor's real address, also behind Railway's proxy
 from .language import customer_language
-from .models import Restaurant, ClosedDate, DayHours, MenuCategory, MenuItem, StaffProfile, Order, OrderEvent, OrderItem, MenuImport, SCHEDULE_WINDOW_MINUTES, ALERT_ESCALATE_MINUTES
+from .models import Restaurant, ClosedDate, DayHours, MenuCategory, MenuItem, OptionChoice, OptionGroup, OrderItemOption, StaffProfile, Order, OrderEvent, OrderItem, MenuImport, SCHEDULE_WINDOW_MINUTES, ALERT_ESCALATE_MINUTES
 from . import staff_sessions
 
 from datetime import date, datetime, time, timedelta
@@ -163,7 +166,7 @@ def order_status_payload(order):
 
 
 def orders_context(restaurant):
-    orders = Order.objects.filter(restaurant=restaurant).prefetch_related("items__menu_item", "events")
+    orders = Order.objects.filter(restaurant=restaurant).prefetch_related("items__menu_item", "items__options", "events")
     now = timezone.now()
     due_by = now + timedelta(minutes=SCHEDULE_WINDOW_MINUTES)
     start_of_today = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
@@ -372,30 +375,48 @@ def save_cart_for_restaurant(request, subdomain, restaurant_cart):
 
 
 def cart_items_for_restaurant(request, restaurant):
+    """The cart's lines, checked again against the menu as it is now.
+
+    A line whose dish is sold out or hidden, or whose choices are no longer valid
+    (a choice sold out or deleted, a new required question), is left out.
+    Each line: key, item, quantity, choices, unit_price (dish + extras), line_total.
+    """
     cart = get_cart_for_restaurant(request, restaurant.subdomain)
+    parsed = []
+    for key, quantity in cart.items():
+        found = dish_options.parse_key(key)
+        try:
+            quantity = int(quantity)
+        except (TypeError, ValueError):
+            continue
+        if found and quantity > 0:
+            parsed.append((key, found[0], found[1], quantity))
+
+    menu_items = MenuItem.objects.filter(
+        pk__in={item_id for _key, item_id, _c, _q in parsed},
+        category__restaurant=restaurant, available=True, hidden=False,
+    ).select_related("category").prefetch_related("option_groups__choices")
+    by_id = {item.pk: item for item in menu_items}
+
     items = []
     total = Decimal("0.00")
-
-    for item_id, quantity in cart.items():
-        try:
-            menu_item = MenuItem.objects.select_related("category", "category__restaurant").get(
-                pk=item_id,
-                category__restaurant=restaurant,
-                available=True,
-                hidden=False,
-            )
-        except MenuItem.DoesNotExist:
+    for key, item_id, choice_ids, quantity in parsed:
+        menu_item = by_id.get(item_id)
+        if menu_item is None:
             continue
-
-        quantity = max(int(quantity), 0)
-        if quantity <= 0:
+        choices, errors = dish_options.check_choices(menu_item, choice_ids)
+        if errors:
             continue
-
-        line_total = menu_item.price * quantity
+        unit_price = menu_item.price + dish_options.extras_total(choices)
+        line_total = unit_price * quantity
         total += line_total
         items.append({
+            "key": key,
             "item": menu_item,
             "quantity": quantity,
+            "choices": choices,
+            "unit_price": unit_price,
+            "unit_price_display": f"${unit_price:.2f}",
             "line_total": line_total,
         })
 
@@ -431,13 +452,22 @@ def cart_summary(count, total):
 def menu(request, subdomain):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     lines, total = cart_items_for_restaurant(request, restaurant)
-    qty = {line["item"].pk: line["quantity"] for line in lines}
+    # A dish with options can be on several lines (one per set of choices): count them all.
+    qty = {}
+    for line in lines:
+        qty[line["item"].pk] = qty.get(line["item"].pk, 0) + line["quantity"]
 
     sections = []
-    for category in restaurant.categories.prefetch_related("items"):
+    options = []  # the questions for each dish that has options, sent to the page as JSON
+    for category in restaurant.categories.prefetch_related("items__option_groups__choices"):
         items = [i for i in category.items.all() if i.available and not i.hidden]
         for i in items:
             i.cart_qty = qty.get(i.pk, 0)
+            i.has_options = bool(dish_options.groups_for(i))
+            # A required question with every choice sold out: shown, but can't be added.
+            i.can_add = dish_options.can_be_ordered(i)
+            if i.has_options:
+                options.append(dish_options.menu_data(i))
         if items:
             sections.append({"category": category, "items": items})
 
@@ -450,6 +480,7 @@ def menu(request, subdomain):
         "my_orders": active_orders_for_session(request, restaurant),
         "has_past_orders": past_orders_for_session(request, restaurant).exists(),
         "show_staff_link": user_can_manage(request.user, restaurant),
+        "dish_options": options,
         **ordering_context(restaurant),
     })
 
@@ -468,6 +499,8 @@ def add_to_cart(request, subdomain):
     menu_item = get_object_or_404(MenuItem, pk=item_id, available=True, hidden=False)
     if menu_item.category.restaurant != restaurant:
         return redirect("menu", subdomain=subdomain)
+    if menu_item.option_groups.exists():
+        return redirect("menu", subdomain=subdomain)  # choices are picked in the menu's panel (cart_add_with_options)
 
     cart = get_cart_for_restaurant(request, subdomain)
     cart[str(menu_item.pk)] = min(int(cart.get(str(menu_item.pk), 0)) + quantity, 99)
@@ -492,19 +525,21 @@ def cart(request, subdomain):
 @require_http_methods(["POST"])
 @customer_language
 def update_cart(request, subdomain):
+    """The cart page's − / + / Remove buttons. They send the line's key (older pages sent item_id)."""
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
-    item_id = request.POST.get("item_id")
+    key = request.POST.get("key") or request.POST.get("item_id")
     quantity = parse_quantity(request.POST.get("quantity", 0), 0)
 
     cart = get_cart_for_restaurant(request, subdomain)
-    if item_id and str(item_id) in cart:
+    if key and str(key) in cart:
+        key = str(key)
         if quantity <= 0:
-            del cart[str(item_id)]
+            del cart[key]
         else:
-            menu_item = get_object_or_404(MenuItem, pk=item_id)
-            if menu_item.category.restaurant != restaurant:
+            found = dish_options.parse_key(key)
+            if not found or not MenuItem.objects.filter(pk=found[0], category__restaurant=restaurant).exists():
                 return redirect("cart", subdomain=subdomain)
-            cart[str(item_id)] = quantity
+            cart[key] = quantity
 
     save_cart_for_restaurant(request, subdomain, cart)
     return redirect("cart", subdomain=subdomain)
@@ -542,12 +577,18 @@ def checkout(request, subdomain):
                 total_price=total,
             )
             for line in items:
-                OrderItem.objects.create(
+                order_item = OrderItem.objects.create(
                     order=order,
                     menu_item=line["item"],
                     quantity=line["quantity"],
-                    unit_price=line["item"].price,
+                    unit_price=line["unit_price"],  # the dish price plus its extras
                 )
+                # Copy the choices as they are now, so later menu edits never change this order.
+                OrderItemOption.objects.bulk_create([
+                    OrderItemOption(order_item=order_item, group_name=choice.group.name, name=choice.name,
+                                    name_ar=choice.name_ar, price=choice.price, sort_order=n)
+                    for n, choice in enumerate(line["choices"], start=1)
+                ])
 
         count_order_from_address(request, restaurant)
         request.session["customer"] = {
@@ -866,6 +907,9 @@ def cart_set(request, subdomain):
     menu_item = get_object_or_404(
         MenuItem, pk=item_id, available=True, hidden=False, category__restaurant=restaurant
     )
+    if menu_item.option_groups.exists():
+        # Dishes with options are added through the choices panel (cart_add_with_options).
+        return JsonResponse({"error": "options"}, status=400)
     quantity = max(0, min(parse_quantity(request.POST.get("quantity"), 0), 99))
 
     cart = get_cart_for_restaurant(request, subdomain)
@@ -884,6 +928,51 @@ def cart_set(request, subdomain):
         "summary": cart_summary(count, total),
     })
 
+def cart_counts(request, restaurant, item_id=None):
+    lines, total = cart_items_for_restaurant(request, restaurant)
+    count = sum(line["quantity"] for line in lines)
+    return {
+        "item_quantity": sum(line["quantity"] for line in lines if line["item"].pk == item_id),
+        "count": count,
+        "total": f"{total:.2f}",
+        "summary": cart_summary(count, total),
+    }
+
+
+@require_http_methods(["POST"])
+@customer_language
+def cart_add_with_options(request, subdomain):
+    """The menu's choices panel: add a dish with the customer's choices (sent as "choice", repeated).
+
+    Everything is checked here again: the panel only helps, it decides nothing.
+    The same dish with the same choices adds to that line; other choices make a new line.
+    """
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    if not pickup_slots.can_take_orders(restaurant):
+        return JsonResponse({"error": "closed"}, status=409)
+    try:
+        item_id = int(request.POST.get("item_id", ""))
+        choice_ids = list(dict.fromkeys(int(c) for c in request.POST.getlist("choice")))
+    except ValueError:
+        return JsonResponse({"error": "bad item"}, status=400)
+    menu_item = get_object_or_404(
+        MenuItem.objects.prefetch_related("option_groups__choices"),
+        pk=item_id, available=True, hidden=False, category__restaurant=restaurant,
+    )
+    if len(choice_ids) > dish_options.MAX_CHOICES_PER_LINE:
+        return JsonResponse({"error": "bad item"}, status=400)
+    choices, errors = dish_options.check_choices(menu_item, choice_ids)
+    if errors:
+        return JsonResponse({"errors": errors}, status=400)
+    quantity = max(1, parse_quantity(request.POST.get("quantity"), 1))
+
+    key = dish_options.make_key(menu_item.pk, [c.pk for c in choices])
+    cart = get_cart_for_restaurant(request, subdomain)
+    cart[key] = min(int(cart.get(key, 0)) + quantity, 99)
+    save_cart_for_restaurant(request, subdomain, cart)
+    return JsonResponse(cart_counts(request, restaurant, menu_item.pk))
+
+
 @never_cache
 @customer_language
 def past_orders(request, subdomain):
@@ -893,7 +982,7 @@ def past_orders(request, subdomain):
     so nobody can see someone else's orders, and orders from other restaurants never show.
     """
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
-    orders = past_orders_for_session(request, restaurant).prefetch_related("items__menu_item").order_by("-created_at")
+    orders = past_orders_for_session(request, restaurant).prefetch_related("items__menu_item", "items__options").order_by("-created_at")
     rows = []
     for order in orders:
         label, reason = past_order_label(order)
@@ -1080,7 +1169,7 @@ def staff_home(request):
 def menu_availability(request, subdomain):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     owner = is_owner(request.user)
-    categories = list(restaurant.categories.order_by("sort_order", "pk").prefetch_related("items"))
+    categories = list(restaurant.categories.order_by("sort_order", "pk").prefetch_related("items__option_groups"))
     sections = []
     for i, category in enumerate(categories):
         # Hidden dishes are the owner's business: kitchen staff don't see them at all.
@@ -1099,6 +1188,7 @@ def menu_availability(request, subdomain):
         "week": pickup_slots.week_summary(restaurant),
         "next_closed": restaurant.closed_dates.filter(date__gte=timezone.localdate())[:3],
         "language_name": "Arabic" if restaurant.default_language == "ar" else "English",
+        "option_groups": [g for g in restaurant.option_groups.prefetch_related("choices") if g.choices.all()],
     })
 
 
@@ -1291,7 +1381,10 @@ def save_dish_form(request, restaurant, item):
             new_upload = "photo" in request.FILES
             if form.cleaned_data.get("remove_photo") and not new_upload:
                 dish.photo = None
-            dish.save()
+            with transaction.atomic():
+                dish.save()
+                if "option_groups" in form.cleaned_data:
+                    dish.option_groups.set(form.cleaned_data["option_groups"])
             # Delete the old photo file only after the new one is safely saved.
             if old_photo and (new_upload or not dish.photo):
                 dish.photo.storage.delete(old_photo)
@@ -1303,6 +1396,7 @@ def save_dish_form(request, restaurant, item):
     return render(request, "ordering/dish_form.html", {
         "restaurant": restaurant,
         "form": form,
+        "has_option_groups": restaurant.option_groups.exists(),
         "item_pk": item.pk,
         "saved_name": saved_name,
         "saved_photo_url": saved_photo_url,
@@ -1346,6 +1440,146 @@ def dish_edit(request, subdomain, pk):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     item = get_object_or_404(MenuItem, pk=pk, category__restaurant=restaurant)
     return save_dish_form(request, restaurant, item)
+
+
+@staff_required
+@require_http_methods(["POST"])
+def set_choice_availability(request, subdomain):
+    """The Sold out page's switch for one option choice (kitchen staff and owners)."""
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    try:
+        choice_id = int(request.POST.get("choice_id", ""))
+    except ValueError:
+        return JsonResponse({"error": "bad choice"}, status=400)
+    choice = get_object_or_404(OptionChoice, pk=choice_id, group__restaurant=restaurant)
+    choice.available = request.POST.get("available") == "1"
+    choice.save(update_fields=["available"])
+    return JsonResponse({"available": choice.available})
+
+
+# ---- Add-ons and options: the owner's "Options" pages ----
+
+def options_url(subdomain, group=None):
+    url = reverse("option_groups", kwargs={"subdomain": subdomain})
+    return f"{url}#group-{group.pk}" if group else url
+
+
+@never_cache
+@owner_required
+def option_groups(request, subdomain):
+    """Every option group of this restaurant, with its choices and the dishes that use it."""
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    groups = list(restaurant.option_groups.prefetch_related("choices", "items"))
+    for i, group in enumerate(groups):
+        group.first, group.last = i == 0, i == len(groups) - 1
+        group.dish_names = sorted(item.name for item in group.items.all())
+    return render(request, "ordering/option_groups.html", {"restaurant": restaurant, "groups": groups})
+
+
+def dish_sections_for(restaurant, selected_ids):
+    """The restaurant's dishes by category, each marked ticked or not, for the group page's tick list."""
+    sections = []
+    for category in restaurant.categories.order_by("sort_order", "pk").prefetch_related("items"):
+        items = sorted(category.items.all(), key=lambda item: item.name.lower())
+        if items:
+            sections.append({
+                "category": category,
+                "items": [{"item": item, "checked": str(item.pk) in selected_ids} for item in items],
+            })
+    return sections
+
+
+def option_group_page(request, restaurant, group):
+    """Shared by "Add option group" and "Edit option group": the group, its choices and its dishes."""
+    saved_name = group.name
+    if request.method == "POST":
+        form = OptionGroupForm(request.POST, instance=group, restaurant=restaurant)
+        choices = OptionChoiceFormSet(request.POST, instance=group, prefix="choices",
+                                      form_kwargs={"restaurant": restaurant})
+        if form.is_valid() and choices.is_valid():
+            with transaction.atomic():
+                group = form.save(commit=False)
+                if group.pk is None:
+                    group.restaurant = restaurant
+                    last = restaurant.option_groups.order_by("-sort_order").first()
+                    group.sort_order = (last.sort_order + 1) if last else 1
+                group.save()
+                form.save_m2m()  # the ticked dishes
+                choices.instance = group
+                choices.save()
+                # Keep the choices in the order of the rows on the page.
+                position = 0
+                for row in choices.forms:
+                    choice = row.instance
+                    if choice.pk and row not in choices.deleted_forms:
+                        position += 1
+                        if choice.sort_order != position:
+                            choice.sort_order = position
+                            choice.save(update_fields=["sort_order"])
+            messages.success(request, f"Saved {group.name}.")
+            return redirect(options_url(restaurant.subdomain, group))
+        selected = set(request.POST.getlist("items"))
+    else:
+        form = OptionGroupForm(instance=group, restaurant=restaurant)
+        choices = OptionChoiceFormSet(instance=group, prefix="choices", form_kwargs={"restaurant": restaurant})
+        selected = {str(pk) for pk in group.items.values_list("pk", flat=True)} if group.pk else set()
+    return render(request, "ordering/option_group_form.html", {
+        "restaurant": restaurant,
+        "form": form,
+        "choices": choices,
+        "dish_sections": dish_sections_for(restaurant, selected),
+        "group_pk": group.pk,
+        "saved_name": saved_name,
+        "is_new": group.pk is None,
+    })
+
+
+@never_cache
+@owner_required
+def option_group_add(request, subdomain):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    return option_group_page(request, restaurant, OptionGroup())
+
+
+@never_cache
+@owner_required
+def option_group_edit(request, subdomain, pk):
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    group = get_object_or_404(OptionGroup, pk=pk, restaurant=restaurant)
+    return option_group_page(request, restaurant, group)
+
+
+@require_POST
+@owner_required
+def option_group_delete(request, subdomain, pk):
+    """Deletes the group and its choices, and takes it off every dish.
+
+    Safe for old orders: they keep their own copy of the choice names and prices.
+    """
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    group = get_object_or_404(OptionGroup, pk=pk, restaurant=restaurant)
+    group.delete()
+    messages.success(request, f"Deleted {group.name}.")
+    return redirect(options_url(subdomain))
+
+
+@require_POST
+@owner_required
+def option_group_move(request, subdomain, pk):
+    """Move a group one place up or down. Customers see a dish's groups in this order."""
+    restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
+    group = get_object_or_404(OptionGroup, pk=pk, restaurant=restaurant)
+    with transaction.atomic():
+        ordered = list(restaurant.option_groups.select_for_update().order_by("sort_order", "pk"))
+        i = next(n for n, g in enumerate(ordered) if g.pk == group.pk)
+        j = i - 1 if request.POST.get("direction") == "up" else i + 1
+        if 0 <= j < len(ordered):
+            ordered[i], ordered[j] = ordered[j], ordered[i]
+        for n, g in enumerate(ordered, start=1):
+            if g.sort_order != n:
+                g.sort_order = n
+                g.save(update_fields=["sort_order"])
+    return redirect(options_url(subdomain, group))
 
 
 @staff_required
@@ -1611,7 +1845,7 @@ def order_history(request, subdomain):
     qs = Order.objects.filter(
         restaurant=restaurant, status__in=FINISHED_STATUSES,
         created_at__gte=first, created_at__lt=last,
-    ).prefetch_related("items__menu_item", "events")
+    ).prefetch_related("items__menu_item", "items__options", "events")
     if status in FINISHED_STATUSES:
         qs = qs.filter(status=status)
     qs = qs.order_by("created_at" if sort == "old" else "-created_at")

@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if is_new %}Add option group{% else %}Edit {{ saved_name }}{% endif %} - {{ restaurant.name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --accent: {{ restaurant.theme_color }}; --ink: #16211c; --muted: #4f5d56; --line: #dde4df; --bg: #f6f8f6; --pad: 16px; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: 'DM Sans', system-ui, sans-serif; }
+    header { background: var(--accent); color: #fff; padding: 14px var(--pad); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    header h1 { margin: 0; font-size: 1.3rem; overflow-wrap: anywhere; }
+    header a { color: #fff; font-weight: 700; display: inline-flex; align-items: center; min-height: 44px; }
+    .page { max-width: 720px; margin: 0 auto; padding: 16px var(--pad) 120px; }
+    .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+    .card h2 { margin: 0 0 4px; font-size: 1.05rem; }
+    .card .sub { margin: 0 0 12px; color: var(--muted); font-size: .9rem; }
+    .field { margin-bottom: 14px; }
+    .field:last-child { margin-bottom: 0; }
+    label { display: block; font-weight: 700; margin-bottom: 6px; }
+    input[type=text], input[type=number], select, textarea { width: 100%; min-height: 48px; padding: 10px 12px; font: inherit; font-size: 1rem; border: 1px solid #b9c6bf; border-radius: 10px; background: #fff; color: var(--ink); }
+    textarea { min-height: 84px; resize: vertical; }
+    .two { display: grid; grid-template-columns: 1fr; gap: 0 14px; }
+    @media (min-width: 560px) { .two { grid-template-columns: 2fr 1fr; } }
+    .check { display: flex; gap: 10px; align-items: center; min-height: 44px; font-weight: 700; }
+    .check input { width: 24px; height: 24px; flex: none; accent-color: var(--accent); }
+    .check label { margin: 0; }
+    .photo { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+    .photo img, .photo .ph { flex: none; width: 112px; height: 112px; border-radius: 12px; object-fit: cover; background: #eef2ef; }
+    .photo .ph { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; border: 1px dashed #b9c6bf; }
+    .photo .pick { flex: 1 1 180px; min-width: 0; }
+    input[type=file] { font: inherit; width: 100%; max-width: 100%; }
+    .errorlist { list-style: none; margin: 6px 0 0; padding: 0; color: #b00020; font-weight: 700; }
+    .alert { background: #fdecea; color: #b00020; padding: 12px 16px; border-radius: 10px; font-weight: 700; margin-bottom: 14px; }
+    .bar { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); padding: 12px var(--pad); }
+    .bar .in { max-width: 720px; margin: 0 auto; display: flex; gap: 10px; justify-content: flex-end; }
+    .btn { min-height: 48px; padding: 0 22px; border-radius: 10px; font: inherit; font-weight: 700; font-size: 1rem; cursor: pointer; display: inline-flex; align-items: center; text-decoration: none; }
+    .primary { background: var(--accent); color: #fff; border: 0; }
+    .ghost { background: #fff; color: var(--ink); border: 2px solid var(--line); }
+    input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-visible, a:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+    .choice-row { display: grid; grid-template-columns: 1fr; gap: 8px 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+    .choice-row:first-of-type { border-top: 0; }
+    .choice-row label { font-size: .85rem; margin-bottom: 4px; }
+    .choice-row .flags { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
+    @media (min-width: 640px) {
+      .choice-row { grid-template-columns: minmax(0, 2fr){% if restaurant.arabic_enabled %} minmax(0, 2fr){% endif %} minmax(0, 1fr) 190px; align-items: end; }
+      .choice-row .flags { min-height: 48px; }
+    }
+    .dish-list { columns: 1; column-gap: 24px; }
+    @media (min-width: 640px) { .dish-list { columns: 2; } }
+    .dish-cat { break-inside: avoid; margin-bottom: 10px; }
+    .dish-cat h3 { margin: 6px 0 2px; font-size: .95rem; color: var(--muted); }
+    .dish-cat .check { font-weight: 500; }
+    .hidden-tag { color: var(--muted); font-size: .85rem; }
+    .more { min-height: 44px; margin-top: 8px; padding: 0 14px; border: 2px dashed #b9c6bf; border-radius: 10px; background: #fff; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; }
+    .helptext { display: block; margin-top: 6px; color: var(--muted); font-size: .9rem; font-weight: 400; }
+  </style>
+</head>
+<body>
+  {% url 'option_groups' subdomain=restaurant.subdomain as back_url %}
+  <header>
+    <h1>{% if is_new %}Add option group{% else %}Edit {{ saved_name }}{% endif %}</h1>
+    <a href="{{ back_url }}{% if group_pk %}#group-{{ group_pk }}{% endif %}">&larr; Back to options</a>
+  </header>
+
+  <form method="post" class="page" novalidate>
+    {% csrf_token %}
+    {% if form.errors or choices.total_error_count %}<div class="alert" role="alert">Please fix the items marked in red.</div>{% endif %}
+    {{ form.non_field_errors }}
+
+    <div class="card">
+      <h2>The question</h2>
+      <p class="sub">For example "Spice level" (required, pick 1) or "Extras" (optional, up to 3).</p>
+      <div class="field">{{ form.name.label_tag }}{{ form.name }}<span class="helptext">{{ form.name.help_text }}</span>{{ form.name.errors }}</div>
+      {% if restaurant.arabic_enabled %}
+      <div class="field">{{ form.name_ar.label_tag }}{{ form.name_ar }}{{ form.name_ar.errors }}</div>
+      {% endif %}
+      <div class="field check">{{ form.required }}{{ form.required.label_tag }}</div>
+      <div class="field">{{ form.max_choices.label_tag }}{{ form.max_choices }}<span class="helptext">{{ form.max_choices.help_text }}</span>{{ form.max_choices.errors }}</div>
+    </div>
+
+    <div class="card">
+      <h2>Choices</h2>
+      <p class="sub">The extra price is added to the dish price; leave it at 0 for free choices. Untick Available when a choice runs out. Empty rows are ignored.</p>
+      {{ choices.management_form }}
+      {{ choices.non_form_errors }}
+      <div id="choice-rows">
+        {% for c in choices %}
+          <div class="choice-row">
+            {{ c.id }}
+            <div>{{ c.name.label_tag }}{{ c.name }}{{ c.name.errors }}</div>
+            {% if restaurant.arabic_enabled %}<div>{{ c.name_ar.label_tag }}{{ c.name_ar }}{{ c.name_ar.errors }}</div>{% endif %}
+            <div>{{ c.price.label_tag }}{{ c.price }}{{ c.price.errors }}</div>
+            <div class="flags">
+              <span class="check">{{ c.available }}{{ c.available.label_tag }}</span>
+              {% if c.instance.pk %}<span class="check">{{ c.DELETE }}<label for="{{ c.DELETE.id_for_label }}">Delete</label></span>{% endif %}
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+      <template id="empty-choice">
+        <div class="choice-row">
+          {{ choices.empty_form.id }}
+          <div>{{ choices.empty_form.name.label_tag }}{{ choices.empty_form.name }}</div>
+          {% if restaurant.arabic_enabled %}<div>{{ choices.empty_form.name_ar.label_tag }}{{ choices.empty_form.name_ar }}</div>{% endif %}
+          <div>{{ choices.empty_form.price.label_tag }}{{ choices.empty_form.price }}</div>
+          <div class="flags"><span class="check">{{ choices.empty_form.available }}{{ choices.empty_form.available.label_tag }}</span></div>
+        </div>
+      </template>
+      <button type="button" class="more" id="more-choices">+ Add another choice</button>
+    </div>
+
+    <div class="card">
+      <h2>Dishes that ask this</h2>
+      <p class="sub">Tick every dish where customers should see this question. You can also change this on each dish's Edit page.</p>
+      {{ form.items.errors }}
+      {% if dish_sections %}
+        <div class="dish-list">
+          {% for s in dish_sections %}
+            <div class="dish-cat">
+              <h3>{{ s.category.name }}</h3>
+              {% for d in s.items %}
+                <label class="check"><input type="checkbox" name="items" value="{{ d.item.pk }}"{% if d.checked %} checked{% endif %}> {{ d.item.name }}{% if d.item.hidden %} <span class="hidden-tag">(hidden)</span>{% endif %}</label>
+              {% endfor %}
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="sub">You have no dishes yet. Add dishes on the Menu page first.</p>
+      {% endif %}
+    </div>
+
+    <div class="bar">
+      <div class="in">
+        <a class="btn ghost" href="{{ back_url }}{% if group_pk %}#group-{{ group_pk }}{% endif %}">Cancel</a>
+        <button type="submit" class="btn primary">{% if is_new %}Add option group{% else %}Save changes{% endif %}</button>
+      </div>
+    </div>
+  </form>
+  <script>
+    /* "+ Add another choice": copies the empty row and numbers it, so the server sees one more row. */
+    document.getElementById("more-choices").addEventListener("click", () => {
+      const total = document.getElementById("id_choices-TOTAL_FORMS");
+      const n = parseInt(total.value, 10);
+      const html = document.getElementById("empty-choice").innerHTML.replace(/__prefix__/g, n);
+      document.getElementById("choice-rows").insertAdjacentHTML("beforeend", html);
+      total.value = n + 1;
+      document.getElementById(`id_choices-${n}-name`).focus();
+    });
+  </script>
+</body>
+</html>
