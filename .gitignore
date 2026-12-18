@@ -7,3 +7,6 @@ venv/
 media
 media/
 staticfiles/
+
+# Database backups made by scripts/backup_database.sh (they hold customer names and phones).
+backups/
