@@ -34,7 +34,7 @@ class HomePageTests(TestCase):
         english = self.client.get("/")
         self.assertContains(english, "<title>Testname ·")
         self.assertContains(english, "call you about Testname.")
-        self.assertNotContains(english, "Hadir")
+        self.assertNotContains(english, "Chefnod")
         arabic = self.client.get("/ar/")
         self.assertContains(arabic, "<title>اسم ·")
         self.assertContains(arabic, "بخصوص «اسم»")
@@ -45,7 +45,7 @@ class HomePageTests(TestCase):
         self.assertContains(response, "See it in 25 seconds")
         self.assertContains(response, "Your customer scans the QR code on the table, the window or a flyer.")
         self.assertContains(response, "They pick it up and pay at the counter.")
-        self.assertContains(response, "Hadir: phone orders, without the phone.")
+        self.assertContains(response, "Chefnod: phone orders, without the phone.")
         self.assertContains(response, 'class="ex-seg"', count=5)  # one bar per scene
 
     def test_explainer_animation_in_arabic(self):
