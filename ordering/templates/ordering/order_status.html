@@ -115,6 +115,7 @@
     <p class="hint">{% translate "Keep this page open, because it updates by itself. You can bookmark it, or find your order later from the menu with your phone number." %}</p>
     <p><a href="{% url 'menu' restaurant.subdomain %}">{% translate "Back to menu" %}</a></p>
   </main>
+  {% include "ordering/brand_footer.html" %}
 
   {% translate "Reason: {reason}" as t_reason %}
   {% translate "Cancel this order?" as t_confirm_cancel %}

@@ -208,6 +208,9 @@
         </div>
       </section>
     {% endfor %}
+
+    {# Inside .page: its bottom padding keeps the footer clear of the floating cart bar. #}
+    {% include "ordering/brand_footer.html" %}
   </div>
 
   <a class="bar{% if cart_count and can_order %} show{% endif %}" id="bar" href="{% url 'cart' subdomain=restaurant.subdomain %}">

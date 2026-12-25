@@ -1619,3 +1619,9 @@ msgstr "كل يوم"
 
 msgid "%(first)s to %(last)s"
 msgstr "من %(first)s إلى %(last)s"
+
+msgid "Online ordering by %(platform_name)s"
+msgstr "الطلب عبر الإنترنت بواسطة «%(platform_name)s»"
+
+msgid "Own a restaurant?"
+msgstr "لديك مطعم؟"

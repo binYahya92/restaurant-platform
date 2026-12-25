@@ -3762,6 +3762,35 @@ class HeaderLinksToMenuTests(TestCase):
             self.assert_back_link_on_top(url, "/ar/menu/header-bowl/", "→ العودة إلى القائمة")
 
 
+    def footer_pages(self, prefix=""):
+        return [f"{prefix}/menu/header-bowl/"] + self.pages(prefix)
+
+    def test_footer_links_to_our_website_in_english(self):
+        for url in self.footer_pages():
+            response = self.client.get(url)
+            self.assertContains(response, "Online ordering by Chefnod", count=1, msg_prefix=url)
+            self.assertContains(response, 'href="https://chefnod.com/"', count=1, msg_prefix=url)
+
+    def test_footer_is_arabic_on_arabic_pages(self):
+        self.client.cookies["django_language"] = "ar"
+        for url in self.footer_pages("/ar"):
+            response = self.client.get(url)
+            self.assertContains(response, "الطلب عبر الإنترنت بواسطة «حاضر»", count=1, msg_prefix=url)
+            self.assertContains(response, 'href="https://chefnod.com/ar/"', count=1, msg_prefix=url)
+
+    @override_settings(BRAND_NAME={"en": "Testname", "ar": "اسم"}, BRAND_DOMAIN="example.com")
+    def test_footer_name_and_address_come_from_settings(self):
+        response = self.client.get("/menu/header-bowl/")
+        self.assertContains(response, "Online ordering by Testname")
+        self.assertContains(response, 'href="https://example.com/"')
+
+    def test_kitchen_screen_has_no_footer(self):
+        self.client.force_login(get_user_model().objects.create_superuser("boss", password="pw"))
+        response = self.client.get("/menu/header-bowl/orders/")
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'class="madeby"')
+
+
 class LoginLimitTests(TestCase):
     """Too many wrong passwords block further tries for 15 minutes, on both login pages."""
 
