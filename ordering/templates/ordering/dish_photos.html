@@ -1,9 +1,9 @@
-<!DOCTYPE html>
-<html lang="en">
+{% load i18n %}<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}" dir="{{ LANGUAGE_BIDI|yesno:'rtl,ltr' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Dish photos - {{ restaurant.name }}</title>
+  <title>{% translate "Dish photos" %} - {{ restaurant.name }}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
@@ -45,18 +45,18 @@
 </head>
 <body>
   <header>
-    <h1>{{ restaurant.name }} &middot; Dish photos</h1>
-    <a href="{% url 'restaurant_orders' subdomain=restaurant.subdomain %}">&larr; Back to orders</a>
+    <h1>{{ restaurant.name }} &middot; {% translate "Dish photos" %}</h1>
+    <a href="{% url 'restaurant_orders' subdomain=restaurant.subdomain %}">{% if LANGUAGE_BIDI %}&rarr;{% else %}&larr;{% endif %} {% translate "Back to orders" %}</a>
   </header>
   <div class="page">
     {% for m in messages %}<div class="{% if m.level_tag == 'error' %}error{% else %}ok{% endif %}">{{ m }}</div>{% endfor %}
 
     <div class="top">
-      <p>{{ missing }} of {{ total }} item{{ total|pluralize }} {{ missing|pluralize:"has,have" }} no photo.</p>
+      <p>{% blocktranslate trimmed count counter=total %}{{ missing }} of {{ counter }} item has no photo.{% plural %}{{ missing }} of {{ counter }} items have no photo.{% endblocktranslate %}</p>
       {% if only_missing %}
-        <a href="{% url 'dish_photos' subdomain=restaurant.subdomain %}">Show all items</a>
+        <a href="{% url 'dish_photos' subdomain=restaurant.subdomain %}">{% translate "Show all items" %}</a>
       {% else %}
-        <a href="{% url 'dish_photos' subdomain=restaurant.subdomain %}?missing=1">Show only items without a photo</a>
+        <a href="{% url 'dish_photos' subdomain=restaurant.subdomain %}?missing=1">{% translate "Show only items without a photo" %}</a>
       {% endif %}
     </div>
 
@@ -69,7 +69,7 @@
             {% if item.photo %}
               <img src="{{ item.photo.url }}" alt="{{ item.name }}" loading="lazy">
             {% else %}
-              <div class="ph">No photo</div>
+              <div class="ph">{% translate "No photo" %}</div>
             {% endif %}
             <div class="info">
               <strong>{{ item.name }}</strong>
@@ -78,18 +78,18 @@
                 <form method="post" action="{% url 'dish_photo_set' subdomain=restaurant.subdomain pk=item.pk %}" enctype="multipart/form-data">
                   {% csrf_token %}
                   {% if only_missing %}<input type="hidden" name="missing" value="1">{% endif %}
-                  <label class="btn">{% if item.photo %}Replace photo{% else %}Add photo{% endif %}
-                    <input type="file" name="photo" accept="image/*" aria-label="Photo for {{ item.name }}"
+                  <label class="btn">{% if item.photo %}{% translate "Replace photo" %}{% else %}{% translate "Add photo" %}{% endif %}
+                    <input type="file" name="photo" accept="image/*" aria-label="{% blocktranslate trimmed with name=item.name %}Photo for {{ name }}{% endblocktranslate %}"
                            onchange="this.form.classList.add('busy'); this.form.submit()">
                   </label>
-                  <span class="wait">Uploading...</span>
+                  <span class="wait">{% translate "Uploading..." %}</span>
                 </form>
                 {% if item.photo %}
                   <form method="post" action="{% url 'dish_photo_set' subdomain=restaurant.subdomain pk=item.pk %}"
-                        onsubmit="return confirm('Remove this photo?')">
+                        data-confirm="{% translate "Remove this photo?" %}" onsubmit="return confirm(this.dataset.confirm)">
                     {% csrf_token %}
                     {% if only_missing %}<input type="hidden" name="missing" value="1">{% endif %}
-                    <button type="submit" name="remove" value="1" class="ghost">Remove</button>
+                    <button type="submit" name="remove" value="1" class="ghost">{% translate "Remove" %}</button>
                   </form>
                 {% endif %}
               </div>
@@ -99,7 +99,7 @@
       </div>
     {% empty %}
       <div class="empty">
-        {% if only_missing %}Every item has a photo. Well done!{% else %}There are no menu items yet. Add some on the Menu page or with Import menu.{% endif %}
+        {% if only_missing %}{% translate "Every item has a photo. Well done!" %}{% else %}{% translate "There are no menu items yet. Add some on the Menu page or with Import menu." %}{% endif %}
       </div>
     {% endfor %}
   </div>

@@ -1,17 +1,17 @@
-<tr class="{% if r.errors %}error{% elif r.warnings %}warn{% endif %}">
+{% load i18n %}<tr class="{% if r.errors %}error{% elif r.warnings %}warn{% endif %}">
   <td class="n">{{ forloop.counter }}</td>
-  <td><input type="text" name="category_{{ r.i }}" value="{{ r.category }}" list="cats" aria-label="Category"></td>
-  <td><input type="text" name="name_{{ r.i }}" value="{{ r.name }}" aria-label="Name"></td>
-  <td><input type="text" name="description_{{ r.i }}" value="{{ r.description }}" aria-label="Description"></td>
+  <td><input type="text" name="category_{{ r.i }}" value="{{ r.category }}" list="cats" aria-label="{% translate "Category" %}"></td>
+  <td><input type="text" name="name_{{ r.i }}" value="{{ r.name }}" aria-label="{% translate "Name" %}"></td>
+  <td><input type="text" name="description_{{ r.i }}" value="{{ r.description }}" aria-label="{% translate "Description" %}"></td>
   {% if restaurant.arabic_enabled %}
-  <td><input type="text" name="category_ar_{{ r.i }}" value="{{ r.category_ar|default:'' }}" dir="rtl" lang="ar" aria-label="Category (Arabic)"></td>
-  <td><input type="text" name="name_ar_{{ r.i }}" value="{{ r.name_ar|default:'' }}" dir="rtl" lang="ar" aria-label="Name (Arabic)"></td>
-  <td><input type="text" name="description_ar_{{ r.i }}" value="{{ r.description_ar|default:'' }}" dir="rtl" lang="ar" aria-label="Description (Arabic)"></td>
+  <td><input type="text" name="category_ar_{{ r.i }}" value="{{ r.category_ar|default:'' }}" dir="rtl" lang="ar" aria-label="{% translate "Category (Arabic)" %}"></td>
+  <td><input type="text" name="name_ar_{{ r.i }}" value="{{ r.name_ar|default:'' }}" dir="rtl" lang="ar" aria-label="{% translate "Name (Arabic)" %}"></td>
+  <td><input type="text" name="description_ar_{{ r.i }}" value="{{ r.description_ar|default:'' }}" dir="rtl" lang="ar" aria-label="{% translate "Description (Arabic)" %}"></td>
   {% endif %}
-  {% if show_options %}<td><input type="text" name="options_{{ r.i }}" value="{{ r.options|default:'' }}" list="groups" aria-label="Option groups" placeholder="none"></td>{% endif %}
-  <td><input type="text" class="price" name="price_{{ r.i }}" value="{{ r.price }}" inputmode="decimal" aria-label="Price"></td>
-  <td class="c"><input type="checkbox" name="available_{{ r.i }}" {% if r.available %}checked{% endif %} aria-label="Available"></td>
-  <td class="c"><input type="checkbox" name="remove_{{ r.i }}" aria-label="Remove this row"></td>
+  {% if show_options %}<td><input type="text" name="options_{{ r.i }}" value="{{ r.options|default:'' }}" list="groups" aria-label="{% translate "Option groups" %}" placeholder="{% translate "none" %}"></td>{% endif %}
+  <td><input type="text" class="price" name="price_{{ r.i }}" value="{{ r.price }}" inputmode="decimal" aria-label="{% translate "Price" %}"></td>
+  <td class="c"><input type="checkbox" name="available_{{ r.i }}" {% if r.available %}checked{% endif %} aria-label="{% translate "Available" %}"></td>
+  <td class="c"><input type="checkbox" name="remove_{{ r.i }}" aria-label="{% translate "Remove this row" %}"></td>
   <td>
     {% for e in r.errors %}<div class="why">{{ e }}</div>{% endfor %}
     {% for w in r.warnings %}<div class="why w">{{ w }}</div>{% endfor %}

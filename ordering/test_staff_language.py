@@ -179,3 +179,35 @@ class OwnerPagesArabicTests(TestCase):
     def test_saved_message_in_arabic(self):
         r = self.client.post(self.url("category_add"), {"name": "Drinks"}, follow=True)
         self.assertContains(r, "تم حفظ Drinks.")
+
+
+class StaffAndImportPagesArabicTests(TestCase):
+    """Step 3: Staff logins, Log out all devices, Import menu and Dish photos."""
+
+    def setUp(self):
+        User = get_user_model()
+        self.r = Restaurant.objects.create(name="Lang Bowl", subdomain="lang-bowl")
+        self.owner = User.objects.create_user("boss", password="pw12345!")
+        StaffProfile.objects.create(user=self.owner, restaurant=self.r, role="owner", language="ar")
+        self.client.force_login(self.owner)
+
+    def url(self, name, **kw):
+        return reverse(name, kwargs={"subdomain": "lang-bowl", **kw})
+
+    def test_pages(self):
+        self.assertContains(self.client.get(self.url("staff_page")), "إضافة حساب لموظف مطبخ")
+        self.assertContains(self.client.get(self.url("staff_page")), "مالك")  # role name
+        self.assertContains(self.client.get(self.url("log_out_devices")), "تسجيل الخروج من كل الأجهزة")
+        self.assertContains(self.client.get(self.url("import_upload")), "جهّز ملفك")
+        self.assertContains(self.client.get(self.url("dish_photos")), "صور الأطباق")
+
+    def test_add_staff_errors_in_arabic(self):
+        r = self.client.post(self.url("staff_page"), {"first_name": "Sam", "username": "sam lee",
+                                                      "password1": "x", "password2": "y"})
+        self.assertContains(r, "بدون مسافات", status_code=400)
+
+    def test_import_error_in_arabic(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        f = SimpleUploadedFile("menu.csv", b"", content_type="text/csv")
+        r = self.client.post(self.url("import_upload"), {"file": f})
+        self.assertContains(r, "الملف فارغ.", status_code=r.status_code)
