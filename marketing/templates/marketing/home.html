@@ -156,7 +156,8 @@
       </div>
     </section>
 
-    {% include "marketing/explainer.html" %}
+    {# The cartoon is in English only, so the Arabic page keeps the drawn animation. #}
+    {% if LANGUAGE_CODE == "ar" %}{% include "marketing/explainer.html" %}{% else %}{% include "marketing/cartoon.html" %}{% endif %}
 
     <section id="how">
       <div class="wrap">

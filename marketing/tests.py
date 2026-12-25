@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.contrib.staticfiles import finders
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 
@@ -39,14 +40,21 @@ class HomePageTests(TestCase):
         self.assertContains(arabic, "<title>اسم ·")
         self.assertContains(arabic, "بخصوص «اسم»")
 
-    def test_explainer_animation_in_english(self):
+    def test_english_page_shows_the_cartoon_video(self):
         response = self.client.get("/")
-        self.assertContains(response, 'id="watch"')
-        self.assertContains(response, "See it in 25 seconds")
-        self.assertContains(response, "Your customer scans the QR code on the table, the window or a flyer.")
-        self.assertContains(response, "They pick it up and pay at the counter.")
-        self.assertContains(response, "Chefnod: phone orders, without the phone.")
+        self.assertContains(response, 'id="watch"', count=1)
+        self.assertContains(response, "marketing/cartoon-en.mp4")
+        self.assertContains(response, "marketing/cartoon-en-cover.webp")
+        self.assertContains(response, 'preload="none"')  # no download until Play is pressed
+        self.assertNotContains(response, "See it in 25 seconds")  # not two videos on one page
+        for name in ("marketing/cartoon-en.mp4", "marketing/cartoon-en-cover.webp"):
+            self.assertIsNotNone(finders.find(name), name)
+
+    def test_arabic_page_keeps_the_animation(self):
+        response = self.client.get("/ar/")
+        self.assertContains(response, 'id="watch"', count=1)
         self.assertContains(response, 'class="ex-seg"', count=5)  # one bar per scene
+        self.assertNotContains(response, "cartoon-en")  # the video is in English only
 
     def test_explainer_animation_in_arabic(self):
         response = self.client.get("/ar/")
@@ -59,7 +67,6 @@ class HomePageTests(TestCase):
 
     @override_settings(BRAND_NAME={"en": "Testname", "ar": "اسم"}, BRAND_MARK="T")
     def test_explainer_uses_business_name_from_settings(self):
-        self.assertContains(self.client.get("/"), "Testname: phone orders, without the phone.")
         self.assertContains(self.client.get("/ar/"), "اسم: طلبات الهاتف، بلا هاتف.")
 
     def test_language_button_points_to_other_language(self):

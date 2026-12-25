@@ -96,6 +96,8 @@ INSTALLED_APPS = [
 
 # The business name shown on the public home page, in each language. To change
 # the name, change it here and nowhere else. BRAND_MARK is the letter in the square logo.
+# One exception: the English cartoon video shows the name in its last seconds, so that file
+# has to be made again (see marketing/templates/marketing/cartoon.html).
 BRAND_NAME = {
     'en': 'Chefnod',
     'ar': 'حاضر',
