@@ -1,0 +1,77 @@
+{% load static %}
+{% comment %}
+  The cartoon ad on the English home page (home.html shows explainer.html on the Arabic page
+  instead, because this video is spoken and captioned in English only).
+
+  - The video is marketing/static/marketing/cartoon-en.mp4: vertical, 85 seconds, with sound.
+  - preload="none": nobody downloads the video (about 5 MB) until they press Play. Until then
+    they only see the cover picture, cartoon-en-cover.webp.
+  - The round Play button is added by the small script at the bottom. Without JavaScript the
+    browser's own video controls still work.
+  - The name "Chefnod" is part of the picture at the end of the video. If BRAND_NAME in
+    config/settings.py changes, the video file has to be made again too.
+{% endcomment %}
+<style>
+  .cartoon { background: #fff; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .cartoon .wrap { display: grid; gap: 28px; align-items: center; }
+  .cartoon h2 { text-wrap: balance; }
+  .cartoon-list { margin: 22px 0 0; padding: 0; list-style: none; }
+  .cartoon-list li { position: relative; margin-top: 10px; padding-inline-start: 32px; }
+  .cartoon-list li::before { content: "✓"; position: absolute; inset-inline-start: 0; color: var(--accent); font-weight: 700; }
+  /* 84vh keeps the whole video on screen, also on short laptop screens. */
+  .cartoon-box { position: relative; justify-self: center; width: min(360px, 100%, calc(84vh * 9 / 16)); aspect-ratio: 9 / 16; border-radius: 22px; overflow: hidden; background: #16211c; box-shadow: 0 24px 50px rgba(14,107,87,.25); }
+  .cartoon-box video { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .cartoon-play { position: absolute; inset: 0; width: 100%; border: 0; background: rgba(22,33,28,.18); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 14px; padding-bottom: 12%; color: #fff; font: inherit; font-weight: 700; }
+  .cartoon-play[hidden] { display: none; }
+  .cartoon-play .circle { width: 84px; height: 84px; border-radius: 50%; background: var(--accent); box-shadow: 0 10px 26px rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; }
+  .cartoon-play .circle svg { width: 34px; height: 34px; margin-left: 6px; fill: #fff; }
+  .cartoon-play .label { padding: 6px 14px; border-radius: 999px; background: rgba(22,33,28,.85); font-size: 15px; }
+  .cartoon-play:hover .circle { background: var(--accent-dark); }
+  .cartoon-play:focus-visible { outline: 4px solid var(--warm); outline-offset: -4px; }
+  @media (min-width: 820px) { .cartoon .wrap { grid-template-columns: 1fr 1fr; gap: 48px; } }
+</style>
+
+<section class="cartoon" id="watch">
+  <div class="wrap">
+    <div>
+      <h2>One busy Friday night, two ways</h2>
+      <p class="lead">First with phone orders. Then with {{ brand }}.</p>
+      <ul class="cartoon-list">
+        <li>No missed calls while you serve the line</li>
+        <li>No order that never reached the kitchen</li>
+        <li>No guessing what the customer said</li>
+      </ul>
+      <div class="actions"><a class="btn primary" href="#demo">Book a demo</a></div>
+    </div>
+    <div class="cartoon-box">
+      <video id="cartoon-video" controls playsinline preload="none" width="720" height="1280"
+             poster="{% static 'marketing/cartoon-en-cover.webp' %}"
+             aria-label="Cartoon: a busy Friday night in a restaurant, first with phone orders, then with QR ordering. 85 seconds, with sound and captions.">
+        <source src="{% static 'marketing/cartoon-en.mp4' %}" type="video/mp4">
+        <a href="{% static 'marketing/cartoon-en.mp4' %}">Watch the video</a>
+      </video>
+      <button class="cartoon-play" id="cartoon-play" type="button" hidden>
+        <span class="circle" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 3l16 9-16 9z"/></svg></span>
+        <span class="label">Play video · 1:25, with sound</span>
+      </button>
+    </div>
+  </div>
+</section>
+
+<script>
+  (function () {
+    var video = document.getElementById("cartoon-video");
+    var button = document.getElementById("cartoon-play");
+    // Our big Play button replaces the browser's controls until the video starts.
+    function cover(on) { button.hidden = !on; video.controls = !on; }
+    cover(true);
+    button.addEventListener("click", function () {
+      cover(false);
+      video.focus();
+      var started = video.play();
+      if (started) started.catch(function () {});  // the browser's own controls are there to try again
+    });
+    // At the end, show the cover and the Play button again.
+    video.addEventListener("ended", function () { video.load(); cover(true); });
+  })();
+</script>
