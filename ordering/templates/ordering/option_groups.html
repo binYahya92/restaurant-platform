@@ -1,9 +1,9 @@
-<!DOCTYPE html>
-<html lang="en">
+{% load i18n %}<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}" dir="{{ LANGUAGE_BIDI|yesno:'rtl,ltr' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Options - {{ restaurant.name }}</title>
+  <title>{% translate "Options" %} - {{ restaurant.name }}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
@@ -46,16 +46,16 @@
 </head>
 <body>
   <header>
-    <h1>{{ restaurant.name }} &middot; Options</h1>
-    <a href="{% url 'menu_availability' subdomain=restaurant.subdomain %}">&larr; Back to menu</a>
+    <h1>{{ restaurant.name }} &middot; {% translate "Options" %}</h1>
+    <a href="{% url 'menu_availability' subdomain=restaurant.subdomain %}">{% if LANGUAGE_BIDI %}&rarr;{% else %}&larr;{% endif %} {% translate "Back to menu" %}</a>
   </header>
 
   <div class="page">
     {% for m in messages %}<div class="{% if m.level_tag == 'error' %}err{% else %}ok{% endif %}" role="status">{{ m }}</div>{% endfor %}
-    <p class="hint">Option groups are questions a dish can ask, like <strong>Spice level</strong> (pick one) or <strong>Extras</strong> (pick a few, each with its own price). Make a group once and tick every dish that should ask it. Dishes without groups are ordered as before.</p>
+    <p class="hint">{% blocktranslate trimmed %}Option groups are questions a dish can ask, like <strong>Spice level</strong> (pick one) or <strong>Extras</strong> (pick a few, each with its own price). Make a group once and tick every dish that should ask it. Dishes without groups are ordered as before.{% endblocktranslate %}</p>
 
     <div class="tools">
-      <a class="add" href="{% url 'option_group_add' subdomain=restaurant.subdomain %}">+ Add option group</a>
+      <a class="add" href="{% url 'option_group_add' subdomain=restaurant.subdomain %}">+ {% translate "Add option group" %}</a>
     </div>
 
     {% if groups %}
@@ -70,15 +70,15 @@
               </div>
               <div class="group-tools">
                 <form method="post" action="{% url 'option_group_move' subdomain=restaurant.subdomain pk=group.pk %}">
-                  {% csrf_token %}<button type="submit" name="direction" value="up" class="small" aria-label="Move {{ group.name }} up" {% if group.first %}disabled{% endif %}>&uarr;</button>
+                  {% csrf_token %}<button type="submit" name="direction" value="up" class="small" aria-label="{% blocktranslate trimmed with name=group.name %}Move {{ name }} up{% endblocktranslate %}" {% if group.first %}disabled{% endif %}>&uarr;</button>
                 </form>
                 <form method="post" action="{% url 'option_group_move' subdomain=restaurant.subdomain pk=group.pk %}">
-                  {% csrf_token %}<button type="submit" name="direction" value="down" class="small" aria-label="Move {{ group.name }} down" {% if group.last %}disabled{% endif %}>&darr;</button>
+                  {% csrf_token %}<button type="submit" name="direction" value="down" class="small" aria-label="{% blocktranslate trimmed with name=group.name %}Move {{ name }} down{% endblocktranslate %}" {% if group.last %}disabled{% endif %}>&darr;</button>
                 </form>
-                <a class="small" href="{% url 'option_group_edit' subdomain=restaurant.subdomain pk=group.pk %}" aria-label="Edit {{ group.name }}">Edit</a>
+                <a class="small" href="{% url 'option_group_edit' subdomain=restaurant.subdomain pk=group.pk %}" aria-label="{% blocktranslate trimmed with name=group.name %}Edit {{ name }}{% endblocktranslate %}">{% translate "Edit" %}</a>
                 <form method="post" action="{% url 'option_group_delete' subdomain=restaurant.subdomain pk=group.pk %}"
-                      onsubmit="return confirm('Delete the option group {{ group.name|escapejs }}? It comes off every dish. Past orders keep their choices.')">
-                  {% csrf_token %}<button type="submit" class="small danger">Delete</button>
+                      data-confirm="{% blocktranslate trimmed with name=group.name %}Delete the option group {{ name }}? It comes off every dish. Past orders keep their choices.{% endblocktranslate %}" onsubmit="return confirm(this.dataset.confirm)">
+                  {% csrf_token %}<button type="submit" class="small danger">{% translate "Delete" %}</button>
                 </form>
               </div>
             </div>
@@ -86,24 +86,24 @@
             <ul class="choices">
               {% for choice in group.choices.all %}
                 <li{% if not choice.available %} class="sold"{% endif %}>
-                  <span>{{ choice.name }}{% if restaurant.arabic_enabled and choice.name_ar %} <span class="ar">· <bdi dir="rtl" lang="ar">{{ choice.name_ar }}</bdi></span>{% endif %}{% if not choice.available %} <span class="tag">Sold out</span>{% endif %}</span>
-                  <span class="price">{% if choice.price %}{{ choice.price_display }}{% else %}Free{% endif %}</span>
+                  <span>{{ choice.name }}{% if restaurant.arabic_enabled and choice.name_ar %} <span class="ar">· <bdi dir="rtl" lang="ar">{{ choice.name_ar }}</bdi></span>{% endif %}{% if not choice.available %} <span class="tag">{% translate "Sold out" %}</span>{% endif %}</span>
+                  <span class="price">{% if choice.price %}{{ choice.price_display }}{% else %}{% translate "Free" %}{% endif %}</span>
                 </li>
               {% endfor %}
             </ul>
 
             <div class="dishes">
               {% if group.dish_names %}
-                <strong>On {{ group.dish_names|length }} dish{{ group.dish_names|length|pluralize:"es" }}:</strong> {{ group.dish_names|join:", " }}
+                <strong>{% blocktranslate trimmed count counter=group.dish_names|length %}On {{ counter }} dish:{% plural %}On {{ counter }} dishes:{% endblocktranslate %}</strong> {{ group.dish_names|join:", " }}
               {% else %}
-                <strong>Not on any dish yet.</strong> Tap Edit and tick the dishes that should ask this.
+                <strong>{% translate "Not on any dish yet." %}</strong> {% translate "Tap Edit and tick the dishes that should ask this." %}
               {% endif %}
             </div>
           </section>
         {% endfor %}
       </div>
     {% else %}
-      <div class="empty">No option groups yet. Tap <strong>+ Add option group</strong> to make your first one, for example "Spice level" with Mild, Medium and Hot.</div>
+      <div class="empty">{% blocktranslate trimmed %}No option groups yet. Tap <strong>+ Add option group</strong> to make your first one, for example "Spice level" with Mild, Medium and Hot.{% endblocktranslate %}</div>
     {% endif %}
   </div>
 </body>

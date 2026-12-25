@@ -111,8 +111,8 @@ class DayHours(models.Model):
     """Opening hours for one day of the week. A day with no row uses the restaurant's
     opens_at / closes_at. Same rules: closing earlier than opening means after midnight,
     the same time for both means open 24 hours."""
-    WEEKDAYS = [(0, "Monday"), (1, "Tuesday"), (2, "Wednesday"), (3, "Thursday"),
-                (4, "Friday"), (5, "Saturday"), (6, "Sunday")]  # Python's date.weekday() numbers
+    WEEKDAYS = [(0, _("Monday")), (1, _("Tuesday")), (2, _("Wednesday")), (3, _("Thursday")),
+                (4, _("Friday")), (5, _("Saturday")), (6, _("Sunday"))]  # Python's date.weekday() numbers
 
     restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="day_hours")
     weekday = models.PositiveSmallIntegerField(choices=WEEKDAYS)
@@ -244,10 +244,11 @@ class OptionGroup(models.Model):
     @property
     def rule_label(self):
         """For staff pages: "Required, pick 1" or "Optional, up to 3"."""
-        kind = "Required" if self.required else "Optional"
+        # In the staff member's language (see ordering/staff_language.py).
         if self.single:
-            return f"{kind}, pick 1"
-        return f"{kind}, up to {self.max_choices}"
+            return str(_("Required, pick 1") if self.required else _("Optional, pick 1"))
+        text = _("Required, up to %(n)s") if self.required else _("Optional, up to %(n)s")
+        return str(text) % {"n": self.max_choices}
 
 
 class OptionChoice(models.Model):

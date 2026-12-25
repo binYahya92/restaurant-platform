@@ -1,9 +1,9 @@
-<!DOCTYPE html>
-<html lang="en">
+{% load i18n %}<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}" dir="{{ LANGUAGE_BIDI|yesno:'rtl,ltr' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% if is_new %}Add dish{% else %}Edit {{ saved_name }}{% endif %} - {{ restaurant.name }}</title>
+  <title>{% if is_new %}{% translate "Add dish" %}{% else %}{% blocktranslate trimmed with name=saved_name %}Edit {{ name }}{% endblocktranslate %}{% endif %} - {{ restaurant.name }}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
@@ -50,18 +50,18 @@
 <body>
   {% url 'menu_availability' subdomain=restaurant.subdomain as menu_url %}
   <header>
-    <h1>{% if is_new %}Add dish{% else %}Edit {{ saved_name }}{% endif %}</h1>
-    <a href="{{ menu_url }}{% if item_pk %}#item-{{ item_pk }}{% endif %}">&larr; Back to menu</a>
+    <h1>{% if is_new %}{% translate "Add dish" %}{% else %}{% blocktranslate trimmed with name=saved_name %}Edit {{ name }}{% endblocktranslate %}{% endif %}</h1>
+    <a href="{{ menu_url }}{% if item_pk %}#item-{{ item_pk }}{% endif %}">{% if LANGUAGE_BIDI %}&rarr;{% else %}&larr;{% endif %} {% translate "Back to menu" %}</a>
   </header>
 
   <form method="post" enctype="multipart/form-data" class="page" novalidate>
     {% csrf_token %}
-    {% if form.errors %}<div class="alert" role="alert">Please fix the items marked in red.</div>{% endif %}
+    {% if form.errors %}<div class="alert" role="alert">{% translate "Please fix the items marked in red." %}</div>{% endif %}
     {{ form.non_field_errors }}
 
     <div class="card">
-      <h2>The dish</h2>
-      <p class="sub">What customers see on the English menu.</p>
+      <h2>{% translate "The dish" %}</h2>
+      <p class="sub">{% translate "What customers see on the English menu." %}</p>
       <div class="two">
         <div class="field">{{ form.name.label_tag }}{{ form.name }}{{ form.name.errors }}</div>
         <div class="field">{{ form.price.label_tag }}{{ form.price }}{{ form.price.errors }}</div>
@@ -71,20 +71,20 @@
       <div class="field check">{{ form.available }}{{ form.available.label_tag }}</div>
       <div class="field check">{{ form.taxable }}{{ form.taxable.label_tag }}</div>
       <div class="field check">{{ form.hidden }}{{ form.hidden.label_tag }}</div>
-      <p class="sub" style="margin:0">Use this instead of deleting a dish you no longer sell. Customers stop seeing it, past orders keep it, and you can show it again any time.</p>
+      <p class="sub" style="margin:0">{% translate "Use this instead of deleting a dish you no longer sell. Customers stop seeing it, past orders keep it, and you can show it again any time." %}</p>
     </div>
 
     <div class="card">
-      <h2>Photo</h2>
-      <p class="sub">JPG, PNG or WebP, up to 10 MB. A phone photo is fine; it is made smaller automatically.</p>
+      <h2>{% translate "Photo" %}</h2>
+      <p class="sub">{% translate "JPG, PNG or WebP, up to 10 MB. A phone photo is fine; it is made smaller automatically." %}</p>
       <div class="photo">
         {% if saved_photo_url %}
-          <img src="{{ saved_photo_url }}" alt="Current photo of {{ saved_name }}">
+          <img src="{{ saved_photo_url }}" alt="{% blocktranslate trimmed with name=saved_name %}Current photo of {{ name }}{% endblocktranslate %}">
         {% else %}
-          <div class="ph">No photo</div>
+          <div class="ph">{% translate "No photo" %}</div>
         {% endif %}
         <div class="pick">
-          <label for="{{ form.photo.id_for_label }}">{% if saved_photo_url %}Replace photo{% else %}Add a photo{% endif %}</label>
+          <label for="{{ form.photo.id_for_label }}">{% if saved_photo_url %}{% translate "Replace photo" %}{% else %}{% translate "Add a photo" %}{% endif %}</label>
           {{ form.photo }}
           {{ form.photo.errors }}
         </div>
@@ -93,20 +93,20 @@
     </div>
 
     <div class="card">
-      <h2>Options</h2>
+      <h2>{% translate "Options" %}</h2>
       {% url 'option_groups' subdomain=restaurant.subdomain as options_url %}
       {% if has_option_groups %}
-        <p class="sub">Questions customers answer when they add this dish, like Spice level or Extras. Leave all unticked for a dish with no choices. <a href="{{ options_url }}">Manage option groups</a></p>
+        <p class="sub">{% translate "Questions customers answer when they add this dish, like Spice level or Extras. Leave all unticked for a dish with no choices." %} <a href="{{ options_url }}">{% translate "Manage option groups" %}</a></p>
         <div class="field options">{{ form.option_groups }}{{ form.option_groups.errors }}</div>
       {% else %}
-        <p class="sub" style="margin:0">No option groups yet. To let customers pick things like Spice level or Extras, <a href="{{ options_url }}">set up option groups</a> first. (Save this dish before you leave, or your changes here are lost.)</p>
+        <p class="sub" style="margin:0">{% blocktranslate trimmed %}No option groups yet. To let customers pick things like Spice level or Extras, <a href="{{ options_url }}">set up option groups</a> first. (Save this dish before you leave, or your changes here are lost.){% endblocktranslate %}</p>
       {% endif %}
     </div>
 
     {% if restaurant.arabic_enabled %}
     <div class="card">
-      <h2>Arabic</h2>
-      <p class="sub">Optional. Customers using the Arabic menu see these. If you leave them blank, they see the English text.</p>
+      <h2>{% translate "Arabic" %}</h2>
+      <p class="sub">{% translate "Optional. Customers using the Arabic menu see these. If you leave them blank, they see the English text." %}</p>
       <div class="field">{{ form.name_ar.label_tag }}{{ form.name_ar }}{{ form.name_ar.errors }}</div>
       <div class="field">{{ form.description_ar.label_tag }}{{ form.description_ar }}{{ form.description_ar.errors }}</div>
     </div>
@@ -114,8 +114,8 @@
 
     <div class="bar">
       <div class="in">
-        <a class="btn ghost" href="{{ menu_url }}{% if item_pk %}#item-{{ item_pk }}{% endif %}">Cancel</a>
-        <button type="submit" class="btn primary">{% if is_new %}Add dish{% else %}Save changes{% endif %}</button>
+        <a class="btn ghost" href="{{ menu_url }}{% if item_pk %}#item-{{ item_pk }}{% endif %}">{% translate "Cancel" %}</a>
+        <button type="submit" class="btn primary">{% if is_new %}{% translate "Add dish" %}{% else %}{% translate "Save changes" %}{% endif %}</button>
       </div>
     </div>
   </form>

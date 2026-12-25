@@ -1079,3 +1079,543 @@ msgstr "أكد الوقت الجديد"
 
 msgid "Too many wrong passwords. Please wait 15 minutes and try again."
 msgstr "محاولات كثيرة بكلمة مرور خاطئة. انتظر 15 دقيقة وحاول مرة أخرى."
+
+msgid "Tap a switch to mark a dish sold out. Tap Edit to change its name, price, photo or Arabic text. Use the arrows to change the order of categories. To stop selling a dish for good, tap Edit and tick Hide."
+msgstr "اضغط على المفتاح لتسجيل الطبق كنافد. اضغط «تعديل» لتغيير اسمه أو سعره أو صورته أو نصه العربي. استخدم الأسهم لتغيير ترتيب الأقسام. لإيقاف بيع طبق نهائيًا، اضغط «تعديل» واختر «إخفاء»."
+
+msgid "Tap a switch to mark a dish, or a single option like a topping, sold out or available again."
+msgstr "اضغط على المفتاح لتسجيل طبق، أو خيار واحد مثل إضافة، كنافد أو متوفر من جديد."
+
+msgid "Hours:"
+msgstr "ساعات العمل:"
+
+msgid "Closed on:"
+msgstr "مغلق في:"
+
+msgid "Sales tax:"
+msgstr "ضريبة المبيعات:"
+
+msgid "none"
+msgstr "لا يوجد"
+
+msgid "set by the platform operator"
+msgstr "يحددها مشغّل المنصة"
+
+msgid "Customers see:"
+msgstr "يرى الزبائن:"
+
+msgid "%(language)s first"
+msgstr "%(language)s أولًا"
+
+msgid "Tagline:"
+msgstr "العبارة التعريفية:"
+
+msgid "Change settings"
+msgstr "تغيير الإعدادات"
+
+msgid "Search items"
+msgstr "ابحث في الأصناف"
+
+msgid "Sold out only"
+msgstr "النافد فقط"
+
+msgid "Add dish"
+msgstr "إضافة طبق"
+
+msgid "Add category"
+msgstr "إضافة قسم"
+
+msgid "Options"
+msgstr "الخيارات"
+
+msgid "Move %(name)s up"
+msgstr "نقل %(name)s للأعلى"
+
+msgid "Move %(name)s down"
+msgstr "نقل %(name)s للأسفل"
+
+msgid "Rename %(name)s"
+msgstr "إعادة تسمية %(name)s"
+
+msgid "Rename"
+msgstr "إعادة تسمية"
+
+msgid "Delete the category %(name)s?"
+msgstr "هل تريد حذف القسم %(name)s؟"
+
+msgid "Delete"
+msgstr "حذف"
+
+msgid "No dishes in this category yet."
+msgstr "لا توجد أطباق في هذا القسم بعد."
+
+msgid "Hidden"
+msgstr "مخفي"
+
+msgid "Show again"
+msgstr "إظهار مرة أخرى"
+
+msgid "Edit %(name)s"
+msgstr "تعديل %(name)s"
+
+msgid "Edit"
+msgstr "تعديل"
+
+msgid "No tax"
+msgstr "بدون ضريبة"
+
+msgid "Options:"
+msgstr "الخيارات:"
+
+msgid "Available"
+msgstr "متوفر"
+
+msgid "%(name)s available"
+msgstr "%(name)s متوفر"
+
+msgid "Add a dish to %(name)s"
+msgstr "إضافة طبق إلى %(name)s"
+
+msgid "No dishes yet. Tap <strong>+ Add dish</strong> to add your first one."
+msgstr "لا توجد أطباق بعد. اضغط <strong>+ إضافة طبق</strong> لإضافة أول طبق."
+
+msgid "No categories yet. Tap <strong>+ Add category</strong> to add one (for example Mains or Drinks), then add dishes to it."
+msgstr "لا توجد أقسام بعد. اضغط <strong>+ إضافة قسم</strong> لإضافة قسم (مثل الأطباق الرئيسية أو المشروبات)، ثم أضف إليه الأطباق."
+
+msgid "No menu items yet. Ask the owner to add them."
+msgstr "لا توجد أصناف في القائمة بعد. اطلب من المالك إضافتها."
+
+msgid "Option:"
+msgstr "خيار:"
+
+msgid "No extra charge"
+msgstr "بدون تكلفة إضافية"
+
+msgid "%(group)s: %(name)s available"
+msgstr "%(group)s: %(name)s متوفر"
+
+msgid "No items match."
+msgstr "لا توجد أصناف مطابقة."
+
+msgid "Couldn't save that change. Check your connection and try again."
+msgstr "تعذّر حفظ التغيير. تحقق من الاتصال وحاول مرة أخرى."
+
+msgid "Please fix the items marked in red."
+msgstr "يرجى تصحيح الحقول المعلّمة باللون الأحمر."
+
+msgid "The dish"
+msgstr "الطبق"
+
+msgid "What customers see on the English menu."
+msgstr "ما يراه الزبائن في القائمة الإنجليزية."
+
+msgid "Use this instead of deleting a dish you no longer sell. Customers stop seeing it, past orders keep it, and you can show it again any time."
+msgstr "استخدم هذا بدلًا من حذف طبق لم تعد تبيعه. لن يراه الزبائن، وتبقى الطلبات السابقة كما هي، ويمكنك إظهاره مرة أخرى في أي وقت."
+
+msgid "Photo"
+msgstr "الصورة"
+
+msgid "JPG, PNG or WebP, up to 10 MB. A phone photo is fine; it is made smaller automatically."
+msgstr "JPG أو PNG أو WebP، حتى 10 ميغابايت. صورة الهاتف مناسبة، وسيتم تصغيرها تلقائيًا."
+
+msgid "Current photo of %(name)s"
+msgstr "الصورة الحالية لـ %(name)s"
+
+msgid "No photo"
+msgstr "لا توجد صورة"
+
+msgid "Replace photo"
+msgstr "استبدال الصورة"
+
+msgid "Add a photo"
+msgstr "إضافة صورة"
+
+msgid "Questions customers answer when they add this dish, like Spice level or Extras. Leave all unticked for a dish with no choices."
+msgstr "أسئلة يجيب عنها الزبائن عند إضافة هذا الطبق، مثل درجة الحرارة أو الإضافات. اتركها كلها بدون تحديد إذا لم يكن للطبق خيارات."
+
+msgid "Manage option groups"
+msgstr "إدارة مجموعات الخيارات"
+
+msgid "No option groups yet. To let customers pick things like Spice level or Extras, <a href=\"%(options_url)s\">set up option groups</a> first. (Save this dish before you leave, or your changes here are lost.)"
+msgstr "لا توجد مجموعات خيارات بعد. ليختار الزبائن أشياء مثل درجة الحرارة أو الإضافات، <a href=\"%(options_url)s\">أنشئ مجموعات الخيارات</a> أولًا. (احفظ هذا الطبق قبل المغادرة، وإلا ستضيع التغييرات.)"
+
+msgid "Arabic"
+msgstr "العربية"
+
+msgid "Optional. Customers using the Arabic menu see these. If you leave them blank, they see the English text."
+msgstr "اختياري. يرى هذا النص الزبائن الذين يستخدمون القائمة العربية. إذا تركته فارغًا، يرون النص الإنجليزي."
+
+msgid "Cancel"
+msgstr "إلغاء"
+
+msgid "Save changes"
+msgstr "حفظ التغييرات"
+
+msgid "New category"
+msgstr "قسم جديد"
+
+msgid "Category"
+msgstr "القسم"
+
+msgid "For example Mains, Drinks or Desserts. It goes at the end of the menu; use the arrows on the Menu page to move it."
+msgstr "مثل الأطباق الرئيسية أو المشروبات أو الحلويات. يُضاف في آخر القائمة، واستخدم الأسهم في صفحة القائمة لتحريكه."
+
+msgid "%(counter)s dish in this category."
+msgid_plural "%(counter)s dishes in this category."
+msgstr[0] "لا أطباق في هذا القسم."
+msgstr[1] "طبق واحد في هذا القسم."
+msgstr[2] "طبقان في هذا القسم."
+msgstr[3] "%(counter)s أطباق في هذا القسم."
+msgstr[4] "%(counter)s طبقًا في هذا القسم."
+msgstr[5] "%(counter)s طبق في هذا القسم."
+
+msgid "Shown on the Arabic menu. If blank, the English name shows."
+msgstr "يظهر في القائمة العربية. إذا تُرك فارغًا، يظهر الاسم الإنجليزي."
+
+msgid "Option groups are questions a dish can ask, like <strong>Spice level</strong> (pick one) or <strong>Extras</strong> (pick a few, each with its own price). Make a group once and tick every dish that should ask it. Dishes without groups are ordered as before."
+msgstr "مجموعات الخيارات هي أسئلة يمكن أن يطرحها الطبق، مثل <strong>درجة الحرارة</strong> (اختيار واحد) أو <strong>الإضافات</strong> (عدة اختيارات، لكل منها سعره). أنشئ المجموعة مرة واحدة وحدد كل طبق يجب أن يطرحها. الأطباق بدون مجموعات تُطلب كما كانت."
+
+msgid "Add option group"
+msgstr "إضافة مجموعة خيارات"
+
+msgid "Delete the option group %(name)s? It comes off every dish. Past orders keep their choices."
+msgstr "هل تريد حذف مجموعة الخيارات %(name)s؟ ستُزال من كل الأطباق، وتحتفظ الطلبات السابقة باختياراتها."
+
+msgid "Free"
+msgstr "مجانًا"
+
+msgid "On %(counter)s dish:"
+msgid_plural "On %(counter)s dishes:"
+msgstr[0] "على لا أطباق:"
+msgstr[1] "على طبق واحد:"
+msgstr[2] "على طبقين:"
+msgstr[3] "على %(counter)s أطباق:"
+msgstr[4] "على %(counter)s طبقًا:"
+msgstr[5] "على %(counter)s طبق:"
+
+msgid "Not on any dish yet."
+msgstr "ليست على أي طبق بعد."
+
+msgid "Tap Edit and tick the dishes that should ask this."
+msgstr "اضغط «تعديل» وحدد الأطباق التي يجب أن تطرح هذا السؤال."
+
+msgid "No option groups yet. Tap <strong>+ Add option group</strong> to make your first one, for example \"Spice level\" with Mild, Medium and Hot."
+msgstr "لا توجد مجموعات خيارات بعد. اضغط <strong>+ إضافة مجموعة خيارات</strong> لإنشاء أول مجموعة، مثل «درجة الحرارة» مع خفيف ومتوسط وحار."
+
+msgid "Back to options"
+msgstr "العودة إلى الخيارات"
+
+msgid "The question"
+msgstr "السؤال"
+
+msgid "For example \"Spice level\" (required, pick 1) or \"Extras\" (optional, up to 3)."
+msgstr "مثل «درجة الحرارة» (مطلوب، اختيار واحد) أو «الإضافات» (اختياري، حتى 3)."
+
+msgid "Choices"
+msgstr "الاختيارات"
+
+msgid "The extra price is added to the dish price; leave it at 0 for free choices. Untick Available when a choice runs out. Empty rows are ignored."
+msgstr "يُضاف السعر الإضافي إلى سعر الطبق، واتركه 0 للاختيارات المجانية. ألغِ تحديد «متوفر» عندما ينفد اختيار. يتم تجاهل الصفوف الفارغة."
+
+msgid "Add another choice"
+msgstr "إضافة اختيار آخر"
+
+msgid "Dishes that ask this"
+msgstr "الأطباق التي تطرح هذا السؤال"
+
+msgid "Tick every dish where customers should see this question. You can also change this on each dish's Edit page."
+msgstr "حدد كل طبق يجب أن يرى الزبائن فيه هذا السؤال. يمكنك أيضًا تغيير ذلك من صفحة تعديل كل طبق."
+
+msgid "hidden"
+msgstr "مخفي"
+
+msgid "You have no dishes yet. Add dishes on the Menu page first."
+msgstr "لا توجد أطباق بعد. أضف الأطباق من صفحة القائمة أولًا."
+
+msgid "Settings"
+msgstr "الإعدادات"
+
+msgid "Your restaurant"
+msgstr "مطعمك"
+
+msgid "Pictures"
+msgstr "الصور"
+
+msgid "JPG, PNG or WebP, up to 10 MB. They are made smaller automatically."
+msgstr "JPG أو PNG أو WebP، حتى 10 ميغابايت. يتم تصغيرها تلقائيًا."
+
+msgid "Current logo"
+msgstr "الشعار الحالي"
+
+msgid "No logo"
+msgstr "لا يوجد شعار"
+
+msgid "Replace logo"
+msgstr "استبدال الشعار"
+
+msgid "Add a logo"
+msgstr "إضافة شعار"
+
+msgid "Current cover photo"
+msgstr "صورة الغلاف الحالية"
+
+msgid "No cover photo"
+msgstr "لا توجد صورة غلاف"
+
+msgid "Replace cover photo"
+msgstr "استبدال صورة الغلاف"
+
+msgid "Add a cover photo"
+msgstr "إضافة صورة غلاف"
+
+msgid "The wide photo at the top of your menu."
+msgstr "الصورة العريضة في أعلى قائمتك."
+
+msgid "Opening hours"
+msgstr "ساعات العمل"
+
+msgid "Customers can only pick pickup times inside these hours, and \"as soon as possible\" is off when you're closed. Closing earlier than opening means after midnight (5:00 PM to 2:00 AM). The same time for both means open 24 hours."
+msgstr "لا يمكن للزبائن اختيار أوقات استلام إلا ضمن هذه الساعات، وخيار «في أقرب وقت» لا يعمل وأنت مغلق. إذا كان وقت الإغلاق قبل وقت الفتح فهذا يعني بعد منتصف الليل (5:00 م إلى 2:00 ص). ونفس الوقت للاثنين يعني مفتوح 24 ساعة."
+
+msgid "Use Monday's hours for every day"
+msgstr "استخدام ساعات الاثنين لكل الأيام"
+
+msgid "Menu page"
+msgstr "صفحة القائمة"
+
+msgid "Save settings"
+msgstr "حفظ الإعدادات"
+
+msgid "Closed days"
+msgstr "أيام الإغلاق"
+
+msgid "Holidays and other days you're closed. Customers can't pick pickup times on these days. These are saved straight away, separately from the settings above."
+msgstr "العطل والأيام الأخرى التي تغلق فيها. لا يمكن للزبائن اختيار أوقات استلام في هذه الأيام. تُحفظ فورًا، بشكل منفصل عن الإعدادات أعلاه."
+
+msgid "Open again on %(day)s"
+msgstr "فتح مرة أخرى يوم %(day)s"
+
+msgid "No closed days coming up."
+msgstr "لا توجد أيام إغلاق قادمة."
+
+msgid "Add closed day"
+msgstr "إضافة يوم إغلاق"
+
+msgid "Closed all day"
+msgstr "مغلق طوال اليوم"
+
+msgid "(after midnight)"
+msgstr "(بعد منتصف الليل)"
+
+msgid "to"
+msgstr "إلى"
+
+msgid "Remove the current photo"
+msgstr "إزالة الصورة الحالية"
+
+msgid "Name"
+msgstr "الاسم"
+
+msgid "Price"
+msgstr "السعر"
+
+msgid "Description"
+msgstr "الوصف"
+
+msgid "Charge sales tax on this dish"
+msgstr "احتساب ضريبة المبيعات على هذا الطبق"
+
+msgid "Hide this dish from the menu"
+msgstr "إخفاء هذا الطبق من القائمة"
+
+msgid "Available to order (untick to show it as sold out)"
+msgstr "متوفر للطلب (ألغِ التحديد لإظهاره كنافد)"
+
+msgid "Name in Arabic (optional)"
+msgstr "الاسم بالعربية (اختياري)"
+
+msgid "Description in Arabic (optional)"
+msgstr "الوصف بالعربية (اختياري)"
+
+msgid "Category name"
+msgstr "اسم القسم"
+
+msgid "Group name"
+msgstr "اسم المجموعة"
+
+msgid "Group name in Arabic (optional)"
+msgstr "اسم المجموعة بالعربية (اختياري)"
+
+msgid "Required: customers must choose before adding the dish"
+msgstr "مطلوب: يجب أن يختار الزبائن قبل إضافة الطبق"
+
+msgid "Customers can pick up to"
+msgstr "يمكن للزبائن اختيار حتى"
+
+msgid "What customers are choosing, for example \"Spice level\" or \"Extras\"."
+msgstr "ما يختاره الزبائن، مثل «درجة الحرارة» أو «الإضافات»."
+
+msgid "1 means one choice only (for example Mild, Medium or Hot). More than 1 lets them tick several (for example extra toppings)."
+msgstr "1 يعني اختيارًا واحدًا فقط (مثل خفيف أو متوسط أو حار). أكثر من 1 يتيح لهم تحديد عدة اختيارات (مثل إضافات متعددة)."
+
+msgid "Choice"
+msgstr "الاختيار"
+
+msgid "Arabic (optional)"
+msgstr "بالعربية (اختياري)"
+
+msgid "Extra price"
+msgstr "السعر الإضافي"
+
+msgid "Main colour"
+msgstr "اللون الرئيسي"
+
+msgid "Logo"
+msgstr "الشعار"
+
+msgid "Cover photo"
+msgstr "صورة الغلاف"
+
+msgid "Tagline"
+msgstr "العبارة التعريفية"
+
+msgid "Tagline in Arabic (optional)"
+msgstr "العبارة التعريفية بالعربية (اختياري)"
+
+msgid "Language customers see first"
+msgstr "اللغة التي يراها الزبائن أولًا"
+
+msgid "Shown to customers on their order page, so they can call you."
+msgstr "يظهر للزبائن في صفحة طلبهم ليتمكنوا من الاتصال بك."
+
+msgid "Used for buttons and headers on your pages."
+msgstr "يُستخدم للأزرار والعناوين في صفحاتك."
+
+msgid "One short line under your name on the menu, for example Fresh Lebanese food since 1998."
+msgstr "سطر قصير تحت اسمك في القائمة، مثل: أكل لبناني طازج منذ 1998."
+
+msgid "Shown on the Arabic menu. If blank, the English tagline shows."
+msgstr "تظهر في القائمة العربية. إذا تُركت فارغة، تظهر العبارة الإنجليزية."
+
+msgid "Customers can still switch language on the menu page."
+msgstr "يمكن للزبائن تغيير اللغة من صفحة القائمة."
+
+msgid "Remove the logo"
+msgstr "إزالة الشعار"
+
+msgid "Remove the cover photo"
+msgstr "إزالة صورة الغلاف"
+
+msgid "Opens"
+msgstr "يفتح"
+
+msgid "Closes"
+msgstr "يغلق"
+
+msgid "Date"
+msgstr "التاريخ"
+
+msgid "Reason (optional, only you see it)"
+msgstr "السبب (اختياري، لا يراه غيرك)"
+
+msgid "Options for this dish"
+msgstr "خيارات هذا الطبق"
+
+msgid "The price can't be below zero."
+msgstr "لا يمكن أن يكون السعر أقل من صفر."
+
+msgid "That photo is larger than 10 MB."
+msgstr "هذه الصورة أكبر من 10 ميغابايت."
+
+msgid "We couldn't use that file. Please choose a JPG, PNG or WebP photo."
+msgstr "تعذّر استخدام هذا الملف. اختر صورة JPG أو PNG أو WebP من فضلك."
+
+msgid "You already have a category with this name."
+msgstr "لديك قسم بهذا الاسم بالفعل."
+
+msgid "You already have an option group with this name."
+msgstr "لديك مجموعة خيارات بهذا الاسم بالفعل."
+
+msgid "Must be at least 1."
+msgstr "يجب أن يكون 1 على الأقل."
+
+msgid "Add at least one choice."
+msgstr "أضف اختيارًا واحدًا على الأقل."
+
+msgid "Please pick a colour."
+msgstr "اختر لونًا من فضلك."
+
+msgid "That picture is larger than 10 MB."
+msgstr "هذه الصورة أكبر من 10 ميغابايت."
+
+msgid "We couldn't use that file. Please choose a JPG, PNG or WebP picture."
+msgstr "تعذّر استخدام هذا الملف. اختر صورة JPG أو PNG أو WebP من فضلك."
+
+msgid "English"
+msgstr "الإنجليزية"
+
+msgid "Arabic (العربية)"
+msgstr "العربية"
+
+msgid "That date has already passed."
+msgstr "هذا التاريخ قد مضى."
+
+msgid "That day is already in the list."
+msgstr "هذا اليوم موجود في القائمة بالفعل."
+
+msgid "Can't be more than %(n)s."
+msgstr "لا يمكن أن يكون أكثر من %(n)s."
+
+msgid "This choice is already in the group."
+msgstr "هذا الاختيار موجود في المجموعة بالفعل."
+
+msgid "Enter the opening and closing time, or tick Closed."
+msgstr "أدخل وقت الفتح ووقت الإغلاق، أو حدد «مغلق»."
+
+msgid "That picture is too big (more than 50 megapixels). Please use a smaller photo."
+msgstr "هذه الصورة كبيرة جدًا (أكثر من 50 ميغابكسل). استخدم صورة أصغر من فضلك."
+
+msgid "%(day)s is a normal day again."
+msgstr "عاد %(day)s يومًا عاديًا."
+
+msgid "Deleted %(name)s."
+msgstr "تم حذف %(name)s."
+
+msgid "Add a category first (for example Mains or Drinks), then add dishes to it."
+msgstr "أضف قسمًا أولًا (مثل الأطباق الرئيسية أو المشروبات)، ثم أضف إليه الأطباق."
+
+msgid "Settings saved."
+msgstr "تم حفظ الإعدادات."
+
+msgid "Closed on %(day)s. Customers can't pick pickup times that day."
+msgstr "مغلق يوم %(day)s. لا يمكن للزبائن اختيار أوقات استلام في ذلك اليوم."
+
+msgid "%(name)s still has dishes. Move them to another category first."
+msgstr "لا يزال في %(name)s أطباق. انقلها إلى قسم آخر أولًا."
+
+msgid "%(name)s is hidden. Customers won't see it until you show it again."
+msgstr "تم إخفاء %(name)s. لن يراه الزبائن حتى تظهره مرة أخرى."
+
+msgid "%(name)s is back on the menu."
+msgstr "عاد %(name)s إلى القائمة."
+
+msgid "Saved %(name)s."
+msgstr "تم حفظ %(name)s."
+
+msgid "Required, up to %(n)s"
+msgstr "مطلوب، حتى %(n)s"
+
+msgid "Optional, up to %(n)s"
+msgstr "اختياري، حتى %(n)s"
+
+msgid "Required, pick 1"
+msgstr "مطلوب، اختيار واحد"
+
+msgid "Optional, pick 1"
+msgstr "اختياري، اختيار واحد"
+
+msgid "Every day"
+msgstr "كل يوم"
+
+msgid "%(first)s to %(last)s"
+msgstr "من %(first)s إلى %(last)s"
