@@ -175,6 +175,7 @@
 
     <p><a href="{% url 'cart' restaurant.subdomain %}">{% translate "Back to cart" %}</a></p>
   </main>
+  {% include "ordering/brand_footer.html" %}
   {% translate "Pickup: {time}" as t_pickup %}
   {% translate "Now choose a time." as t_choose %}
   {% translate "Please choose a pickup time, or pick As soon as possible." as t_need_or_asap %}

@@ -103,6 +103,8 @@ BRAND_NAME = {
     'ar': 'حاضر',
 }
 BRAND_MARK = 'C'
+# Our website, shown in the small footer on the customer pages (ordering/brand_footer.html).
+BRAND_DOMAIN = 'chefnod.com'
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -135,6 +137,8 @@ TEMPLATES = [
                 'django.template.context_processors.i18n',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                # Our business name and website, for the footer on customer pages.
+                'ordering.context_processors.platform_brand',
             ],
         },
     },

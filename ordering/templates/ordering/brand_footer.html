@@ -1,0 +1,18 @@
+{% load i18n %}
+{% comment %}
+  The small "Online ordering by Chefnod" line at the bottom of the customer pages (menu,
+  cart, checkout, order status, find my order, past orders). It tells other restaurant
+  owners where the system comes from. Kept small and grey so the restaurant's own brand
+  stays first. The name and address come from BRAND_NAME and BRAND_DOMAIN in
+  config/settings.py. The link opens a new tab, so the customer doesn't lose their order.
+{% endcomment %}
+<style>
+  .madeby { padding: 16px; text-align: center; color: #5a6560; font-size: 13px; line-height: 1.4; }
+  .madeby a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px; color: inherit; font-weight: 700; text-decoration: underline; }
+  /* Side by side when there is room, one under the other on phones. */
+  .madeby .part { display: inline-block; margin: 0 6px; }
+</style>
+<footer class="madeby">
+  <span class="part">{% blocktranslate %}Online ordering by {{ platform_name }}{% endblocktranslate %}</span>
+  <span class="part">{% translate "Own a restaurant?" %} <a href="{{ platform_url }}" target="_blank" rel="noopener"><bdi>{{ platform_domain }}</bdi></a></span>
+</footer>
