@@ -1,9 +1,9 @@
-<!DOCTYPE html>
-<html lang="en">
+{% load i18n %}<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}" dir="{{ LANGUAGE_BIDI|yesno:'rtl,ltr' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Pick a restaurant</title>
+  <title>{% translate "Pick a restaurant" %}</title>
   {% include "error_style.html" %}
   <style>
     ul { list-style: none; padding: 0; margin: 0 0 16px; display: grid; gap: 10px; }
@@ -12,22 +12,22 @@
 </head>
 <body>
   <div class="page">
-    <h1>Pick a restaurant</h1>
+    <h1>{% translate "Pick a restaurant" %}</h1>
     <div class="panel">
       {% if restaurants %}
-        <p>You're a superuser, so you can open any restaurant's orders.</p>
+        <p>{% translate "You're a superuser, so you can open any restaurant's orders." %}</p>
         <ul>
           {% for r in restaurants %}
             <li><a class="btn" href="{% url 'restaurant_orders' r.subdomain %}">{{ r.name }}</a></li>
           {% endfor %}
         </ul>
       {% else %}
-        <p>There are no restaurants yet. Add one in Django administration first.</p>
+        <p>{% translate "There are no restaurants yet. Add one in Django administration first." %}</p>
       {% endif %}
-      <a class="muted" href="{% url 'admin:index' %}">Django administration</a>
+      <a class="muted" href="{% url 'admin:index' %}">{% translate "Django administration" %}</a>
       <form method="post" action="{% url 'logout' %}">
         {% csrf_token %}
-        <button class="btn secondary" type="submit">Log out</button>
+        <button class="btn secondary" type="submit">{% translate "Log out" %}</button>
       </form>
     </div>
   </div>

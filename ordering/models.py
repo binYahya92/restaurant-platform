@@ -438,7 +438,7 @@ class StaffProfile(models.Model):
     # Neither gets the Django admin: that needs "Staff status", which only the platform operator has.
     KITCHEN = "kitchen"
     OWNER = "owner"
-    ROLE_CHOICES = [(KITCHEN, "Kitchen staff"), (OWNER, "Owner")]
+    ROLE_CHOICES = [(KITCHEN, _("Kitchen staff")), (OWNER, _("Owner"))]
     role = models.CharField(max_length=10, choices=ROLE_CHOICES, default=KITCHEN, help_text='Owner: edits the menu and settings. Kitchen staff: orders and sold out only. Leave "Staff status" unticked for both; it opens this admin.')
 
     # "Log out all devices": raising this number ends every login of this person.
