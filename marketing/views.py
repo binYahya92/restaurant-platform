@@ -10,6 +10,7 @@ from ordering.client_ip import client_ip
 from ordering.language import SUPPORTED
 
 from .forms import DemoRequestForm
+from .models import DemoRequest
 
 # Limit against form floods (robots or pranks). A real restaurant sends one request;
 # this allows a few typos and retries from the same internet address.
@@ -36,6 +37,20 @@ def _count_request(request):
         cache.set(key, 1, DEMO_REQUEST_MINUTES * 60)
 
 
+def _already_requested(phone):
+    """True if this phone number has asked for a demo before.
+
+    The form saves every number in one format, "(313) 555-0123", so it doesn't matter
+    how it was typed. Deleting the request in the admin lets the number ask again.
+    """
+    if DemoRequest.objects.filter(phone=phone).exists():
+        return True
+    # A double click sends the form twice at the same moment, before the first one is
+    # saved. cache.add() only succeeds for the first, so the second counts as a repeat.
+    digits = "".join(c for c in phone if c.isdigit())
+    return not cache.add(f"demo-request-saving:{digits}", 1, 10)
+
+
 def home(request):
     """The public home page, in English at / and Arabic at /ar/.
 
@@ -60,13 +75,17 @@ def home(request):
         if _too_many(request):
             limit_error = _("Too many requests from this connection. Please try again later.")
         elif form.is_valid():
-            if not form.is_spam():
-                demo = form.save(commit=False)
-                demo.language = current
-                demo.save()
             _count_request(request)
+            sent = "1"
+            if not form.is_spam():
+                if _already_requested(form.cleaned_data["phone"]):
+                    sent = "already"  # nothing is saved; the page says we're on it
+                else:
+                    demo = form.save(commit=False)
+                    demo.language = current
+                    demo.save()
             # Go back to the page with a GET, so refreshing doesn't send the form twice.
-            return redirect(reverse("home") + "?sent=1#demo")
+            return redirect(reverse("home") + f"?sent={sent}#demo")
     else:
         form = DemoRequestForm()
 
@@ -77,6 +96,7 @@ def home(request):
         "brand_mark": settings.BRAND_MARK,
         "form": form,
         "sent": request.GET.get("sent") == "1",
+        "already_sent": request.GET.get("sent") == "already",
         "limit_error": limit_error,
         "demo_menu_url": reverse("menu", args=[DEMO_MENU]),
         "staff_url": reverse("staff_home") if request.user.is_authenticated else reverse("login"),

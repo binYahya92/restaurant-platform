@@ -13,6 +13,9 @@ from django.utils.translation import get_language, gettext_lazy as _
 SCHEDULE_WINDOW_MINUTES = 60
 # A New order nobody has accepted or rejected after this long gets the louder, faster alarm and a red card.
 ALERT_ESCALATE_MINUTES = 2
+# An accepted order nobody marked "Ready" can be marked no-show this long after its pickup time.
+# The gap keeps the button away from orders that are only running a little late.
+NO_SHOW_AFTER_MINUTES = 15
 
 # Longest text allowed in the free-text boxes. Without a limit, one form could send
 # megabytes of text that every kitchen screen then downloads every 5 seconds.
@@ -372,6 +375,22 @@ class Order(models.Model):
         """Accepted, promised time has passed, and the kitchen hasn't marked it ready yet."""
         return self.status == "confirmed" and self.ready_at is not None and self.ready_at < timezone.now()
 
+    @property
+    def can_be_no_show(self):
+        """Ready orders any time; accepted ones only once their pickup time is well past.
+
+        The second case is for a busy kitchen that never tapped "Ready for pickup". Without it,
+        staff would have to reject the order, and it would be counted as cancelled.
+        """
+        if self.status == "ready":
+            return True
+        due = self.pickup_time or self.ready_at
+        return (
+            self.status == "confirmed"
+            and due is not None
+            and due <= timezone.now() - timedelta(minutes=NO_SHOW_AFTER_MINUTES)
+        )
+
 class OrderItem(models.Model):
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="items")
     menu_item = models.ForeignKey("MenuItem", on_delete=models.PROTECT)
@@ -438,7 +457,7 @@ class StaffProfile(models.Model):
     # Neither gets the Django admin: that needs "Staff status", which only the platform operator has.
     KITCHEN = "kitchen"
     OWNER = "owner"
-    ROLE_CHOICES = [(KITCHEN, "Kitchen staff"), (OWNER, "Owner")]
+    ROLE_CHOICES = [(KITCHEN, _("Kitchen staff")), (OWNER, _("Owner"))]
     role = models.CharField(max_length=10, choices=ROLE_CHOICES, default=KITCHEN, help_text='Owner: edits the menu and settings. Kitchen staff: orders and sold out only. Leave "Staff status" unticked for both; it opens this admin.')
 
     # "Log out all devices": raising this number ends every login of this person.

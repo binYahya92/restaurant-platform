@@ -555,6 +555,9 @@ msgstr "اسم المطعم"
 msgid "Anything you'd like us to know? (optional)"
 msgstr "هل تود إخبارنا بشيء؟ (اختياري)"
 
+msgid "We already have a demo request from this number and we're processing it. We'll call you soon."
+msgstr "لدينا بالفعل طلب عرض تجريبي من هذا الرقم ونعمل عليه الآن. سنتصل بك قريبًا."
+
 msgid "Too many requests from this connection. Please try again later."
 msgstr "طلبات كثيرة من هذا الاتصال. يرجى المحاولة لاحقًا."
 
@@ -1625,3 +1628,441 @@ msgstr "الطلب عبر الإنترنت بواسطة «%(platform_name)s»"
 
 msgid "Own a restaurant?"
 msgstr "لديك مطعم؟"
+
+msgid "People who can log in"
+msgstr "الأشخاص الذين يمكنهم تسجيل الدخول"
+
+msgid "Give every person their own login, so the order history shows who did what. When someone leaves, switch their login off."
+msgstr "أعطِ كل شخص حسابًا خاصًا به، ليُظهر سجل الطلبات من فعل ماذا. عندما يغادر أحد، أوقف حسابه."
+
+msgid "you"
+msgstr "أنت"
+
+msgid "Switched off"
+msgstr "موقوف"
+
+msgid "New password"
+msgstr "كلمة مرور جديدة"
+
+msgid "Switch off"
+msgstr "إيقاف"
+
+msgid "Switch on"
+msgstr "تشغيل"
+
+msgid "Owner logins are added and changed by the platform operator."
+msgstr "حسابات المالكين يضيفها ويعدّلها مشغّل المنصة."
+
+msgid "Add a kitchen staff login"
+msgstr "إضافة حساب لموظف مطبخ"
+
+msgid "Kitchen staff can run orders and mark dishes sold out. They can't change the menu or settings."
+msgstr "يمكن لموظفي المطبخ إدارة الطلبات وتسجيل الأطباق كنافدة، ولا يمكنهم تغيير القائمة أو الإعدادات."
+
+msgid "Add login"
+msgstr "إضافة الحساب"
+
+msgid "Back to staff logins"
+msgstr "العودة إلى حسابات الموظفين"
+
+msgid "New password for %(name)s"
+msgstr "كلمة مرور جديدة لـ %(name)s"
+
+msgid "Username: <strong>%(username)s</strong>."
+msgstr "اسم المستخدم: <strong>%(username)s</strong>."
+
+msgid "Saving logs them out on every device except this one."
+msgstr "الحفظ يسجّل خروجه من كل الأجهزة ما عدا هذا الجهاز."
+
+msgid "Saving logs them out on every device."
+msgstr "الحفظ يسجّل خروجه من كل الأجهزة."
+
+msgid "Tell them the new password in person."
+msgstr "أخبره بكلمة المرور الجديدة شخصيًا."
+
+msgid "Save new password"
+msgstr "حفظ كلمة المرور الجديدة"
+
+msgid "This logs out everyone at %(name)s on every phone, tablet and computer, except you on this device. They need to log in again with their own password."
+msgstr "هذا يسجّل خروج كل من في %(name)s من كل هاتف وجهاز لوحي وكمبيوتر، ما عداك على هذا الجهاز. سيحتاجون لتسجيل الدخول مرة أخرى بكلمات مرورهم."
+
+msgid "Use it when a phone or tablet is lost, someone leaves, or a password may be known by someone who shouldn't have it. If a password was shared, also have it changed, or the person can simply log in again."
+msgstr "استخدمه عند ضياع هاتف أو جهاز لوحي، أو مغادرة أحد، أو إذا قد تكون كلمة مرور معروفة لشخص لا ينبغي أن يعرفها. إذا تمت مشاركة كلمة مرور، غيّرها أيضًا، وإلا يستطيع الشخص تسجيل الدخول مرة أخرى."
+
+msgid "Accounts at %(name)s"
+msgstr "الحسابات في %(name)s"
+
+msgid "switched off"
+msgstr "موقوف"
+
+msgid "No accounts yet."
+msgstr "لا توجد حسابات بعد."
+
+msgid "Every person should have their own account, so the order history shows who did what. Never share one login."
+msgstr "يجب أن يكون لكل شخص حسابه الخاص، ليُظهر سجل الطلبات من فعل ماذا. لا تشارك حسابًا واحدًا أبدًا."
+
+msgid "Add logins and change passwords on <a href=\"%(staff_url)s\">Staff logins</a>."
+msgstr "أضف الحسابات وغيّر كلمات المرور من <a href=\"%(staff_url)s\">حسابات الموظفين</a>."
+
+msgid "Account not linked to a restaurant"
+msgstr "الحساب غير مرتبط بمطعم"
+
+msgid "Your account isn't linked to a restaurant yet"
+msgstr "حسابك غير مرتبط بمطعم بعد"
+
+msgid "You're logged in as <strong>%(name)s</strong>, but this account has no restaurant, so there are no orders to show."
+msgstr "أنت مسجل الدخول باسم <strong>%(name)s</strong>، لكن هذا الحساب غير مرتبط بمطعم، لذلك لا توجد طلبات لعرضها."
+
+msgid "Ask the person who set up your account to open it in the admin's <strong>Users</strong> page, choose your <strong>restaurant</strong> and <strong>role</strong> in the <strong>Restaurant and role</strong> box at the bottom, and save."
+msgstr "اطلب من الشخص الذي أنشأ حسابك أن يفتحه في صفحة <strong>Users</strong> في لوحة الإدارة، ويختار <strong>المطعم</strong> و<strong>الدور</strong> في مربع <strong>Restaurant and role</strong> في الأسفل، ثم يحفظ."
+
+msgid "Pick a restaurant"
+msgstr "اختر مطعمًا"
+
+msgid "You're a superuser, so you can open any restaurant's orders."
+msgstr "أنت مدير عام، لذلك يمكنك فتح طلبات أي مطعم."
+
+msgid "There are no restaurants yet. Add one in Django administration first."
+msgstr "لا توجد مطاعم بعد. أضف مطعمًا من لوحة إدارة Django أولًا."
+
+msgid "Django administration"
+msgstr "إدارة Django"
+
+msgid "1. Prepare your file"
+msgstr "1. جهّز ملفك"
+
+msgid "Use a spreadsheet with four columns: <strong dir=\"ltr\">category, name, description, price</strong>. The first row holds these titles. You can leave a category blank to use the one above it."
+msgstr "استخدم جدول بيانات بأربعة أعمدة: <strong dir=\"ltr\">category, name, description, price</strong>. يحتوي الصف الأول على هذه العناوين بالإنجليزية. يمكنك ترك القسم فارغًا لاستخدام القسم الذي فوقه."
+
+msgid "Optional Arabic columns: <strong dir=\"ltr\">category (arabic), name (arabic), description (arabic)</strong>. Customers who pick Arabic see these; blank cells fall back to English."
+msgstr "أعمدة عربية اختيارية: <strong dir=\"ltr\">category (arabic), name (arabic), description (arabic)</strong>. يراها الزبائن الذين يختارون العربية، والخلايا الفارغة تُظهر النص الإنجليزي."
+
+msgid "Download a template"
+msgstr "تنزيل نموذج"
+
+msgid "Download an Excel template with options"
+msgstr "تنزيل نموذج Excel مع الخيارات"
+
+msgid "<strong>Options (add-ons), optional:</strong> add an <strong dir=\"ltr\">options</strong> column naming each dish's option groups, separated by commas (for example \"Spice level, Extras\"). In an Excel file, a second sheet called <strong dir=\"ltr\">Options</strong> lists the groups, one choice per row, with the columns <strong dir=\"ltr\">group, rule, up to, choice, price</strong>."
+msgstr "<strong>الخيارات (الإضافات)، اختياري:</strong> أضف عمود <strong dir=\"ltr\">options</strong> يذكر مجموعات خيارات كل طبق، مفصولة بفواصل (مثل \"Spice level, Extras\"). في ملف Excel، تحتوي ورقة ثانية اسمها <strong dir=\"ltr\">Options</strong> على المجموعات، اختيار واحد في كل صف، بالأعمدة <strong dir=\"ltr\">group, rule, up to, choice, price</strong>."
+
+msgid "Optional Arabic columns there: <strong dir=\"ltr\">group (arabic), choice (arabic)</strong>."
+msgstr "أعمدة عربية اختيارية فيها: <strong dir=\"ltr\">group (arabic), choice (arabic)</strong>."
+
+msgid "Rule is \"required\" or \"optional\". Leave the group blank to continue the group above. A CSV file can name groups you already made on the Options page."
+msgstr "قيمة rule هي \"required\" (مطلوب) أو \"optional\" (اختياري). اترك المجموعة فارغة لإكمال المجموعة التي فوقها. يمكن لملف CSV ذكر مجموعات أنشأتها مسبقًا في صفحة الخيارات."
+
+msgid "Sizes: put each size on its own line, for example \"Pizza (Small)\" and \"Pizza (Large)\"."
+msgstr "الأحجام: ضع كل حجم في سطر خاص، مثل \"بيتزا (صغير)\" و\"بيتزا (كبير)\"."
+
+msgid "2. Upload it"
+msgstr "2. ارفعه"
+
+msgid "Menu file"
+msgstr "ملف القائمة"
+
+msgid "Upload and review"
+msgstr "رفع ومراجعة"
+
+msgid "Nothing is saved until you check the list and confirm. Accepts .csv and .xlsx files up to 2 MB."
+msgstr "لا يُحفظ شيء حتى تراجع القائمة وتؤكد. يقبل ملفات .csv و.xlsx حتى 2 ميغابايت."
+
+msgid "Recent imports"
+msgstr "عمليات الاستيراد الأخيرة"
+
+msgid "Review menu"
+msgstr "مراجعة القائمة"
+
+msgid "Start over"
+msgstr "البدء من جديد"
+
+msgid "There are no items left. Add rows below, or start over."
+msgstr "لم يتبقَّ أي صنف. أضف صفوفًا في الأسفل، أو ابدأ من جديد."
+
+msgid "The Options sheet has %(counter)s problem (listed below). Fix the file and upload it again."
+msgid_plural "The Options sheet has %(counter)s problems (listed below). Fix the file and upload it again."
+msgstr[0] "لا توجد مشاكل في ورقة الخيارات."
+msgstr[1] "في ورقة الخيارات مشكلة واحدة (مذكورة أدناه). صحّح الملف وارفعه مرة أخرى."
+msgstr[2] "في ورقة الخيارات مشكلتان (مذكورتان أدناه). صحّح الملف وارفعه مرة أخرى."
+msgstr[3] "في ورقة الخيارات %(counter)s مشاكل (مذكورة أدناه). صحّح الملف وارفعه مرة أخرى."
+msgstr[4] "في ورقة الخيارات %(counter)s مشكلة (مذكورة أدناه). صحّح الملف وارفعه مرة أخرى."
+msgstr[5] "في ورقة الخيارات %(counter)s مشكلة (مذكورة أدناه). صحّح الملف وارفعه مرة أخرى."
+
+msgid "%(counter)s row needs fixing before you can confirm. Fix it, then press \"Check changes\"."
+msgid_plural "%(counter)s rows need fixing before you can confirm. Fix them, then press \"Check changes\"."
+msgstr[0] "لا صفوف تحتاج إلى تصحيح."
+msgstr[1] "صف واحد يحتاج إلى تصحيح قبل التأكيد. صحّحه ثم اضغط «مراجعة التغييرات»."
+msgstr[2] "صفّان يحتاجان إلى تصحيح قبل التأكيد. صحّحهما ثم اضغط «مراجعة التغييرات»."
+msgstr[3] "%(counter)s صفوف تحتاج إلى تصحيح قبل التأكيد. صحّحها ثم اضغط «مراجعة التغييرات»."
+msgstr[4] "%(counter)s صفًا يحتاج إلى تصحيح قبل التأكيد. صحّحها ثم اضغط «مراجعة التغييرات»."
+msgstr[5] "%(counter)s صف يحتاج إلى تصحيح قبل التأكيد. صحّحها ثم اضغط «مراجعة التغييرات»."
+
+msgid "%(counter)s item ready. Nothing is saved until you press \"Confirm import\"."
+msgid_plural "%(counter)s items ready. Nothing is saved until you press \"Confirm import\"."
+msgstr[0] "لا أصناف جاهزة."
+msgstr[1] "صنف واحد جاهز. لا يُحفظ شيء حتى تضغط «تأكيد الاستيراد»."
+msgstr[2] "صنفان جاهزان. لا يُحفظ شيء حتى تضغط «تأكيد الاستيراد»."
+msgstr[3] "%(counter)s أصناف جاهزة. لا يُحفظ شيء حتى تضغط «تأكيد الاستيراد»."
+msgstr[4] "%(counter)s صنفًا جاهزًا. لا يُحفظ شيء حتى تضغط «تأكيد الاستيراد»."
+msgstr[5] "%(counter)s صنف جاهز. لا يُحفظ شيء حتى تضغط «تأكيد الاستيراد»."
+
+msgid "Edit anything in the table. Tick Remove to drop a row. Use the empty rows at the bottom to add items. Items that already exist (same category and name) are updated, and nothing is deleted."
+msgstr "عدّل أي شيء في الجدول. حدد «إزالة» لحذف صف. استخدم الصفوف الفارغة في الأسفل لإضافة أصناف. الأصناف الموجودة مسبقًا (نفس القسم والاسم) يتم تحديثها، ولا يُحذف شيء."
+
+msgid "The Arabic columns are optional; a blank Arabic cell keeps any Arabic text already saved."
+msgstr "الأعمدة العربية اختيارية، والخلية العربية الفارغة تُبقي النص العربي المحفوظ مسبقًا."
+
+msgid "Option groups: type the groups a dish asks, separated by commas, for example \"Spice level, Extras\". A blank cell keeps the dish's current groups."
+msgstr "مجموعات الخيارات: اكتب المجموعات التي يطرحها الطبق، مفصولة بفواصل، مثل \"Spice level, Extras\". الخلية الفارغة تُبقي مجموعات الطبق الحالية."
+
+msgid "Options sheet: %(counter)s group"
+msgid_plural "Options sheet: %(counter)s groups"
+msgstr[0] "ورقة الخيارات: لا مجموعات"
+msgstr[1] "ورقة الخيارات: مجموعة واحدة"
+msgstr[2] "ورقة الخيارات: مجموعتان"
+msgstr[3] "ورقة الخيارات: %(counter)s مجموعات"
+msgstr[4] "ورقة الخيارات: %(counter)s مجموعة"
+msgstr[5] "ورقة الخيارات: %(counter)s مجموعة"
+
+msgid "Groups with the same name as one you already have are updated; new ones are added. Choices are matched by name. Nothing is deleted."
+msgstr "المجموعات التي تحمل اسم مجموعة لديك يتم تحديثها، والجديدة تُضاف. تتم مطابقة الاختيارات بالاسم. لا يُحذف شيء."
+
+msgid "(no group name)"
+msgstr "(بدون اسم مجموعة)"
+
+msgid "(no name)"
+msgstr "(بدون اسم)"
+
+msgid "Category (Arabic)"
+msgstr "القسم (بالعربية)"
+
+msgid "Name (Arabic)"
+msgstr "الاسم (بالعربية)"
+
+msgid "Description (Arabic)"
+msgstr "الوصف (بالعربية)"
+
+msgid "Option groups"
+msgstr "مجموعات الخيارات"
+
+msgid "Notes"
+msgstr "ملاحظات"
+
+msgid "Mark items that aren't in this file as sold out"
+msgstr "تسجيل الأصناف غير الموجودة في هذا الملف كنافدة"
+
+msgid "Check changes"
+msgstr "مراجعة التغييرات"
+
+msgid "Confirm import"
+msgstr "تأكيد الاستيراد"
+
+msgid "Remove this row"
+msgstr "إزالة هذا الصف"
+
+msgid "%(missing)s of %(counter)s item has no photo."
+msgid_plural "%(missing)s of %(counter)s items have no photo."
+msgstr[0] "%(missing)s من %(counter)s صنف بدون صورة."
+msgstr[1] "%(missing)s من صنف واحد بدون صورة."
+msgstr[2] "%(missing)s من صنفين بدون صورة."
+msgstr[3] "%(missing)s من %(counter)s أصناف بدون صورة."
+msgstr[4] "%(missing)s من %(counter)s صنفًا بدون صورة."
+msgstr[5] "%(missing)s من %(counter)s صنف بدون صورة."
+
+msgid "Show all items"
+msgstr "عرض كل الأصناف"
+
+msgid "Show only items without a photo"
+msgstr "عرض الأصناف التي بدون صورة فقط"
+
+msgid "Add photo"
+msgstr "إضافة صورة"
+
+msgid "Photo for %(name)s"
+msgstr "صورة %(name)s"
+
+msgid "Uploading..."
+msgstr "جارٍ الرفع..."
+
+msgid "Remove this photo?"
+msgstr "هل تريد إزالة هذه الصورة؟"
+
+msgid "Every item has a photo. Well done!"
+msgstr "كل الأصناف لها صور. أحسنت!"
+
+msgid "There are no menu items yet. Add some on the Menu page or with Import menu."
+msgstr "لا توجد أصناف في القائمة بعد. أضفها من صفحة القائمة أو من استيراد القائمة."
+
+msgid "First name"
+msgstr "الاسم الأول"
+
+msgid "Last name (optional)"
+msgstr "اسم العائلة (اختياري)"
+
+msgid "Username"
+msgstr "اسم المستخدم"
+
+msgid "What they type to log in. Letters, numbers and . _ - only, for example sam.lee"
+msgstr "ما يكتبه لتسجيل الدخول. حروف إنجليزية وأرقام و . _ - فقط، مثل sam.lee"
+
+msgid "Password"
+msgstr "كلمة المرور"
+
+msgid "At least 8 characters, not too common, not only numbers."
+msgstr "8 أحرف على الأقل، وليست شائعة جدًا، وليست أرقامًا فقط."
+
+msgid "Type the password again"
+msgstr "اكتب كلمة المرور مرة أخرى"
+
+msgid "Type it again"
+msgstr "اكتبها مرة أخرى"
+
+msgid "Use only letters, numbers and . _ - (no spaces)."
+msgstr "استخدم الحروف الإنجليزية والأرقام و . _ - فقط (بدون مسافات)."
+
+msgid "That username is taken. Please choose another, for example add a number."
+msgstr "اسم المستخدم هذا مستخدم. اختر اسمًا آخر، مثلًا أضف رقمًا."
+
+msgid "The two passwords are different."
+msgstr "كلمتا المرور مختلفتان."
+
+msgid "Done. Everyone else was logged out on all devices. They need to log in again."
+msgstr "تم. سُجّل خروج الجميع من كل الأجهزة، وسيحتاجون لتسجيل الدخول مرة أخرى."
+
+msgid "Please choose a photo."
+msgstr "اختر صورة من فضلك."
+
+msgid "Added %(name)s. They log in with the username \"%(username)s\" and the password you chose."
+msgstr "تمت إضافة %(name)s. يسجّل الدخول باسم المستخدم \"%(username)s\" وكلمة المرور التي اخترتها."
+
+msgid "New password saved for %(name)s. Their other logins were ended; they log in again with the new password."
+msgstr "تم حفظ كلمة مرور جديدة لـ %(name)s. أُنهيت جلساته الأخرى، وسيسجّل الدخول مرة أخرى بكلمة المرور الجديدة."
+
+msgid "%(name)s can log in again."
+msgstr "يمكن لـ %(name)s تسجيل الدخول مرة أخرى."
+
+msgid "%(name)s is switched off and can't log in. Their name stays in the order history."
+msgstr "تم إيقاف %(name)s ولا يمكنه تسجيل الدخول. يبقى اسمه في سجل الطلبات."
+
+msgid "Photo removed from %(name)s."
+msgstr "تمت إزالة صورة %(name)s."
+
+msgid "Menu imported: %(summary)s."
+msgstr "تم استيراد القائمة: %(summary)s."
+
+msgid "Photo saved for %(name)s."
+msgstr "تم حفظ صورة %(name)s."
+
+msgid "Kitchen staff"
+msgstr "موظف مطبخ"
+
+msgid "Owner"
+msgstr "مالك"
+
+msgid "%(added)s added, %(updated)s updated"
+msgstr "أُضيف %(added)s، وحُدّث %(updated)s"
+
+msgid "The file is empty."
+msgstr "الملف فارغ."
+
+msgid "No menu items were found below the column titles."
+msgstr "لم يتم العثور على أصناف تحت عناوين الأعمدة."
+
+msgid "The file is larger than 2 MB."
+msgstr "الملف أكبر من 2 ميغابايت."
+
+msgid "Excel files aren't supported on this server yet. Please save the file as CSV."
+msgstr "ملفات Excel غير مدعومة على هذا الخادم بعد. احفظ الملف بصيغة CSV من فضلك."
+
+msgid "We couldn't read that Excel file. Try saving it again, or save it as CSV."
+msgstr "تعذّرت قراءة ملف Excel هذا. جرّب حفظه مرة أخرى، أو احفظه بصيغة CSV."
+
+msgid "The first row must hold the column titles: category, name, description, price. Missing: %(missing)s."
+msgstr "يجب أن يحتوي الصف الأول على عناوين الأعمدة: category, name, description, price. الناقص: %(missing)s."
+
+msgid "That file has more than %(n)s items. Please split it into smaller files."
+msgstr "في هذا الملف أكثر من %(n)s صنف. قسّمه إلى ملفات أصغر من فضلك."
+
+msgid "Please upload a .csv or .xlsx file."
+msgstr "ارفع ملف .csv أو .xlsx من فضلك."
+
+msgid "The Options sheet has more than %(n)s rows. Please split it into smaller files."
+msgstr "في ورقة الخيارات أكثر من %(n)s صف. قسّمها إلى ملفات أصغر من فضلك."
+
+msgid "Choice name is missing."
+msgstr "اسم الاختيار ناقص."
+
+msgid "Arabic choice name is longer than 80 characters."
+msgstr "اسم الاختيار بالعربية أطول من 80 حرفًا."
+
+msgid "Group name is missing on the first row."
+msgstr "اسم المجموعة ناقص في الصف الأول."
+
+msgid "Arabic group name is longer than 80 characters."
+msgstr "اسم المجموعة بالعربية أطول من 80 حرفًا."
+
+msgid "Name is missing."
+msgstr "الاسم ناقص."
+
+msgid "Category is missing."
+msgstr "القسم ناقص."
+
+msgid "Arabic name is longer than 100 characters."
+msgstr "الاسم بالعربية أطول من 100 حرف."
+
+msgid "Arabic category is longer than 100 characters."
+msgstr "القسم بالعربية أطول من 100 حرف."
+
+msgid "Price is missing."
+msgstr "السعر ناقص."
+
+msgid "%(n)s marked sold out"
+msgstr "%(n)s سُجّل كنافد"
+
+msgid "option groups: %(added)s added, %(updated)s updated"
+msgstr "مجموعات الخيارات: أُضيف %(added)s، وحُدّث %(updated)s"
+
+msgid "Choice name is longer than 80 characters."
+msgstr "اسم الاختيار أطول من 80 حرفًا."
+
+msgid "Price \"%(price)s\" isn't a valid amount."
+msgstr "السعر \"%(price)s\" ليس مبلغًا صحيحًا."
+
+msgid "Group name is longer than 80 characters."
+msgstr "اسم المجموعة أطول من 80 حرفًا."
+
+msgid "Name is longer than 100 characters."
+msgstr "الاسم أطول من 100 حرف."
+
+msgid "Category is longer than 100 characters."
+msgstr "القسم أطول من 100 حرف."
+
+msgid "Description is longer than %(n)s characters."
+msgstr "الوصف أطول من %(n)s حرف."
+
+msgid "Arabic description is longer than %(n)s characters."
+msgstr "الوصف بالعربية أطول من %(n)s حرف."
+
+msgid "Price isn't a valid amount."
+msgstr "السعر ليس مبلغًا صحيحًا."
+
+msgid "Rule \"%(rule)s\" should be \"required\" or \"optional\"."
+msgstr "قيمة rule \"%(rule)s\" يجب أن تكون \"required\" أو \"optional\"."
+
+msgid "\"Up to\" should be a whole number from 1 to %(n)s."
+msgstr "قيمة \"up to\" يجب أن تكون رقمًا صحيحًا من 1 إلى %(n)s."
+
+msgid "Price must be more than 0."
+msgstr "يجب أن يكون السعر أكبر من 0."
+
+msgid "Same item as row %(n)s."
+msgstr "نفس الصنف في الصف %(n)s."
+
+msgid "\"%(name)s\" is listed twice."
+msgstr "\"%(name)s\" مذكور مرتين."
+
+msgid "Unknown option group \"%(name)s\". Add it to the Options sheet, or on the Options page first."
+msgstr "مجموعة خيارات غير معروفة \"%(name)s\". أضفها إلى ورقة الخيارات، أو في صفحة الخيارات أولًا."
+
+msgid "Price is very high. Please check it."
+msgstr "السعر مرتفع جدًا. تحقق منه من فضلك."

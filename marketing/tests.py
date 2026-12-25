@@ -118,9 +118,45 @@ class HomePageTests(TestCase):
         self.assertEqual(response.status_code, 302)  # looks like success to the robot
         self.assertFalse(DemoRequest.objects.exists())
 
+    def test_same_number_can_ask_only_once(self):
+        self.client.post("/", GOOD)
+        for typed in ("313 555 0123", "(313) 555-0123", "+1 313.555.0123"):
+            cache.clear()  # as if they came back later: the saved request must be enough
+            response = self.client.post("/", {**GOOD, "name": "Someone else", "phone": typed})
+            self.assertRedirects(response, "/?sent=already#demo", fetch_redirect_response=False)
+        self.assertEqual(DemoRequest.objects.get().name, "Sam")  # still only the first one
+        page = self.client.get("/?sent=already")
+        self.assertContains(page, "We already have a demo request from this number")
+        self.assertNotContains(page, "We got your request")
+
+    def test_repeat_message_in_arabic(self):
+        self.client.post("/", GOOD)  # asked on the English page, asks again on the Arabic one
+        response = self.client.post("/ar/", GOOD)
+        self.assertRedirects(response, "/ar/?sent=already#demo", fetch_redirect_response=False)
+        self.assertContains(self.client.get("/ar/?sent=already"), "لدينا بالفعل طلب عرض تجريبي من هذا الرقم")
+
+    def test_contacted_number_still_cannot_ask_again(self):
+        self.client.post("/", GOOD)
+        DemoRequest.objects.update(contacted=True)
+        cache.clear()
+        self.client.post("/", GOOD)
+        self.assertEqual(DemoRequest.objects.count(), 1)
+
+    def test_double_click_saves_one_request(self):
+        self.client.post("/", GOOD)
+        DemoRequest.objects.all().delete()  # as if the first click isn't saved yet
+        response = self.client.post("/", GOOD)
+        self.assertRedirects(response, "/?sent=already#demo", fetch_redirect_response=False)
+        self.assertFalse(DemoRequest.objects.exists())
+
+    def test_different_number_can_ask(self):
+        self.client.post("/", GOOD)
+        self.client.post("/", {**GOOD, "phone": "313 555 0199"})
+        self.assertEqual(DemoRequest.objects.count(), 2)
+
     def test_too_many_requests_from_one_address(self):
-        for _ in range(MAX_DEMO_REQUESTS_PER_ADDRESS):
-            self.client.post("/", GOOD)
+        for n in range(MAX_DEMO_REQUESTS_PER_ADDRESS):
+            self.client.post("/", {**GOOD, "phone": f"313 555 010{n}"})
         response = self.client.post("/", GOOD)
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Too many requests")

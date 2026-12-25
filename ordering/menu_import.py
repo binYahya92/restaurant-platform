@@ -3,6 +3,9 @@ import io
 import re
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
+# Messages are in the owner's language (see ordering/staff_language.py).
+from django.utils.translation import gettext as _
+
 MAX_ROWS = 500
 MAX_BYTES = 2 * 1024 * 1024
 MAX_DESCRIPTION_LENGTH = 1000  # same as MenuItem.description (models.py)
@@ -111,7 +114,7 @@ def _xlsx_tables(data):
     try:
         from openpyxl import load_workbook
     except ImportError:
-        raise ImportFileError("Excel files aren't supported on this server yet. Please save the file as CSV.")
+        raise ImportFileError(_("Excel files aren't supported on this server yet. Please save the file as CSV."))
     try:
         book = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
         table = _sheet_rows(book.worksheets[0], MAX_ROWS)
@@ -122,7 +125,7 @@ def _xlsx_tables(data):
                 break
         book.close()
     except Exception:
-        raise ImportFileError("We couldn't read that Excel file. Try saving it again, or save it as CSV.")
+        raise ImportFileError(_("We couldn't read that Excel file. Try saving it again, or save it as CSV."))
     return table, options
 
 
@@ -143,7 +146,7 @@ def _title(cell):
 def _rows_from_table(table):
     table = [r for r in table if any(str(c).strip() for c in r)]
     if not table:
-        raise ImportFileError("The file is empty.")
+        raise ImportFileError(_("The file is empty."))
     header = [_title(c) for c in table[0]]
     index = {}
     for field, names in ALIASES.items():
@@ -154,8 +157,8 @@ def _rows_from_table(table):
     missing = [f for f in ("name", "price") if f not in index]
     if missing:
         raise ImportFileError(
-            "The first row must hold the column titles: category, name, description, price. Missing: "
-            + ", ".join(missing) + "."
+            _("The first row must hold the column titles: category, name, description, price. Missing: %(missing)s.")
+            % {"missing": ", ".join(missing)}
         )
 
     def cell(row, field):
@@ -179,9 +182,9 @@ def _rows_from_table(table):
             "options": _clean(cell(raw, "options")),
         })
     if not rows:
-        raise ImportFileError("No menu items were found below the column titles.")
+        raise ImportFileError(_("No menu items were found below the column titles."))
     if len(rows) > MAX_ROWS:
-        raise ImportFileError(f"That file has more than {MAX_ROWS} items. Please split it into smaller files.")
+        raise ImportFileError(_("That file has more than %(n)s items. Please split it into smaller files.") % {"n": MAX_ROWS})
     return rows
 
 
@@ -192,7 +195,7 @@ def read_rows(data, filename):
 def read_file(data, filename):
     """(dish rows, option rows). Option rows come from an Excel file's "Options" sheet; [] otherwise."""
     if len(data) > MAX_BYTES:
-        raise ImportFileError("The file is larger than 2 MB.")
+        raise ImportFileError(_("The file is larger than 2 MB."))
     lowered = (filename or "").lower()
     options = None
     if lowered.endswith(".csv"):
@@ -200,7 +203,7 @@ def read_file(data, filename):
     elif lowered.endswith(".xlsx"):
         table, options = _xlsx_tables(data)
     else:
-        raise ImportFileError("Please upload a .csv or .xlsx file.")
+        raise ImportFileError(_("Please upload a .csv or .xlsx file."))
     return _rows_from_table(table), _option_rows_from_table(options) if options else []
 
 
@@ -245,7 +248,7 @@ def _option_rows_from_table(table):
             "choice_ar": _clean(cell(raw, "choice_ar")),
         })
     if len(rows) > MAX_OPTION_ROWS:
-        raise ImportFileError(f"The Options sheet has more than {MAX_OPTION_ROWS} rows. Please split it into smaller files.")
+        raise ImportFileError(_("The Options sheet has more than %(n)s rows. Please split it into smaller files.") % {"n": MAX_OPTION_ROWS})
     return rows
 
 
@@ -275,17 +278,17 @@ def option_groups_from_rows(option_rows):
         group = groups[key]
         choice_errors = []
         if not row["choice"]:
-            choice_errors.append("Choice name is missing.")
+            choice_errors.append(_("Choice name is missing."))
         elif len(row["choice"]) > 80:
-            choice_errors.append("Choice name is longer than 80 characters.")
+            choice_errors.append(_("Choice name is longer than 80 characters."))
         elif row["choice"].lower() in {c["name"].lower() for c in group["choices"]}:
-            choice_errors.append(f'"{row["choice"]}" is listed twice.')
+            choice_errors.append(_('"%(name)s" is listed twice.') % {"name": row["choice"]})
         raw_price = str(row.get("price", "")).strip()
         price = parse_price(raw_price) if raw_price else Decimal("0.00")
         if price is None:
-            choice_errors.append(f'Price "{raw_price}" isn\'t a valid amount.')
+            choice_errors.append(_('Price "%(price)s" isn\'t a valid amount.') % {"price": raw_price})
         if len(row.get("choice_ar", "")) > 80:
-            choice_errors.append("Arabic choice name is longer than 80 characters.")
+            choice_errors.append(_("Arabic choice name is longer than 80 characters."))
         group["choices"].append({"name": row["choice"], "name_ar": row.get("choice_ar", ""),
                                  "price": price, "price_text": raw_price, "errors": choice_errors})
 
@@ -293,11 +296,11 @@ def option_groups_from_rows(option_rows):
     for group in groups.values():
         errors = group["errors"]
         if not group["name"]:
-            errors.append("Group name is missing on the first row.")
+            errors.append(_("Group name is missing on the first row."))
         elif len(group["name"]) > 80:
-            errors.append("Group name is longer than 80 characters.")
+            errors.append(_("Group name is longer than 80 characters."))
         if len(group["name_ar"]) > 80:
-            errors.append("Arabic group name is longer than 80 characters.")
+            errors.append(_("Arabic group name is longer than 80 characters."))
         rule = _title(group["rule"])
         if rule in REQUIRED_WORDS:
             required = True
@@ -305,7 +308,7 @@ def option_groups_from_rows(option_rows):
             required = False
         else:
             required = False
-            errors.append(f'Rule "{group["rule"]}" should be "required" or "optional".')
+            errors.append(_('Rule "%(rule)s" should be "required" or "optional".') % {"rule": group["rule"]})
         count = len(group["choices"])
         max_text = str(group["max"]).strip().translate(DIGITS)
         if not max_text:
@@ -315,10 +318,10 @@ def option_groups_from_rows(option_rows):
             max_choices = int(max_text)
         else:
             max_choices = 1
-            errors.append(f'"Up to" should be a whole number from 1 to {MAX_GROUP_CHOICES}.')
+            errors.append(_('"Up to" should be a whole number from 1 to %(n)s.') % {"n": MAX_GROUP_CHOICES})
         for choice in group["choices"]:
             for e in choice["errors"]:
-                errors.append(f'{choice["name"] or "(no name)"}: {e}')
+                errors.append(f'{choice["name"] or _("(no name)")}: {e}')
         result.append({"name": group["name"], "name_ar": group["name_ar"], "required": required,
                        "max": max_choices, "choices": group["choices"], "errors": errors})
     return result
@@ -363,43 +366,43 @@ def validate_rows(rows, known_groups=None):
         if known_groups is not None:
             for group_name in split_group_names(row.get("options", "")):
                 if group_name.lower() not in known_groups:
-                    errors.append(f'Unknown option group "{group_name}". Add it to the Options sheet, '
-                                  "or on the Options page first.")
+                    errors.append(_('Unknown option group "%(name)s". Add it to the Options sheet, '
+                                    "or on the Options page first.") % {"name": group_name})
         name = row["name"].strip()
         category = row["category"].strip()
         if not name:
-            errors.append("Name is missing.")
+            errors.append(_("Name is missing."))
         elif len(name) > 100:
-            errors.append("Name is longer than 100 characters.")
+            errors.append(_("Name is longer than 100 characters."))
         if not category:
-            errors.append("Category is missing.")
+            errors.append(_("Category is missing."))
         elif len(category) > 100:
-            errors.append("Category is longer than 100 characters.")
+            errors.append(_("Category is longer than 100 characters."))
 
         if len(row.get("name_ar", "")) > 100:
-            errors.append("Arabic name is longer than 100 characters.")
+            errors.append(_("Arabic name is longer than 100 characters."))
         if len(row.get("category_ar", "")) > 100:
-            errors.append("Arabic category is longer than 100 characters.")
+            errors.append(_("Arabic category is longer than 100 characters."))
         if len(row.get("description", "")) > MAX_DESCRIPTION_LENGTH:
-            errors.append(f"Description is longer than {MAX_DESCRIPTION_LENGTH} characters.")
+            errors.append(_("Description is longer than %(n)s characters.") % {"n": MAX_DESCRIPTION_LENGTH})
         if len(row.get("description_ar", "")) > MAX_DESCRIPTION_LENGTH:
-            errors.append(f"Arabic description is longer than {MAX_DESCRIPTION_LENGTH} characters.")
+            errors.append(_("Arabic description is longer than %(n)s characters.") % {"n": MAX_DESCRIPTION_LENGTH})
 
         raw_price = str(row["price"]).strip()
         price = parse_price(raw_price)
         if not raw_price:
-            errors.append("Price is missing.")
+            errors.append(_("Price is missing."))
         elif price is None:
-            errors.append("Price isn't a valid amount.")
+            errors.append(_("Price isn't a valid amount."))
         elif price <= 0:
-            errors.append("Price must be more than 0.")
+            errors.append(_("Price must be more than 0."))
         elif price > 200:
-            warnings.append("Price is very high. Please check it.")
+            warnings.append(_("Price is very high. Please check it."))
 
         if name and category:
             key = (category.lower(), name.lower())
             if key in seen:
-                errors.append(f"Same item as row {seen[key] + 1}.")
+                errors.append(_("Same item as row %(n)s.") % {"n": seen[key] + 1})
             else:
                 seen[key] = pos
         results.append({"errors": errors, "warnings": warnings})
@@ -524,10 +527,11 @@ def apply_rows(restaurant, rows, mark_missing=False, option_groups=()):
                 .update(available=False)
             )
 
-    text = f"{added} added, {updated} updated"
+    text = _("%(added)s added, %(updated)s updated") % {"added": added, "updated": updated}
     if mark_missing:
-        text += f", {marked} marked sold out"
+        text += ", " + _("%(n)s marked sold out") % {"n": marked}
     if groups_added or groups_updated:
-        text += f"; option groups: {groups_added} added, {groups_updated} updated"
+        text += "; " + _("option groups: %(added)s added, %(updated)s updated") % {
+            "added": groups_added, "updated": groups_updated}
     return {"added": added, "updated": updated, "marked": marked, "text": text,
             "groups_added": groups_added, "groups_updated": groups_updated}

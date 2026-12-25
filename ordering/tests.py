@@ -582,6 +582,7 @@ from datetime import timedelta
 from django.utils import timezone
 
 from . import views as order_views
+from .models import OrderEvent
 
 
 def noon(days_ago=0):
@@ -665,7 +666,41 @@ class NoShowAndHistoryTests(TestCase):
         self.assertEqual(order.status, "no_show")
         self.assertEqual(order.payment_status, "unpaid")
 
-    def test_only_ready_orders_can_be_no_show(self):
+    def accepted(self, **due_minutes_ago):
+        """An accepted order whose pickup_time or ready_at was that many minutes ago."""
+        order = self.make("Sam", status="confirmed")
+        Order.objects.filter(pk=order.pk).update(
+            **{field: timezone.now() - timedelta(minutes=m) for field, m in due_minutes_ago.items()})
+        return order
+
+    def kitchen_screen(self):
+        self.client.force_login(self.kitchen)
+        return self.client.get(reverse("restaurant_orders", kwargs={"subdomain": "a"}))
+
+    def test_accepted_order_well_past_its_time_can_be_no_show(self):
+        # The kitchen forgot to tap "Ready for pickup": still a no-show, not a cancelled order.
+        for field in ("ready_at", "pickup_time"):
+            order = self.accepted(**{field: 16})
+            self.assertContains(self.kitchen_screen(), 'value="no_show"')
+            self.post_status(order, status="no_show")
+            order.refresh_from_db()
+            self.assertEqual(order.status, "no_show", field)
+            self.assertEqual(order.events.get().action, OrderEvent.NO_SHOW)
+            self.assertNotContains(self.kitchen_screen(), 'value="no_show"')
+
+    def test_accepted_order_only_a_little_late_cannot_be_no_show(self):
+        for field in ("ready_at", "pickup_time"):
+            order = self.accepted(**{field: 10})
+            self.assertNotContains(self.kitchen_screen(), 'value="no_show"')
+            self.post_status(order, status="no_show")
+            order.refresh_from_db()
+            self.assertEqual(order.status, "confirmed", field)
+
+    def test_ready_order_shows_one_no_show_button(self):
+        self.make("Sam", status="ready")
+        self.assertContains(self.kitchen_screen(), 'value="no_show"', count=1)
+
+    def test_new_or_just_accepted_orders_cannot_be_no_show(self):
         for status in ("pending", "confirmed"):
             order = self.make("Sam", status=status)
             self.post_status(order, status="no_show")

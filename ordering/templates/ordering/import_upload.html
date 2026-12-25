@@ -1,9 +1,9 @@
-<!DOCTYPE html>
-<html lang="en">
+{% load i18n %}<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}" dir="{{ LANGUAGE_BIDI|yesno:'rtl,ltr' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Import menu - {{ restaurant.name }}</title>
+  <title>{% translate "Import menu" %} - {{ restaurant.name }}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
@@ -29,37 +29,37 @@
 </head>
 <body>
   <header>
-    <h1>{{ restaurant.name }} &middot; Import menu</h1>
-    <a href="{% url 'restaurant_orders' subdomain=restaurant.subdomain %}">&larr; Back to orders</a>
+    <h1>{{ restaurant.name }} &middot; {% translate "Import menu" %}</h1>
+    <a href="{% url 'restaurant_orders' subdomain=restaurant.subdomain %}">{% if LANGUAGE_BIDI %}&rarr;{% else %}&larr;{% endif %} {% translate "Back to orders" %}</a>
   </header>
   <div class="page">
     {% for m in messages %}<div class="ok">{{ m }}</div>{% endfor %}
     {% if error %}<div class="error">{{ error }}</div>{% endif %}
 
     <div class="panel">
-      <h2>1. Prepare your file</h2>
-      <p>Use a spreadsheet with four columns: <strong>category, name, description, price</strong>. The first row holds these titles. You can leave a category blank to use the one above it.</p>
+      <h2>{% translate "1. Prepare your file" %}</h2>
+      <p>{% blocktranslate trimmed %}Use a spreadsheet with four columns: <strong dir="ltr">category, name, description, price</strong>. The first row holds these titles. You can leave a category blank to use the one above it.{% endblocktranslate %}</p>
       {% if restaurant.arabic_enabled %}
-      <p>Optional Arabic columns: <strong>category (arabic), name (arabic), description (arabic)</strong>. Customers who pick Arabic see these; blank cells fall back to English.</p>
+      <p>{% blocktranslate trimmed %}Optional Arabic columns: <strong dir="ltr">category (arabic), name (arabic), description (arabic)</strong>. Customers who pick Arabic see these; blank cells fall back to English.{% endblocktranslate %}</p>
       {% endif %}
-      <p><a href="{% url 'import_template' subdomain=restaurant.subdomain %}">Download a template</a> (CSV) &middot; <a href="{% url 'import_template_xlsx' subdomain=restaurant.subdomain %}">Download an Excel template with options</a></p>
-      <p><strong>Options (add-ons), optional:</strong> add an <strong>options</strong> column naming each dish's option groups, separated by commas (for example "Spice level, Extras"). In an Excel file, a second sheet called <strong>Options</strong> lists the groups, one choice per row, with the columns <strong>group, rule, up to, choice, price</strong>{% if restaurant.arabic_enabled %}, and optionally <strong>group (arabic), choice (arabic)</strong>{% endif %}. Rule is "required" or "optional". Leave the group blank to continue the group above. A CSV file can name groups you already made on the Options page.</p>
-      <p class="muted">Sizes: put each size on its own line, for example "Pizza (Small)" and "Pizza (Large)".</p>
+      <p><a href="{% url 'import_template' subdomain=restaurant.subdomain %}">{% translate "Download a template" %}</a> (CSV) &middot; <a href="{% url 'import_template_xlsx' subdomain=restaurant.subdomain %}">{% translate "Download an Excel template with options" %}</a></p>
+      <p>{% blocktranslate trimmed %}<strong>Options (add-ons), optional:</strong> add an <strong dir="ltr">options</strong> column naming each dish's option groups, separated by commas (for example "Spice level, Extras"). In an Excel file, a second sheet called <strong dir="ltr">Options</strong> lists the groups, one choice per row, with the columns <strong dir="ltr">group, rule, up to, choice, price</strong>.{% endblocktranslate %}{% if restaurant.arabic_enabled %} {% blocktranslate trimmed %}Optional Arabic columns there: <strong dir="ltr">group (arabic), choice (arabic)</strong>.{% endblocktranslate %}{% endif %} {% blocktranslate trimmed %}Rule is "required" or "optional". Leave the group blank to continue the group above. A CSV file can name groups you already made on the Options page.{% endblocktranslate %}</p>
+      <p class="muted">{% translate 'Sizes: put each size on its own line, for example "Pizza (Small)" and "Pizza (Large)".' %}</p>
     </div>
 
     <div class="panel">
-      <h2>2. Upload it</h2>
+      <h2>{% translate "2. Upload it" %}</h2>
       <form method="post" enctype="multipart/form-data">
         {% csrf_token %}
-        <input type="file" name="file" accept=".csv,.xlsx" aria-label="Menu file" required>
-        <button type="submit">Upload and review</button>
+        <input type="file" name="file" accept=".csv,.xlsx" aria-label="{% translate "Menu file" %}" required>
+        <button type="submit">{% translate "Upload and review" %}</button>
       </form>
-      <p class="muted">Nothing is saved until you check the list and confirm. Accepts .csv and .xlsx files up to 2 MB.</p>
+      <p class="muted">{% translate "Nothing is saved until you check the list and confirm. Accepts .csv and .xlsx files up to 2 MB." %}</p>
     </div>
 
     {% if recent %}
       <div class="panel">
-        <h2>Recent imports</h2>
+        <h2>{% translate "Recent imports" %}</h2>
         <ul>
           {% for d in recent %}<li>{{ d.created_at|date:"M j, g:i A" }} &middot; {{ d.filename }} &middot; {{ d.summary }}</li>{% endfor %}
         </ul>

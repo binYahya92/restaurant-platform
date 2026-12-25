@@ -652,7 +652,7 @@ def orders_partial(request, subdomain):
 # Finished statuses (collected, cancelled, no_show) are not keys, so they are final.
 ALLOWED_TRANSITIONS = {
     "pending": {"confirmed", "cancelled"},
-    "confirmed": {"ready", "cancelled"},
+    "confirmed": {"ready", "cancelled", "no_show"},  # no_show only when order.can_be_no_show
     "ready": {"collected", "no_show"},
 }
 
@@ -675,6 +675,9 @@ def update_order_status(request, subdomain, order_id):
         return back
     # A scheduled order more than an hour away cannot be marked ready yet.
     if new_status == "ready" and order.is_future:
+        return back
+    # An accepted order can only be a no-show once its pickup time is well past.
+    if new_status == "no_show" and not order.can_be_no_show:
         return back
 
     now = timezone.now()
@@ -1095,8 +1098,8 @@ def staff_page(request, subdomain):
                 first_name=d["first_name"].strip(), last_name=d["last_name"].strip(),
             )
             StaffProfile.objects.create(user=user, restaurant=restaurant, role=StaffProfile.KITCHEN)
-        messages.success(request, f"Added {user.get_full_name() or user.username}. They log in with the username "
-                                  f"\"{user.username}\" and the password you chose.")
+        messages.success(request, _('Added %(name)s. They log in with the username "%(username)s" and the password you chose.')
+                         % {"name": user.get_full_name() or user.username, "username": user.username})
         return redirect("staff_page", subdomain=subdomain)
     staff = restaurant.staff.select_related("user").order_by("-role", "user__first_name", "user__username")
     rows = [{"profile": p, "can_manage": can_manage_login(request, p), "is_me": p.user_id == request.user.pk}
@@ -1124,8 +1127,8 @@ def staff_password(request, subdomain, pk):
         user.save(update_fields=["password"])
         if user.pk == request.user.pk:
             update_session_auth_hash(request, user)  # stay logged in here
-        messages.success(request, f"New password saved for {user.get_full_name() or user.username}. "
-                                  "Their other logins were ended; they log in again with the new password.")
+        messages.success(request, _("New password saved for %(name)s. Their other logins were ended; they log in again "
+                                    "with the new password.") % {"name": user.get_full_name() or user.username})
         return redirect("staff_page", subdomain=subdomain)
     return render(request, "ordering/staff_password.html",
                   {"restaurant": restaurant, "person": user, "form": form}, status=400 if form.errors else 200)
@@ -1144,8 +1147,9 @@ def staff_set_active(request, subdomain, pk):
     user.is_active = request.POST.get("active") == "1"
     user.save(update_fields=["is_active"])
     name = user.get_full_name() or user.username
-    messages.success(request, f"{name} can log in again." if user.is_active
-                     else f"{name} is switched off and can't log in. Their name stays in the order history.")
+    messages.success(request, (_("%(name)s can log in again.") if user.is_active
+                               else _("%(name)s is switched off and can't log in. Their name stays in the order history."))
+                     % {"name": name})
     return redirect("staff_page", subdomain=subdomain)
 
 
@@ -1159,7 +1163,7 @@ def log_out_devices(request, subdomain):
     restaurant = get_object_or_404(Restaurant, subdomain=subdomain)
     if request.method == "POST":
         staff_sessions.log_out_all_devices(restaurant, keep_request=request)
-        messages.success(request, "Done. Everyone else was logged out on all devices. They need to log in again.")
+        messages.success(request, _("Done. Everyone else was logged out on all devices. They need to log in again."))
         return redirect("restaurant_orders", subdomain=subdomain)
     staff = restaurant.staff.select_related("user").order_by("role", "user__username")
     return render(request, "ordering/log_out_devices.html", {"restaurant": restaurant, "staff": staff})
@@ -1693,7 +1697,7 @@ def import_review(request, subdomain, pk):
             draft.status = "applied"
             draft.summary = stats["text"]
             draft.save(update_fields=["status", "summary"])
-            messages.success(request, "Menu imported: " + stats["text"] + ".")
+            messages.success(request, _("Menu imported: %(summary)s.") % {"summary": stats["text"]})
             return redirect("import_upload", subdomain=subdomain)
     else:
         results = menu_import.validate_rows(rows, known_groups)
@@ -1876,16 +1880,16 @@ def dish_photo_set(request, subdomain, pk):
             item.photo.delete(save=False)
             item.photo = None
             item.save()
-        messages.success(request, f"Photo removed from {item.name}.")
+        messages.success(request, _("Photo removed from %(name)s.") % {"name": item.name})
         return redirect(back)
 
     upload = request.FILES.get("photo")
     if not upload:
-        messages.error(request, "Please choose a photo.")
+        messages.error(request, _("Please choose a photo."))
     elif upload.size > MAX_DISH_PHOTO:
-        messages.error(request, "That photo is larger than 10 MB.")
+        messages.error(request, _("That photo is larger than 10 MB."))
     elif not valid_dish_photo(upload):
-        messages.error(request, "We couldn't use that file. Please choose a JPG, PNG or WebP photo.")
+        messages.error(request, _("We couldn't use that file. Please choose a JPG, PNG or WebP photo."))
     elif photo_has_too_many_pixels(upload):
         messages.error(request, TOO_MANY_PIXELS_MESSAGE)
     else:
@@ -1893,7 +1897,7 @@ def dish_photo_set(request, subdomain, pk):
             item.photo.delete(save=False)
         item.photo = upload
         item.save()
-        messages.success(request, f"Photo saved for {item.name}.")
+        messages.success(request, _("Photo saved for %(name)s.") % {"name": item.name})
     return redirect(back)
 
 def day_label(day, today):
