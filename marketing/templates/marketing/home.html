@@ -253,6 +253,7 @@
         <form class="card" method="post" action="{% url 'home' %}#demo" novalidate>
           {% csrf_token %}
           {% if sent %}<div class="alert ok" role="status">{% translate "Thank you! We got your request and will call you soon." %}</div>{% endif %}
+          {% if already_sent %}<div class="alert ok" role="status">{% translate "We already have a demo request from this number and we're processing it. We'll call you soon." %}</div>{% endif %}
           {% if limit_error %}<div class="alert bad" role="alert">{{ limit_error }}</div>{% endif %}
           {% if form.non_field_errors %}<div class="alert bad" role="alert">{{ form.non_field_errors|join:" " }}</div>{% endif %}
           <div class="field">

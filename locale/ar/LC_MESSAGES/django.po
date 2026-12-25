@@ -555,6 +555,9 @@ msgstr "اسم المطعم"
 msgid "Anything you'd like us to know? (optional)"
 msgstr "هل تود إخبارنا بشيء؟ (اختياري)"
 
+msgid "We already have a demo request from this number and we're processing it. We'll call you soon."
+msgstr "لدينا بالفعل طلب عرض تجريبي من هذا الرقم ونعمل عليه الآن. سنتصل بك قريبًا."
+
 msgid "Too many requests from this connection. Please try again later."
 msgstr "طلبات كثيرة من هذا الاتصال. يرجى المحاولة لاحقًا."
 
