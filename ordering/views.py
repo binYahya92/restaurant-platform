@@ -652,7 +652,7 @@ def orders_partial(request, subdomain):
 # Finished statuses (collected, cancelled, no_show) are not keys, so they are final.
 ALLOWED_TRANSITIONS = {
     "pending": {"confirmed", "cancelled"},
-    "confirmed": {"ready", "cancelled"},
+    "confirmed": {"ready", "cancelled", "no_show"},  # no_show only when order.can_be_no_show
     "ready": {"collected", "no_show"},
 }
 
@@ -675,6 +675,9 @@ def update_order_status(request, subdomain, order_id):
         return back
     # A scheduled order more than an hour away cannot be marked ready yet.
     if new_status == "ready" and order.is_future:
+        return back
+    # An accepted order can only be a no-show once its pickup time is well past.
+    if new_status == "no_show" and not order.can_be_no_show:
         return back
 
     now = timezone.now()

@@ -105,6 +105,10 @@
         {% csrf_token %}<input type="hidden" name="status" value="collected">
         <button class="big" type="submit">{% translate "Collected and paid" %}</button>
       </form>
+    {% endif %}
+
+    {# Ready orders, and accepted ones well past their pickup time (Order.can_be_no_show). #}
+    {% if order.can_be_no_show %}
       <form method="post" action="{% url 'update_order_status' subdomain=restaurant.subdomain order_id=order.id %}"
             data-confirm="{% blocktranslate trimmed with number=order.id %}Mark order #{{ number }} as a no-show? Use this when the customer never came to pick it up.{% endblocktranslate %}">
         {% csrf_token %}<input type="hidden" name="status" value="no_show">
