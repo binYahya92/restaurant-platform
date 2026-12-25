@@ -94,13 +94,13 @@ INSTALLED_APPS = [
     'marketing',
 ]
 
-# The business name shown on the public home page, in each language. The name isn't
-# final yet: change it here and nowhere else. BRAND_MARK is the letter in the square logo.
+# The business name shown on the public home page, in each language. To change
+# the name, change it here and nowhere else. BRAND_MARK is the letter in the square logo.
 BRAND_NAME = {
-    'en': 'Hadir',
+    'en': 'Chefnod',
     'ar': 'حاضر',
 }
-BRAND_MARK = 'ح'
+BRAND_MARK = 'C'
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -245,8 +245,8 @@ MAILERS = {
 }
 
 # The product's name, shown in the kitchen app's description (ordering/kitchen_app.py).
-# The English spelling of باشر isn't final yet: change it here only.
-APP_BRAND_NAME = "Baashir"
+# It follows the English business name set in BRAND_NAME above.
+APP_BRAND_NAME = BRAND_NAME['en']
 
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "staff_home"
